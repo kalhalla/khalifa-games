@@ -506,7 +506,7 @@ body.mobile #pause{backdrop-filter:none;background:rgba(6,12,4,.78)}
     <button id="tset">SETTINGS <small>sound · music · graphics</small></button>
   </div>
   <div class="foot">© KHALIFA.GAMES · NO GRUNTS WERE CONSULTED</div>
-  <div id="tver">v187</div>
+  <div id="tver">v188</div>
 </div>
 
 <div id="ops" class="screen">
@@ -1701,13 +1701,24 @@ let roads = [];
    rounded before anything is built from it (the strip, the relief, roadDist), so they all agree. Each corner sharper than
    about 11 degrees becomes a curve that leaves the line up to 4 m (a road) or 3 m (a track) before it, never more than 45%
    of a leg. The ends stay where they were. */
-function filletPts(pts, R) {
+function filletPts(pts, R, hw) {
   if (pts.length < 3 || pts.some(q => !isFinite(q[0]) || !isFinite(q[1]))) return pts;
   const out = [pts[0]];
   for (let i = 1; i + 1 < pts.length; i++) {
     const A = pts[i - 1], V = pts[i], B = pts[i + 1], ax = V[0] - A[0], az = V[1] - A[1], bx = B[0] - V[0], bz = B[1] - V[1], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
     const turn = la > 0.5 && lb > 0.5 ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + az * bz) / (la * lb)))) : 0;
     if (turn < 0.2) { out.push(V); continue; }
+    // v188: a hairpin (the road doubling back by more than about 125 degrees) is a true arc, wide enough that the two legs' banks
+    // lie side by side instead of over each other: Heavy Water's legs overlapped for 8-12 m before each tip, one's kerb drawn
+    // through the other's tarmac. The arc's radius is the road's whole half-width with its bank; the tip moves back to fit.
+    if (turn > 2.2 && hw) {
+      const half = (Math.PI - turn) / 2, d = Math.min((hw * 1.62 + 0.4) / Math.tan(half), 0.45 * la, 0.45 * lb), rr = d * Math.tan(half);
+      const ux = ax / la, uz = az / la, wx = bx / lb, wz = bz / lb, sg = ux * wz - uz * wx < 0 ? -1 : 1;
+      let mx = wx - ux, mz = wz - uz; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+      const cx = V[0] + mx * d / Math.cos(half), cz = V[1] + mz * d / Math.cos(half), a0 = Math.atan2(V[1] - uz * d - cz, V[0] - ux * d - cx);
+      for (let k = 0; k <= 14; k++) { const an = a0 + sg * turn * k / 14; out.push([cx + Math.cos(an) * rr, cz + Math.sin(an) * rr]); }
+      continue;
+    }
     const d = Math.min(R * (turn > 1.2 ? 1.4 : 1), 0.45 * la, 0.45 * lb), P0 = [V[0] - ax / la * d, V[1] - az / la * d], P2 = [V[0] + bx / lb * d, V[1] + bz / lb * d], N = turn > 1.2 ? 8 : 5;
     for (let k = 0; k <= N; k++) { const t = k / N, u = 1 - t; out.push([u * u * P0[0] + 2 * u * t * V[0] + t * t * P2[0], u * u * P0[1] + 2 * u * t * V[1] + t * t * P2[1]]); }
   }
@@ -1715,7 +1726,7 @@ function filletPts(pts, R) {
   return out;
 }
 function setRoads(list) { roads = (list || []).filter(r => r.pts && r.pts.length > 1 && r.pts.every(q => isFinite(q[0]) && isFinite(q[1])));   // v184: a road with a broken point is dropped, not half-built
-  for (const r of roads) if (!r._sm) { r.pts = filletPts(r.pts, r.kind === 'road' ? 4 : 3); r._sm = 1; }
+  for (const r of roads) if (!r._sm) { r.pts = filletPts(r.pts, r.kind === 'road' ? 4 : 3, r.w / 2); r._sm = 1; }
   for (const r of roads) if (r.kind !== 'road' && !r._tw) { r.w *= TRACK_W; r._tw = 1; }   // v42
   if (roadDelta) { roadDelta.fill(0); roadFoot.fill(0); } }
 /* v34: road relief, baked to a 0.4 m grid over the map (and a margin) so groundY stays cheap.
@@ -1751,7 +1762,8 @@ function buildRoadDelta() {
       if (d > reach) continue;
       if (waterFactor(x, z) > 0.02 || onBridge(x, z, 0.3)) continue;
       if (r.tun && tunnels.length) { const tn = tunAt(x, z); if (tn && tn.side < tn.T.hw + 0.4) continue; }
-      const k = j * RD_N + i, v = roadProfile(pass, d / hw);
+      const k = j * RD_N + i, sf = pavedR.length ? sqFade(x, z) : 1; if (sf <= 0) continue;   // v188: no bank or ruts across a cobbled square; they run out over the last 2.5 m before it
+      const v = roadProfile(pass, d / hw) * sf;
       if (pass) { if (v > roadDelta[k] || roadDelta[k] < 0) roadDelta[k] = Math.max(v, 0); roadFoot[k] = 1; }
       else { if (v < roadDelta[k]) roadDelta[k] = v; roadFoot[k] = 1; }
     }
@@ -1832,12 +1844,13 @@ function buildRoadStrips() {
   const BARE_LIN = SC(0xb39a6e);
   const inMap = q => q[0] > 1 && q[0] < MW - 1 && q[1] > 1 && q[1] < MH - 1;
   roads.forEach((r, ri) => {
-    const hw = r.w / 2, road = r.kind === 'road', lift = (road ? 0.012 : 0.036) + ri * 0.005;   // v184: a track a touch higher, so it lies over a road's verge where it runs onto it   // v26: the ground is sunk beneath, so the strip lies on groundY
+    const hw = r.w / 2, road = r.kind === 'road', lift = (road ? (hw > 2.6 ? 0.045 : 0.012) : 0.036) + ri * 0.005;   // v188: a wide road 3 cm higher (the last flecks of sand through The Jeep Run's runway)   // v184: a track a touch higher, so it lies over a road's verge where it runs onto it   // v26: the ground is sunk beneath, so the strip lies on groundY
     // columns across: [offset, kind]. v42: each kind has its band in the texture (RT_U); outer columns keep the ground's colours
     const cols = road
       ? [[-hw * 1.58, 'bank'], [-hw * 1.25, 'bank'], [-(hw + 0.18), 'verge'], [-hw + 0.12, 'edge'], [-hw * 0.62, 'wear'], [-hw * 0.2, 'tar'], [hw * 0.2, 'tar'], [hw * 0.62, 'wear'], [hw - 0.12, 'edge'], [hw + 0.18, 'verge'], [hw * 1.25, 'bank'], [hw * 1.58, 'bank']]
       : [[-hw * 1.16, 'fray'], [-hw * 0.88, 'dirt'], [-hw * 0.62, 'rut'], [-hw * 0.38, 'dirtI'], [-hw * 0.12, 'crown'], [hw * 0.12, 'crown'], [hw * 0.38, 'dirtI'], [hw * 0.62, 'rut'], [hw * 0.88, 'dirt'], [hw * 1.16, 'fray']];
     const UT = road ? RT_U.road : RT_U.track;
+    const subN = road && hw > 2.6 ? cols.map((q, j) => j + 1 < cols.length ? Math.max(1, Math.ceil((cols[j + 1][0] - q[0]) / 1.15)) : 1) : null;   // v188
     const bare = !road && (SAND || SNOW);   // v184: no grass up the crown or along the edges of a track in sand or deep snow
     const colU = cols.map(([off, kind], j) => { const u = UT[kind === 'bank' && (j === 0 || j === cols.length - 1) ? 'bankO' : kind]; return off < 0 ? u : 1 - u; });
     // densify the centre line
@@ -1861,13 +1874,15 @@ function buildRoadStrips() {
       // v31: a track stops at the edge of a road it crosses (the two strips fought where they overlapped)
       // v184: it runs up to the tarmac's edge now and lies over the road's verge there (it stopped 1.5 half-widths out, short of
       // the road, with the kerb unbroken across its mouth); and a side road stops at the edge of an earlier road's tarmac
-      if (r.kind !== 'road' && roads.some(o => o !== r && o.kind === 'road' && segDist(o.pts, x, z) < o.w / 2 - 0.25)) { rows.push(null); continue; }
+      // v188: but not where that road is in its tunnel under a ramp: the track runs on over the top (The Cliff Path's track stopped
+      // either side of the arch, and the ramp over it was bare)
+      if (r.kind !== 'road' && roads.some(o => o !== r && o.kind === 'road' && segDist(o.pts, x, z) < o.w / 2 - 0.25 && !(o.tun && tunAt(x, z)))) { rows.push(null); continue; }
       if (road && roads.some((o, oi) => oi < ri && o.kind === 'road' && segDist(o.pts, x, z) < o.w / 2 - 0.2)) { rows.push(null); continue; }
       if (railDist(x, z) < Math.min(RAIL.hw * 1.3, 1.4)) { rows.push(null); continue; }   // v43: roads and tracks stop at the railway (a level crossing carries them over)
       if ((tn && tn.side < tn.T.hw + 0.4) || waterFactor(x, z) > 0.04 || onBridge(x, z, 0.3) || x < -60 || x > MW + 60 || z < -60 || z > MH + 60) { rows.push(null); continue; }
       const s0 = S[i] - S[0], s1 = Send - S[i], sm = v => { const t = Math.max(0, Math.min(1, v / 3.5)); return 0.22 + 0.78 * t * t * (3 - 2 * t); };
       const tk = (taper0 ? sm(s0) : 1) * (taper1 ? sm(s1) : 1);
-      rows.push(cols.map(([off, kind], j) => {
+      const row = cols.map(([off, kind], j) => {
         const outer = j === 0 || j === cols.length - 1;
         // v184: the outer edge wanders smoothly along the strip (a hash per step made it a sawtooth)
         const fr = outer ? (vnoise(S[i] * 0.33 + j * 9.1, ri * 3.3 + 1.7) - 0.3) * (road ? 0.4 : 0.5) : kind === 'edge' ? (hash2(x * 2.9, z * 1.1 + j) - 0.5) * 0.18 : 0, o = (off + Math.sign(off) * fr) * tk;
@@ -1894,12 +1909,23 @@ function buildRoadStrips() {
         }
         if (kind === 'bank') c.multiplyScalar(0.94 + hash2(px * 5.1, pz * 4.3) * 0.12);
         return [px, groundY(px, pz) + lift, pz, c.r, c.g, c.b, colU[j], S[i] / VL];
-      }));
+      });
+      // v188: a wide road (Road Watch's 7 m, The Jeep Run's 12 m runway) gets a column about every metre, each on the ground's own
+      // height: with columns 2.5 m apart the strip cut straight across the sand's ripples and the ground showed through it
+      if (pavedR.length) {   // v188: stop at the edge of a cobbled square or street
+        let inN = 0, far = false;
+        for (const v of row) { const t = sqSlide(v, nz, -nx); if (t === null) { far = true; break; } if (t) { inN++; v[1] = groundY(v[0], v[2]) + lift; v[7] += t / VL; } }
+        if (far) { rows.push(null); continue; }
+        if ((i === 0 || i === P.length - 1) && pavedR.some(q => inRect(q, x, z, 0.75))) { const sg = i ? 1 : -1; for (const v of row) { const t = sqReach(v, nz * sg, -nx * sg, 8); if (t) { v[1] = groundY(v[0], v[2]) + lift; v[7] += sg * t / VL; } } }
+        if (inN === row.length) row.dead = 1;
+      }
+      if (subN) { const fine = []; row.forEach((a, j) => { fine.push(a); const b = row[j + 1]; if (b) for (let k = 1; k < subN[j]; k++) { const t = k / subN[j], v = a.map((q, m) => q + (b[m] - q) * t); v[1] = groundY(v[0], v[2]) + lift; fine.push(v); } }); fine.dead = row.dead; rows.push(fine); }
+      else rows.push(row);
     }
     const pos = [], col = [], uv = [];
     for (let i = 0; i + 1 < rows.length; i++) {
-      const A = rows[i], B = rows[i + 1]; if (!A || !B) continue;
-      for (let j = 0; j + 1 < cols.length; j++) {
+      const A = rows[i], B = rows[i + 1]; if (!A || !B || (A.dead && B.dead)) continue;
+      for (let j = 0; j + 1 < A.length; j++) {
         for (const v of [A[j], B[j], A[j + 1], A[j + 1], B[j], B[j + 1]]) { pos.push(v[0], v[1], v[2]); col.push(v[3], v[4], v[5]); uv.push(v[6], v[7]); }
       }
     }
@@ -1924,11 +1950,45 @@ function buildRoadStrips() {
    of setts between kerbs with a gutter each side; a square is paved edge to edge. Both are textured (TEX.cobble, world
    uv), lie on groundY, and mark roadFoot so the ground mesh sinks beneath them and nothing grows through. Where a street
    meets a square, the street stops at the square's edge. Lay junctions as squares. */
-let streets = [], squares = [];
+let streets = [], squares = [], pavedR = [];
 const streetRoot = new THREE.Group(); scene.add(streetRoot);
 function setStreets(M) {
   streets = (M.streets || []).map(r => ({ w: r.w || 6, pts: r.pts.map(p => [p[0] * MW, p[1] * MH]) }));
   squares = (M.squares || []).map(q => ({ x0: q.x * MW, z0: q.z * MH, x1: (q.x + q.w) * MW, z1: (q.z + q.d) * MH }));
+  // v188: everything cobbled, as rectangles, for a road or track to stop at: the squares, and each street that runs square to the map
+  pavedR = squares.slice();
+  for (const r of streets) for (let i = 0; i + 1 < r.pts.length; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], h = r.w / 2 + 0.34;
+    if (Math.abs(ax - bx) < 0.01) pavedR.push({ x0: ax - h, x1: ax + h, z0: Math.min(az, bz), z1: Math.max(az, bz) }); else if (Math.abs(az - bz) < 0.01) pavedR.push({ x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: az - h, z1: az + h }); }
+}
+// v188: 0 inside a cobbled square or street, rising to 1 over the 2.5 m outside it
+function sqFade(x, z) { let f = 1; for (const q of pavedR) { const d = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)) / 2.5; if (d < 1) f = Math.min(f, d * d * (3 - 2 * d)); } return f; }
+/* v188: a road or track stops cleanly at the edge of a cobbled square or street (it was drawn on across the cobbles: Cassel's road ran 13 m over
+   the square with its kerbs showing, and a road meeting the edge at an angle ended askew). A strip vertex inside one is slid
+   back along the road's own direction (tx, tz) to its edge, so each line of the strip ends on the edge however the road comes at it;
+   returns how far (signed), or null if that is over 9 m (a road running along inside the paving: it isn't drawn there). */
+function sqSlide(v, tx, tz) {
+  for (const q of pavedR) {
+    if (!(v[0] > q.x0 && v[0] < q.x1 && v[2] > q.z0 && v[2] < q.z1)) continue;
+    let fwd = 1e9, back = 1e9;   // how far along +t and -t to the edge
+    if (tx > 1e-6) { fwd = Math.min(fwd, (q.x1 - v[0]) / tx); back = Math.min(back, (v[0] - q.x0) / tx); } else if (tx < -1e-6) { fwd = Math.min(fwd, (q.x0 - v[0]) / tx); back = Math.min(back, (v[0] - q.x1) / tx); }
+    if (tz > 1e-6) { fwd = Math.min(fwd, (q.z1 - v[2]) / tz); back = Math.min(back, (v[2] - q.z0) / tz); } else if (tz < -1e-6) { fwd = Math.min(fwd, (q.z0 - v[2]) / tz); back = Math.min(back, (v[2] - q.z1) / tz); }
+    const t = fwd < back ? fwd : -back; if (Math.abs(t) > 9) return null;
+    v[0] += tx * t; v[2] += tz * t; return t;
+  }
+  return 0;
+}
+// v188: and the strip's end row reaches forward to a paved edge it stops just short of (a track leaving a street's end at an angle
+// touched it with one corner): a vertex up to maxd short of a rectangle along (tx, tz) is moved onto its edge; returns how far
+function sqReach(v, tx, tz, maxd) {
+  for (const q of pavedR) {
+    let t0 = -1e9, t1 = 1e9;
+    for (const [o, d, lo, hi] of [[v[0], tx, q.x0, q.x1], [v[2], tz, q.z0, q.z1]]) {
+      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { t0 = 1e9; break; } continue; }
+      const a = (lo - o) / d, b = (hi - o) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+    }
+    if (t0 > 1e-4 && t0 <= t1 && t0 < maxd) { v[0] += tx * t0; v[2] += tz * t0; return t0; }
+  }
+  return 0;
 }
 const inSquare = (x, z, pad) => squares.some(q => x > q.x0 - pad && x < q.x1 + pad && z > q.z0 - pad && z < q.z1 + pad);
 function onStreet(x, z, pad) { if (inSquare(x, z, pad || 0)) return true; for (const r of streets) if (segDist(r.pts, x, z) < r.w / 2 + 0.35 + (pad || 0)) return true; return false; }
@@ -7367,7 +7427,7 @@ TEXMAT.cobble.polygonOffset = true; TEXMAT.cobble.polygonOffsetFactor = -1; TEXM
    given the u of its band (RT_U), so the look is the same on a narrow lane and a wide road. */
 const ROAD_PAINT = false;            // white edge lines and centre dashes. Off: Khal chose no lane paint for 1944 (v23)
 const TRACK_W = 1.15;                // v42: tracks are a little wider (the reference's are)
-const RTEX_L = { tar: 10, track: 8 };
+const RTEX_L = { tar: 22, track: 8 };   // v188: tar 22 m (was 10)
 const RT_U = {
   road: { bankO: -0.3, bank: -0.06, verge: 0.06, edge: 0.135, wear: 0.3, tar: 0.42 },
   track: { fray: 0.0, dirt: 0.12, rut: 0.25, dirtI: 0.38, crown: 0.47 },
@@ -7423,37 +7483,42 @@ const RTEX = {
   // cycles per repeat), so the 8 m repeat is seamless.
   track: stripTex(256, 512, 911, trackDraw(false)),
   trackBare: stripTex(256, 512, 911, trackDraw(true)),   // v184: the same track with no grass on it, for sand and deep snow
-  tar: stripTex(256, 512, 733, (x, W, H) => {
-    const U = u => u * W;
+  // v188: 22 m of road in the texture (it was 10 m: the same three repair patches came round every 10 m, on every road). Twice the
+  // length at the same grain, the patches fewer to the metre and no two alike (a trench repair along the road, square cuts, a strip
+  // across), and the tar's ragged edge now meets itself where the texture repeats.
+  tar: stripTex(256, 1024, 733, (x, W, H) => {
+    const U = u => u * W, K = H / 512, edgeN = (y, sd) => { const t = y / H; return (1 - t) * vnoise(y * 0.06, sd) + t * vnoise((y - H) * 0.06, sd); };
     // the gravel verge, under everything
     x.fillStyle = '#9a8f7c'; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < 2600; i++) { const px = trnd() * W, py = trnd() * H, g = 110 + trnd() * 90 | 0; x.fillStyle = `rgb(${g},${g - 6},${g - 16})`; x.fillRect(px, py, 1 + trnd() * 2.5, 1 + trnd() * 2); }
+    for (let i = 0; i < 2600 * K; i++) { const px = trnd() * W, py = trnd() * H, g = 110 + trnd() * 90 | 0; x.fillStyle = `rgb(${g},${g - 6},${g - 16})`; x.fillRect(px, py, 1 + trnd() * 2.5, 1 + trnd() * 2); }
     // the tar: a ragged, crumbling edge, chunks broken off into the gravel
     x.fillStyle = '#56544e';
     x.beginPath(); x.moveTo(U(0.5), 0);
-    for (let y = 0; y <= H; y += 4) x.lineTo(U(0.135 + (vnoise(y * 0.06, 2.1) - 0.5) * 0.05 + (trnd() - 0.5) * 0.008), y);
-    for (let y = H; y >= 0; y -= 4) x.lineTo(U(0.865 + (vnoise(y * 0.06, 7.7) - 0.5) * 0.05 + (trnd() - 0.5) * 0.008), y);
+    for (let y = 0; y <= H; y += 4) x.lineTo(U(0.135 + (edgeN(y, 2.1) - 0.5) * 0.05 + (trnd() - 0.5) * 0.008), y);
+    for (let y = H; y >= 0; y -= 4) x.lineTo(U(0.865 + (edgeN(y, 7.7) - 0.5) * 0.05 + (trnd() - 0.5) * 0.008), y);
     x.closePath(); x.fill();
-    for (let i = 0; i < 60; i++) { const s = trnd() < 0.5, px = U(s ? 0.09 + trnd() * 0.04 : 0.87 + trnd() * 0.04), py = trnd() * H, r = 1.5 + trnd() * 4; x.fillStyle = '#5a5852'; wrapV(H, dy => { x.beginPath(); x.moveTo(px - r, py + dy); x.lineTo(px + r * 0.6, py + dy - r); x.lineTo(px + r, py + dy + r * 0.4); x.lineTo(px - r * 0.4, py + dy + r); x.fill(); }); }
+    for (let i = 0; i < 60 * K; i++) { const s = trnd() < 0.5, px = U(s ? 0.09 + trnd() * 0.04 : 0.87 + trnd() * 0.04), py = trnd() * H, r = 1.5 + trnd() * 4; x.fillStyle = '#5a5852'; wrapV(H, dy => { x.beginPath(); x.moveTo(px - r, py + dy); x.lineTo(px + r * 0.6, py + dy - r); x.lineTo(px + r, py + dy + r * 0.4); x.lineTo(px - r * 0.4, py + dy + r); x.fill(); }); }
     // aggregate: a fine grain of light and dark stone
-    for (let i = 0; i < 9000; i++) { const px = U(0.12 + trnd() * 0.76), py = trnd() * H; x.fillStyle = trnd() < 0.55 ? `rgba(150,146,136,${0.2 + trnd() * 0.3})` : `rgba(30,30,28,${0.2 + trnd() * 0.3})`; x.fillRect(px, py, 1, 1); }
+    for (let i = 0; i < 9000 * K; i++) { const px = U(0.12 + trnd() * 0.76), py = trnd() * H; x.fillStyle = trnd() < 0.55 ? `rgba(150,146,136,${0.2 + trnd() * 0.3})` : `rgba(30,30,28,${0.2 + trnd() * 0.3})`; x.fillRect(px, py, 1, 1); }
     // mottling and old patched repairs, each its own tone with a sealed seam
-    for (let i = 0; i < 220; i++) { const px = U(0.16 + trnd() * 0.68), py = trnd() * H, r = 4 + trnd() * 16; x.fillStyle = trnd() < 0.5 ? 'rgba(120,118,110,0.06)' : 'rgba(20,20,18,0.07)'; wrapV(H, dy => { x.beginPath(); x.arc(px, py + dy, r, 0, 6.283); x.fill(); }); }
-    for (let i = 0; i < 5; i++) {
-      const u0 = 0.17 + trnd() * 0.45, w = 0.12 + trnd() * 0.22, py = trnd() * H, h = 30 + trnd() * 70, tone = trnd() < 0.5 ? '#4a4844' : '#625f58';
-      wrapV(H, dy => { x.fillStyle = tone; x.fillRect(U(u0), py + dy, U(Math.min(w, 0.83 - u0)), h); x.strokeStyle = 'rgba(25,24,22,0.7)'; x.lineWidth = 1.5; x.strokeRect(U(u0), py + dy, U(Math.min(w, 0.83 - u0)), h); });
+    for (let i = 0; i < 220 * K; i++) { const px = U(0.16 + trnd() * 0.68), py = trnd() * H, r = 4 + trnd() * 16; x.fillStyle = trnd() < 0.5 ? 'rgba(120,118,110,0.06)' : 'rgba(20,20,18,0.07)'; wrapV(H, dy => { x.beginPath(); x.arc(px, py + dy, r, 0, 6.283); x.fill(); }); }
+    for (let i = 0; i < 7; i++) {
+      // [u0, width (u), length (px)]: a long trench repair down one side, a strip right across, square cuts of several sizes
+      const sh = [[0.2, 0.1, 190], [0.19, 0.62, 26], [0.52, 0.24, 64], [0.3, 0.16, 40], [0.62, 0.12, 120], [0.24, 0.3, 84], [0.46, 0.2, 30]][i];
+      const u0 = sh[0] + (trnd() - 0.5) * 0.04, w = sh[1], py = (i + 0.15 + trnd() * 0.5) * H / 7, h = sh[2] * (0.85 + trnd() * 0.3), tone = ['#4c4a46', '#5f5c56', '#504e49', '#5c5a54'][i % 4];
+      wrapV(H, dy => { x.fillStyle = tone; x.fillRect(U(u0), py + dy, U(Math.min(w, 0.83 - u0)), h); x.strokeStyle = 'rgba(25,24,22,0.6)'; x.lineWidth = 1.5; x.strokeRect(U(u0), py + dy, U(Math.min(w, 0.83 - u0)), h); });
       for (let k = 0; k < 500; k++) { const px = U(u0) + trnd() * U(Math.min(w, 0.83 - u0)), qy = py + trnd() * h; x.fillStyle = trnd() < 0.5 ? 'rgba(160,156,146,0.35)' : 'rgba(25,25,22,0.35)'; x.fillRect(px, qy % H, 1, 1); }
     }
     // the wheel tracks, polished darker
     for (const c of [0.3, 0.7]) { const g = x.createLinearGradient(U(c - 0.09), 0, U(c + 0.09), 0); g.addColorStop(0, 'rgba(30,30,28,0)'); g.addColorStop(0.5, 'rgba(30,30,28,0.22)'); g.addColorStop(1, 'rgba(30,30,28,0)'); x.fillStyle = g; x.fillRect(U(c - 0.09), 0, U(0.18), H); }
     // cracks: wandering lines, mostly along, the odd one across; and crazing near the edges
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 26 * K; i++) {
       let px = U(0.16 + trnd() * 0.68), py = trnd() * H; const across = trnd() < 0.25, n = 6 + (trnd() * 14 | 0), path = [[px, py]];
       for (let k = 0; k < n; k++) { if (across) { px += 4 + trnd() * 8; py += (trnd() - 0.5) * 7; } else { px += (trnd() - 0.5) * 6; py += 5 + trnd() * 10; } px = Math.max(U(0.15), Math.min(U(0.85), px)); path.push([px, py]); }
       x.strokeStyle = `rgba(22,21,19,${0.5 + trnd() * 0.3})`; x.lineWidth = 0.8 + trnd() * 0.8;
       wrapV(H, dy => { x.beginPath(); path.forEach(([a, b], k) => x[k ? 'lineTo' : 'moveTo'](a, b + dy)); x.stroke(); });
     }
-    for (let i = 0; i < 70; i++) { const s = trnd() < 0.5, px = U(s ? 0.15 + trnd() * 0.06 : 0.79 + trnd() * 0.06), py = trnd() * H; x.strokeStyle = 'rgba(22,21,19,0.45)'; x.lineWidth = 0.7; wrapV(H, dy => { x.beginPath(); x.moveTo(px, py + dy); x.lineTo(px + (trnd() - 0.5) * 10, py + dy + (trnd() - 0.5) * 10); x.stroke(); }); }
+    for (let i = 0; i < 70 * K; i++) { const s = trnd() < 0.5, px = U(s ? 0.15 + trnd() * 0.06 : 0.79 + trnd() * 0.06), py = trnd() * H; x.strokeStyle = 'rgba(22,21,19,0.45)'; x.lineWidth = 0.7; wrapV(H, dy => { x.beginPath(); x.moveTo(px, py + dy); x.lineTo(px + (trnd() - 0.5) * 10, py + dy + (trnd() - 0.5) * 10); x.stroke(); }); }
     if (ROAD_PAINT) {
       x.fillStyle = 'rgba(232,228,214,0.85)'; x.fillRect(U(0.17), 0, 3, H); x.fillRect(U(0.83) - 3, 0, 3, H);
       for (const y0 of [0, H / 2]) x.fillRect(U(0.5) - 2, y0 + H * 0.06, 4, H * 0.3);
@@ -8318,6 +8383,9 @@ const MISSIONS = [
       { t: 'rock', x: .5, z: .6 }, { t: 'rock', x: .41, z: .33 }, { t: 'crate', x: .5, z: .085 }, { t: 'crate', x: .54, z: .085 },
       ...[[.3, .92], [.7, .92], [.2, .96], [.8, .96]].map(([x, z]) => ({ t: 'tree', x, z })),
     ],
+    // v188: the track follows the canyon floor to the checkpoint (the one laid for it ran from the drop zone straight at the middle of
+    // the Germans, under the east mesas, and left its dirt painted across their tops)
+    roads: [{ k: 'track', pts: [[.5, 1.05], [.5, .88], [.495, .72], [.46, .585], [.42, .455], [.465, .32], [.52, .215], [.52, .11]] }],
     spawnZ: .93, grenades: 6, reinf: 4, alertThreshold: .55,
   },
   {
@@ -8977,6 +9045,7 @@ const MISSIONS = [
     weather: null, scatter: 0, diff: 0.55, charges: 3, grenades: 8, reinf: 4,
     clock: { t: 600, label: 'BOATS LEAVE', fail: ['THE BOATS HAVE GONE', 'the Navy waited, and then it did not'] },
     streets: [{ pts: [[.52, -.04], [.52, .9]], w: 7 }, { pts: [[-.04, .26], [.5, .26]], w: 5.5 }, { pts: [[-.04, .52], [.5, .52]], w: 5.5 }, { pts: [[-.04, .785], [.5, .785]], w: 5.5 }],
+    roads: [{ k: 'track', pts: [[.815, .0975], [.845, .13], [.855, .27], [.862, .4], [.852, .53], [.85, .66]] }],   // v188: the battery's track on the island, from the footbridge along the backs of the three casemates (the op had none of its own; the one laid for it had no coordinates and was dropped)
     water: [{ x1: .635, z1: -0.1, x2: .79, z2: .93, still: true }, { x1: .45, z1: .93, x2: 1.1, z2: 1.06, still: true }],
     bridge: [{ x1: .6, z1: .085, x2: .81, z2: .11 }, { x1: .52, z1: .9, x2: .555, z2: 1.0, jetty: true }],
     targets: [{ t: 'fstore', x: .605, z: .24 }, { t: 'fstore', x: .605, z: .36 }, { t: 'fstore', x: .605, z: .48 },
@@ -9116,6 +9185,7 @@ const MISSIONS = [
     sub: "The sapper school · Morning · North Africa", drawn: "Drawn from the Eighth Army's mine schools of 1942, where sappers learned the trade on live mines, there being no other kind.",
     brief: "The Engineers will now teach you mines. SWEEP flags any within three metres; tap a flag to lift it. Lift three, then through the second belt to the flag.",
     scatter: 4, diff: 0.1,
+    roads: [{ k: 'track', pts: [[.5, 1.05], [.5, .9], [.5, .79]] }],   // v188: the track the school's lorries came in by, up to the lorry park (the op had none of its own; the one laid for it had no coordinates and was dropped)
     mines: { detector: true, fields: [
       { x0: .2, z0: .54, x1: .8, z1: .74, ap: 10, at: 4, wires: 2, marked: 'all', seed: 3.3 },
       { x0: .04, z0: .2, x1: .5, z1: .38, ap: 12, at: 3, wires: 3, marked: '', seed: 7.1 },
