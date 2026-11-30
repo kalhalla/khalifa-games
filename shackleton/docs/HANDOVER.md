@@ -1,6 +1,6 @@
 # Shackleton — handover (read this first)
 
-Last updated 19 Nov 2026, at **v0.24.3** (preview; live is v0.23.5). This file supersedes the older handoff docs for **build state**. For story, use `SCRIPT.md` and `MEMORY_SPEC.md`. For systems, use the design docs in this folder.
+Last updated 30 Nov 2026, at **v0.25.0** (preview; live is v0.23.5). This file supersedes the older handoff docs for **build state**. For story, use `SCRIPT.md` and `MEMORY_SPEC.md`. For systems, use the design docs in this folder.
 
 ## Where things are
 
@@ -12,6 +12,7 @@ Last updated 19 Nov 2026, at **v0.24.3** (preview; live is v0.23.5). This file s
   - `?debug&colliders` draws the box colliders.
   - `?nominds` turns the robot minds off.
   - `?wreck2=in` starts inside the wreck.
+  - `?fresh` ignores a saved run (v0.25.0): plain title, no Continue.
 
 ## Rules (Khal's)
 
@@ -48,6 +49,7 @@ awk 'BEGIN{n=0} /^<script type="module">$/{n++} n==3' index.html | sed '1d' | se
 | v0.22.1 | Devotion; suit O₂ warnings at 20% and 10% |
 | v0.22.2 | L-07's spare O₂ bottle |
 | v0.22.3 | Shadow acne fix (the flicker on the hull and robots) |
+| **v0.25.0** | **Preview only.** Playtest kit (see `harness/playtest/README.md`). (1) Saved progress: five checkpoints in localStorage (`shackleton.save.v1`: rescued, stabilised, brace, flyer, ice); the title shows Continue / New game; Continue wakes him at the O₂ tanks and rebuilds the checkpoint through the game's own `fire()`/`onContact`/finish functions with speech and timers dropped. (2) Beat log + stuck detection: `window.shackletonPlaytest` (beats, events, fps, device); "stuck" after 150 s of active play without a new beat. (3) Feedback form: ✎ FEEDBACK button (or F) and "Send feedback" on the end card; share sheet / copy / file, no server. (4) `harness/playtest/fullrun.js`: scripted full run of the demo with save/resume checks and play-on from every checkpoint, PASSED. (5) `DEVICE_TEST_PLAN.md`. |
 | **v0.24.3** | **Preview only.** All boulders tested with a walk test (`docs/harness/boulders/walk_test.js`: every reachable rock, 8 head-on and 4 glancing walks each through the real resolvers; a run counts as clipped when rock above knee height is within 20 cm of his centre). Clipped runs, v0.24.1 → v0.24.3: big floor boulders 808/3782 → 230/3781; medium 34/3074 → 4/3074; rescue stack 28/34 → 2/34; ice crystals 22/69 → 4/69; ice ridge 5/64 → 1/64; shade boulder 4/12 → 0/12. Changes: rock fields on every colliding floor boulder (medium keep their round collider too), the study rock (had no collision), the ice crystals, ridge boulders and shade boulder (wall-only). `addRockField` now uses world position. **The rescue stack's site is fixed at (−35, 5)**: the old site search counted rock-field cells, so adding fields moved the stack 40 m. Ice puzzle spots and the ridge gap still reachable (`ice_reach.js`); climb hops unchanged (`climb_hops.js`). No collision by design: the regolith chunk (carried), surface litter, boulders under ~25 cm, wall boulders outside the walking limit. |
 | **v0.24.2** | **Preview only.** Boulder collision check. Measured in the harness: medium floor boulders (338, round colliders) fine; big boulders (397, rock fields) let his centre run along the outline with half his body in the rock when walking past; the rescue stack's box colliders left 15 m² of floor inside visible rock (bulge up to 0.9 m beyond the box); wall boulders have no colliders but only 4 are inside the walking limit. Fixes: `rockShoulders` (two feelers 57° either side at 0.33 m that ease him sideways; keeps 0.25–0.3 m clear, still passes without stopping) and a wall-only rock field on each stack block (`addRockField(mesh, reach, true)`; `rockTopAt(x, z, true)` skips wall-only fields for standing). Stack: 15 m² → 4 m². Climb hop windows re-tested, unchanged or better. Not checked: ice-pocket ridge boulders, the two rocks pinching P-03. |
 | **v0.24.1** | **Preview only.** Rescue signposting, second pass. (1) Distress pulse: three camera-facing rings spread from P-03 every 2.6 s (`rescue.rings`), synced with the strobe, plus a two-tone ping (`_rescuePing`) panned to his side and louder when closer. (2) L-07 tells him: `rescue.tell` scripts L-07 (hurrying at 1.3 m/s) to a spot 2.8 m from the astronaut chosen by line of sight from the camera (clear of colliders, on screen, not behind anything taller than him), then the new `point` emote and "P-03." / "stuck. there.", repeated every 6.5 s until the astronaut has moved 6 m or 40 s pass. Tried and removed: swinging the chase camera to face the stack (at the tanks the camera is pinned and the astronaut filled the screen). Not tested on a phone; the ping can't be heard in the harness. |
@@ -89,7 +91,7 @@ The sandbox can't reach CDNs, so use a local harness:
 
 ## Open, in rough order
 
-0. **Playtest readiness (17 Nov):** see the claude.ai doc "Shackleton: playtest readiness review". Five blockers before outside testers: a scripted full run saved in the repo, saved progress (no localStorage yet), feedback capture and a beat log, a device check beyond Khal's iPhone, and the rescue climb's landing marker and bigger landing areas (not found in the code). Note: item 5 below is out of date; the demo ending (`updateDemoEnd`, `#demo-end`) is built.
+0. **Playtest readiness (17 Nov; updated 30 Nov):** of the five blockers, four are done in v0.25.0: the scripted full run (`harness/playtest/fullrun.js`), saved progress, feedback capture + beat log, and the device plan (`DEVICE_TEST_PLAN.md`; the device checks themselves still need doing on real hardware). The fifth was wrong: the landing marker has existed since v0.15.2 (`landMark`, `updateLandMark`) and v0.24.0 enlarged the stack steps. Note: item 5 below is out of date; the demo ending (`updateDemoEnd`, `#demo-end`) is built. Found, not changed: the `=` debug key (any player, walking) sets O₂ capacity to at most 100, which lowers it after the stabiliser (120) or the ice (160).
 
 1. **Khal:** test v0.23.5 on the preview (carry a deck plate, door frames, flight console), then "push live". Also on live v0.23.4: shadows meet feet and boulders, no hull flicker (aim mode on the stick, the robot tones, music, airlock sounds, the wrist pad, frame rate with the extra lights).
 2. ~~Trailer re-shoot at 1080p.~~ **Done 15 Nov (trailer v2):** 28.5 s, 1920×1080, 30 fps, H.264 + AAC, 8.7 Mbps. Robots run free; the breach is replaced by the airlock (outside, then the chamber) and the life-support power-up. Order: wake → L-07 → wreck → walk with robots → M-08 → airlock out → chamber → power-up → radio → ice → Earth → "...Elias?" → title. Sent to Khal, not in the repo (31 MB). Vibration cause: the wall clock in the harness (fixed), plus a real one: robot stride rate scales linearly with speed, so at the escort jog (1.3 m/s) the body bobs ~8.5 Hz. Offered to Khal as a gait fix; not changed.
@@ -113,5 +115,7 @@ The sandbox can't reach CDNs, so use a local harness:
 | `RADIO_PLAN.md` | Helmet radio and wrist-pad questions |
 | `WRECK_PLAN.md` | Wreck interior plan and room order |
 | `STEAM_PAGE.md` | Steam store kit |
+| `DEVICE_TEST_PLAN.md` | Device test plan before outside playtesters (v0.25.0) |
+| `harness/playtest/` | Scripted full run, page helpers, report summariser (v0.25.0) |
 
 The same docs, plus the older day-by-day handoff notes (12–14 Nov), are kept in the claude.ai project "Shackleton - Luner settlement game". This folder is excluded from the live site by `.assetsignore`, so the script isn't public.

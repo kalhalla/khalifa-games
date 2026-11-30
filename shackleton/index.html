@@ -497,12 +497,53 @@ body.in-wreck .cam-buttons { display: none; }
   color: #dfe6f0; font-family: inherit; font-size: 15px; letter-spacing: 1px; padding: 9px 4px; cursor: pointer; }
 #wristpad button:hover { color: #f0c674; }
 #wristpad button .k { color: #f0c674; font-size: 11px; margin-right: 8px; }
+/* v0.25.0 — playtest kit: Continue / New game on the title, feedback button and form */
+.title-screen .title-resume { display: none; flex-direction: column; align-items: center; gap: 14px; opacity: 0; animation: ctaFadeIn 1.2s ease-in 1.6s forwards; }
+.title-screen.has-save .title-resume { display: flex; }
+.title-screen.has-save .title-cta { display: none; }
+.title-screen.has-save { cursor: default; }
+.title-resume button { font-family: inherit; font-size: clamp(12px, 1.4vw, 17px); letter-spacing: 0.4em; text-transform: uppercase; padding: 12px 28px 12px calc(28px + 0.4em);
+  min-width: 220px; background: none; color: #c8cad0; border: 1px solid #3a3d46; border-radius: 2px; cursor: pointer; }
+.title-resume button:hover, .title-resume button:focus-visible { color: #f0f1f4; border-color: #8a8c93; outline: none; }
+.title-resume #title-continue { color: #f0c674; border-color: #6a5530; }
+.title-resume .title-save-note { font-size: 11px; letter-spacing: 0.25em; color: #5c5e66; text-transform: uppercase; margin-top: 4px; }
+#pt-fb-btn { position: fixed; top: 52px; right: 18px; z-index: 5; font-family: 'Courier New', monospace; font-size: 11px; letter-spacing: 2px;
+  color: #9aa0ab; background: rgba(15, 18, 30, 0.75); border: 0.5px solid #3a4a62; border-radius: 4px; padding: 5px 10px; cursor: pointer; display: none; }
+body.pt-playing #pt-fb-btn { display: block; }
+body.demo-ending #pt-fb-btn, body.cine-active #pt-fb-btn { display: none; }
+#pt-fb { position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center; background: rgba(3, 4, 6, 0.82);
+  font-family: 'Courier New', monospace; color: #e8e9ec; }
+#pt-fb.on { display: flex; }
+#pt-fb .fb-box { width: min(460px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow-y: auto; background: #0c1018; border: 1px solid #3a4a62;
+  border-radius: 6px; padding: 18px 18px 14px; box-sizing: border-box; }
+#pt-fb h2 { margin: 0 0 4px; font-size: 13px; letter-spacing: 0.3em; color: #f0c674; font-weight: 400; }
+#pt-fb .fb-sub { font-size: 11px; color: #6f7c92; letter-spacing: 1px; margin-bottom: 14px; line-height: 1.5; }
+#pt-fb label { display: block; font-size: 11px; letter-spacing: 1.5px; color: #9aa0ab; margin: 12px 0 5px; }
+#pt-fb textarea, #pt-fb input[type=text] { width: 100%; box-sizing: border-box; background: #121826; color: #e8e9ec; border: 1px solid #2a3446; border-radius: 3px;
+  font-family: inherit; font-size: 15px; padding: 8px; resize: vertical; }
+#pt-fb textarea { min-height: 58px; }
+#pt-fb .fb-rate { display: flex; gap: 6px; }
+#pt-fb .fb-rate button { flex: 1; padding: 9px 0; background: #121826; color: #9aa0ab; border: 1px solid #2a3446; border-radius: 3px; font-family: inherit; font-size: 15px; cursor: pointer; }
+#pt-fb .fb-rate button.on { color: #0c1018; background: #f0c674; border-color: #f0c674; }
+#pt-fb .fb-rate-ends { display: flex; justify-content: space-between; font-size: 10px; color: #5c6678; margin-top: 3px; letter-spacing: 1px; }
+#pt-fb .fb-row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+#pt-fb .fb-row button { flex: 1; min-width: 120px; padding: 11px 6px; font-family: inherit; font-size: 12px; letter-spacing: 2px; border-radius: 3px; cursor: pointer;
+  background: none; color: #c8cad0; border: 1px solid #3a4a62; }
+#pt-fb .fb-row button.main { background: #f0c674; color: #0c1018; border-color: #f0c674; }
+#pt-fb .fb-msg { font-size: 11px; color: #7fd49a; min-height: 15px; margin-top: 10px; letter-spacing: 1px; line-height: 1.5; }
+#pt-fb .fb-auto { font-size: 10px; color: #5c6678; margin-top: 10px; line-height: 1.5; letter-spacing: 0.5px; }
+#demo-end #de-feedback { display: block; margin: 10px auto 0; }
 </style>
 </head>
 <body>
 <div class="title-screen" id="title-screen">
   <div class="title-text">SHACKLETON</div>
   <div class="title-cta">Click to begin</div>
+  <div class="title-resume" id="title-resume">
+    <button type="button" id="title-continue">Continue</button>
+    <button type="button" id="title-new">New game</button>
+    <div class="title-save-note" id="title-save-note"></div>
+  </div>
   <div class="build-version">—</div>
 </div>
 <div class="scene2d" id="scene2d">
@@ -607,6 +648,7 @@ body.in-wreck .cam-buttons { display: none; }
       <div class="de-note">End of the demo</div>
       <div class="de-wish">Wishlist on Steam — coming soon</div>
       <button id="de-keep" type="button">Keep exploring</button>
+      <button id="de-feedback" type="button">Send feedback</button>
     </div>
   </div>
   <div class="stick" id="stick"><div class="stick-knob" id="stick-knob"></div></div>
@@ -677,7 +719,7 @@ body.in-wreck .cam-buttons { display: none; }
   // free — semver, date, or whatever's useful. The whole point is
   // that the tag is different from the previous deploy.
   // ============================================================
-  const BUILD_VERSION = 'v0.24.3';  // every boulder collides as its real shape: medium floor rocks, study rock, ice crystals, ice ridge. was v0.24.2;  // boulders: his body width against big boulders; the rescue stack stops him at its real outline. was v0.24.1;  // rescue: distress pulse rings + ping from P-03; L-07 comes over, tells him and points. was v0.24.0;  // rescue: smaller jump at a walk, P-03 in plain sight with a strobe, waypoint and call-outs. was v0.23.5;  // arms hold the load (reach aim was shadowed since v0.5.1); deck plates carried level; door-frame shimmer; flight console and radio slot collide. was v0.23.4;  // collision pass (hull, nose, O2 tanks, crates, Flyer), slow rise from the seat, boulder contact shadows. was v0.23.3;  // shadow contact gap: tighter sun depth range, bias −0.00003, normalBias 0.01. was v0.23.2;  // robot GLB fit ignores sprites (debug labels made robots ~1.7x too tall with ?debug). was v0.23.1;  // wreck interior: darker ambient + lamp pools, haze, big hull plates, ribs and stringers. was v0.23.0;  // robot minds stage 2: sight, investigate, inspect the Flyer, remembered places, affinity from helping. was v0.22.3;  // shadow acne fix (small sun/lamp bias). was v0.22.2;  // L-07's spare bottle after the first rescue. was v0.22.1;  // O2 warnings at 20% / 10%; robots' devotion. was v0.22.0;  // robot minds, stage 1. was v0.21.3;  // pick-up pose and two-handed carry. was v0.21.2;  // M-08 lifting pose; rougher ridge rocks. was v0.21.0;  // brace becomes a load puzzle with M-08; ice pocket becomes a light puzzle. was v0.20.1;  // red emergency light back in unpowered rooms; life support goes white when fixed; lit control boards. was v0.20.0;  // airlock cycle replaces the breach; interior relit. was v0.19.1;  // KHAL on the hull; wreck interior dressed; blockout labels dev-only. was v0.19.0;  // helmet radio for all voices; robot chirps + eye flash; wrist-pad questions to the robots. was v0.18.7;  // robot legs double-sided with dark cores; toe flaps 1.6x. was v0.18.6;  // robot ankles: foot pad on a ball joint, kept level while planted. was v0.18.5;  // robot toes bend to stay on the ground through stance. was v0.18.4;  // robot gait: bird-like stance/swing, bigger leg swing, pistons follow, body dip, feet planted. was v0.18.3;  // engine nozzles 25% larger. was v0.18.2;  // wreck: four landing legs in housings (two intact, two buckled), half-size blackened nozzles. was v0.18.1;  // wreck: sealed middle/nose, rear-only damage + tanks, doorway recess, NASA stacked, regolith imprint. was v0.18.0;  // wreck exterior: painted skin, round hull, ogive nose, engine bells, landing legs. was v0.17.3;  // robot eyes blink and look; gestures: wave, hand up, tap-and-point. was v0.17.2;  // robot legs: piston shins, hinged toes, less body sway. was v0.17.1;  // built tools on the Meshy robots: drill + saw, gripper, three-finger claws. was v0.17.0;  // Meshy robots, cut into jointed parts and driven by the walk rig. was v0.16.0;  // central peak rebuilt: smaller, irregular, one mesh, one clear spiral path. was v0.7.3;  // darker powdery soil + grit + litter, pitted dust-mantled rocks, dark sheet-thrown dust. was v0.7.2;  // lit footprint depressions, longer ballistic dust, Apollo bounding lope. was v0.7.1;  // crater floor rebuilt on MASCON's lunar generator (real craters, rock, dust, albedo) at 1.5m. was v0.7.0;  // three.js r187 (ES modules, r128-look compat bridge). was v0.6.2;  // MASCON-style regolith (albedo, rock/dust facets, grain, lunar photometry) + ballistic dust. was v0.6.1;  // central peak halved (PEAK_SCALE 0.5), sun 17°. was v0.6.0;  // wreck interior as its own level (blockout, ?wreck2) with set cameras. was v0.5.1;  // seated against the O₂ bottle (bone-solved sit), hose valve → neck ring. was v0.5.0;  // stage 1: asset library + box colliders, unified interaction + carry, O₂ station feedback. was v0.4.7:  // wreck GLB EMBEDDED (single-file deploy), seated-at-tanks opening, Flyer moved + wrecked-looking, deck floors + runners, 2nd deck
+  const BUILD_VERSION = 'v0.25.0';  // playtest kit: saved progress (Continue / New game), beat log + stuck detection, feedback form. was v0.24.3;  // every boulder collides as its real shape: medium floor rocks, study rock, ice crystals, ice ridge. was v0.24.2;  // boulders: his body width against big boulders; the rescue stack stops him at its real outline. was v0.24.1;  // rescue: distress pulse rings + ping from P-03; L-07 comes over, tells him and points. was v0.24.0;  // rescue: smaller jump at a walk, P-03 in plain sight with a strobe, waypoint and call-outs. was v0.23.5;  // arms hold the load (reach aim was shadowed since v0.5.1); deck plates carried level; door-frame shimmer; flight console and radio slot collide. was v0.23.4;  // collision pass (hull, nose, O2 tanks, crates, Flyer), slow rise from the seat, boulder contact shadows. was v0.23.3;  // shadow contact gap: tighter sun depth range, bias −0.00003, normalBias 0.01. was v0.23.2;  // robot GLB fit ignores sprites (debug labels made robots ~1.7x too tall with ?debug). was v0.23.1;  // wreck interior: darker ambient + lamp pools, haze, big hull plates, ribs and stringers. was v0.23.0;  // robot minds stage 2: sight, investigate, inspect the Flyer, remembered places, affinity from helping. was v0.22.3;  // shadow acne fix (small sun/lamp bias). was v0.22.2;  // L-07's spare bottle after the first rescue. was v0.22.1;  // O2 warnings at 20% / 10%; robots' devotion. was v0.22.0;  // robot minds, stage 1. was v0.21.3;  // pick-up pose and two-handed carry. was v0.21.2;  // M-08 lifting pose; rougher ridge rocks. was v0.21.0;  // brace becomes a load puzzle with M-08; ice pocket becomes a light puzzle. was v0.20.1;  // red emergency light back in unpowered rooms; life support goes white when fixed; lit control boards. was v0.20.0;  // airlock cycle replaces the breach; interior relit. was v0.19.1;  // KHAL on the hull; wreck interior dressed; blockout labels dev-only. was v0.19.0;  // helmet radio for all voices; robot chirps + eye flash; wrist-pad questions to the robots. was v0.18.7;  // robot legs double-sided with dark cores; toe flaps 1.6x. was v0.18.6;  // robot ankles: foot pad on a ball joint, kept level while planted. was v0.18.5;  // robot toes bend to stay on the ground through stance. was v0.18.4;  // robot gait: bird-like stance/swing, bigger leg swing, pistons follow, body dip, feet planted. was v0.18.3;  // engine nozzles 25% larger. was v0.18.2;  // wreck: four landing legs in housings (two intact, two buckled), half-size blackened nozzles. was v0.18.1;  // wreck: sealed middle/nose, rear-only damage + tanks, doorway recess, NASA stacked, regolith imprint. was v0.18.0;  // wreck exterior: painted skin, round hull, ogive nose, engine bells, landing legs. was v0.17.3;  // robot eyes blink and look; gestures: wave, hand up, tap-and-point. was v0.17.2;  // robot legs: piston shins, hinged toes, less body sway. was v0.17.1;  // built tools on the Meshy robots: drill + saw, gripper, three-finger claws. was v0.17.0;  // Meshy robots, cut into jointed parts and driven by the walk rig. was v0.16.0;  // central peak rebuilt: smaller, irregular, one mesh, one clear spiral path. was v0.7.3;  // darker powdery soil + grit + litter, pitted dust-mantled rocks, dark sheet-thrown dust. was v0.7.2;  // lit footprint depressions, longer ballistic dust, Apollo bounding lope. was v0.7.1;  // crater floor rebuilt on MASCON's lunar generator (real craters, rock, dust, albedo) at 1.5m. was v0.7.0;  // three.js r187 (ES modules, r128-look compat bridge). was v0.6.2;  // MASCON-style regolith (albedo, rock/dust facets, grain, lunar photometry) + ballistic dust. was v0.6.1;  // central peak halved (PEAK_SCALE 0.5), sun 17°. was v0.6.0;  // wreck interior as its own level (blockout, ?wreck2) with set cameras. was v0.5.1;  // seated against the O₂ bottle (bone-solved sit), hose valve → neck ring. was v0.5.0;  // stage 1: asset library + box colliders, unified interaction + carry, O₂ station feedback. was v0.4.7:  // wreck GLB EMBEDDED (single-file deploy), seated-at-tanks opening, Flyer moved + wrecked-looking, deck floors + runners, 2nd deck
   document.querySelectorAll('.build-version').forEach(el => {
     el.textContent = BUILD_VERSION;
   });
@@ -695,9 +737,25 @@ body.in-wreck .cam-buttons { display: none; }
   // ============================================================
   let _gameStarted = false;
   const titleScreen = document.getElementById('title-screen');
-  function startGame() {
+  // v0.25.0: saved progress. A run that reached a checkpoint shows
+  // Continue / New game here; ?fresh ignores the save (it stays stored).
+  // The checkpoint itself is applied by the playtest kit (shackletonSave).
+  const SAVE_KEY = 'shackleton.save.v1';
+  const _savedRun = (() => {
+    try {
+      if (/[?&]fresh\b/.test(location.search)) return null;
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      return s && s.v === 1 && s.cp ? s : null;
+    } catch (e) { return null; }
+  })();
+  let _resumeCp = null;              // set by Continue; consumed once the opening has loaded
+  function startGame(mode) {
     if (_gameStarted) return;
+    if (_savedRun && mode !== 'continue' && mode !== 'new') return;   // with a save, only the two buttons start
     _gameStarted = true;
+    if (mode === 'continue') _resumeCp = _savedRun.cp;
+    if (mode === 'new') { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } }
+    document.body.classList.add('pt-playing');
     if (titleScreen) {
       titleScreen.classList.add('dismissed');
       // Pull out of the DOM after fade-out so the cursor isn't blocked
@@ -710,9 +768,24 @@ body.in-wreck .cam-buttons { display: none; }
   if (titleScreen) {
     titleScreen.addEventListener('pointerdown', startGame);
     titleScreen.addEventListener('click', startGame);
+    if (_savedRun) {
+      titleScreen.classList.add('has-save');
+      const CP_NAMES = { rescued: 'P-03 freed', stabilised: 'oxygen stabiliser fixed', brace: 'brace recovered', flyer: 'Flyer frame repaired', ice: 'ice pocket lit' };
+      const note = document.getElementById('title-save-note');
+      if (note) note.textContent = 'saved · ' + (CP_NAMES[_savedRun.cp] || _savedRun.cp);
+      const btn = (id, mode) => { const b = document.getElementById(id); if (!b) return;
+        b.addEventListener('pointerdown', (e) => e.stopPropagation());
+        b.addEventListener('click', (e) => { e.stopPropagation(); startGame(mode); }); };
+      btn('title-continue', 'continue'); btn('title-new', 'new');
+    }
   }
-  // Keyboard also dismisses — feels right for users on desktop
-  window.addEventListener('keydown', startGame);
+  // Keyboard also dismisses — feels right for users on desktop.
+  // With a save: Enter / Space continue, N starts a new game.
+  window.addEventListener('keydown', (e) => {
+    if (!_savedRun) { startGame(); return; }
+    if (e.key === 'Enter' || e.key === ' ') startGame('continue');
+    else if (e.key === 'n' || e.key === 'N') startGame('new');
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0d18);
@@ -16253,6 +16326,7 @@ body.in-wreck .cam-buttons { display: none; }
     closeWristPad();
     const letter = ROBOT_NAMES[i][0], r = robotStates[i], me = player.pos.clone().setY(player.pos.y + 1.5);
     robotMinds.asked(i);
+    if (window.shackletonPlaytest) window.shackletonPlaytest.event('asked', { robot: ROBOT_NAMES[i], q: q.id });   // v0.25.0
     speak('PAD', q.text, 2.2, { kind: 'pad' });
     let lines, gesture = q.gesture, target = me;
     if (q.id === 'now') {
@@ -18373,6 +18447,472 @@ body.in-wreck .cam-buttons { display: none; }
       }
     }, 300);
   }
+
+  // ============================================================
+  // PLAYTEST KIT (v0.25.0)
+  //   1. Beat log — every story beat with the time it was reached, plus
+  //      events (objective changes, blackouts, panel faults, brace drops,
+  //      robot questions, falls off the rescue stack) and frame rate.
+  //   2. Stuck detection — no progress for STUCK_SECS of active play logs
+  //      a 'stuck' event with the objective and where he is.
+  //   3. Saved progress — five checkpoints in localStorage. Continue on the
+  //      title rebuilds the checkpoint through the game's own code (the
+  //      real onContact / finish functions), with their speech and timers
+  //      dropped, and wakes him at the O₂ tanks like a blackout does.
+  //   4. Feedback form — a button during play and on the end card. The
+  //      report (answers + log + device) is shared, copied or downloaded;
+  //      there is no server.
+  // window.shackletonPlaytest is the API (report(), text(), beats() …);
+  // docs/harness/playtest/fullrun.js checks all of it.
+  // ============================================================
+  const shackletonPlaytest = (function () {
+    const LOG_KEY = 'shackleton.log.v1', STUCK_SECS = 150, KEEP_SESSIONS = 5;
+    const now = () => Date.now();
+    const sid = Math.random().toString(36).slice(2, 8);
+    const S = { id: sid, build: BUILD_VERSION, opened: new Date().toISOString(), started: 0, play: 0,
+                beats: [], events: [], fps: [], feedback: [], resumedFrom: null, device: null, furthest: '' };
+    const seen = new Set();
+    let lastProgress = 0, stuckN = 0, restoring = false;
+
+    // ── device ──
+    function device() {
+      const d = { ua: navigator.userAgent, platform: navigator.platform || '', w: screen.width, h: screen.height,
+        vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio, touch: ('ontouchstart' in window) || navigator.maxTouchPoints > 0,
+        cores: navigator.hardwareConcurrency || 0, mem: navigator.deviceMemory || 0, gpu: '' };
+      try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
+        d.gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) { }
+      return d;
+    }
+    S.device = device();
+
+    // ── clock: seconds of play since the title, not counting a hidden tab ──
+    let tPrev = 0;
+    function tick() {
+      const t = now();
+      if (S.started && !document.hidden && tPrev) S.play += Math.min(1, (t - tPrev) / 1000);
+      tPrev = t;
+    }
+    const T = () => Math.round(S.play * 10) / 10;
+    const where = () => ({ lvl: level.id, x: +player.pos.x.toFixed(1), y: +player.pos.y.toFixed(1), z: +player.pos.z.toFixed(1) });
+    const objText = () => { const o = $('objective-hud'); return o && o.classList.contains('on') ? o.textContent : ''; };
+
+    // ── persistence: the last few sessions, this one included ──
+    let dirty = false;
+    function persist() {
+      dirty = false;
+      try {
+        const all = JSON.parse(localStorage.getItem(LOG_KEY) || '{"sessions":[]}');
+        const list = (all.sessions || []).filter(s => s.id !== S.id);
+        list.push(S);
+        localStorage.setItem(LOG_KEY, JSON.stringify({ sessions: list.slice(-KEEP_SESSIONS) }));
+      } catch (e) { }
+    }
+    function sessions() {
+      try { const all = JSON.parse(localStorage.getItem(LOG_KEY) || '{"sessions":[]}'); const l = (all.sessions || []).filter(s => s.id !== S.id); l.push(S); return l; }
+      catch (e) { return [S]; }
+    }
+
+    function event(name, data) {
+      if (restoring) return;
+      const e = Object.assign({ name, t: T() }, data || {});
+      S.events.push(e); if (S.events.length > 400) S.events.splice(0, S.events.length - 400);
+      dirty = true;
+      return e;
+    }
+    function beat(name, label, progress) {
+      if (seen.has(name)) return;
+      seen.add(name);
+      if (restoring) return;                                // a restored checkpoint is not this session's progress
+      S.beats.push({ name, label, t: T(), obj: objText(), at: where() });
+      S.furthest = label;
+      if (progress !== false) { lastProgress = S.play; stuckN = 0; }
+      persist();
+    }
+
+    // ── the beats, in story order: [name, label, test] ──
+    const ON_STACK = () => rescue.top && player.pos.y > rescue.top.y1 - 0.5 && Math.hypot(player.pos.x - rescue.top.x, player.pos.z - rescue.top.z) < 5;
+    const BEATS = [
+      ['opening-done', 'woke at the tanks', () => opening.phase === 'done'],
+      ['stood-up', 'stood up', () => opening.phase === 'done' && !rescueSit.active && !astroSeat.want],
+      ['rescue-stack', 'climbed the rock stack', () => rescue.active && !rescue.done && ON_STACK()],
+      ['rescued', 'freed P-03', () => rescue.done],
+      ['entered-wreck', 'entered the wreck', () => wreckInterior.entered],
+      ['stabiliser-powered', 'stabiliser jobs done', () => !!wreckInterior.panelReady],
+      ['stabiliser-solved', 'stabiliser fixed', () => wreckInterior.solved],
+      ['brace-found', 'reached the brace', () => scene4.entered],
+      ['brace-lifted', 'plate lifted with M-08', () => !!braceV2 && (braceV2.S.phase === 'held' || braceV2.S.phase === 'propped')],
+      ['brace-taken', 'took the brace', () => scene4.braceHeld || scene5.done],
+      ['left-wreck-with-brace', 'left the wreck with the brace', () => scene4.braceHeld && level.id === 'crater'],
+      ['flyer-repaired', 'fitted the brace to the Flyer', () => scene5.done],
+      ['ice-reached', 'reached the ice pocket', () => scene6.active && Math.hypot(player.pos.x - ICE_POCKET.x, player.pos.z - ICE_POCKET.z) < 14],
+      ['ice-power', 'powered the reflector', () => scene6.power],
+      ['ice-rock-cleared', 'moved the rock', () => scene6.cleared],
+      ['ice-solved', 'lit the ice', () => scene6.done],
+      ['demo-end', 'demo ending', () => demoEnd.active || demoEnd.done],
+      ['demo-end-card', 'end card', () => demoEnd.card || demoEnd.done],
+    ];
+    const MEM_IDS = Object.keys(MEMORY_FRAGMENTS);
+
+    // ── checkpoints, in order. The save only ever moves forward. ──
+    const CPS = [
+      ['rescued', () => rescue.done],
+      ['stabilised', () => wreckInterior.solved],
+      ['brace', () => scene4.braceHeld || scene5.done],
+      ['flyer', () => scene5.done],
+      ['ice', () => scene6.done],
+    ];
+    const cpIndex = (cp) => CPS.findIndex(c => c[0] === cp);
+    let savedCp = null;
+    try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && s.v === 1) savedCp = s.cp; } catch (e) { }
+    function checkpoint() {
+      if (restoring || !S.started || shackletonMemory.isActive()) return;   // M01 plays at the brace: save once it is over
+      let best = -1;
+      for (let i = 0; i < CPS.length; i++) if (CPS[i][1]()) best = i;
+      if (best < 0 || best <= cpIndex(savedCp)) return;
+      savedCp = CPS[best][0];
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, cp: savedCp, build: BUILD_VERSION, ts: new Date().toISOString(), session: S.id })); } catch (e) { }
+      event('saved', { cp: savedCp });
+    }
+
+    // ── events that are not beats ──
+    let lastObj = null, lastLvl = null, wasDead = false, o2Band = 2, braceFail = -1, panelWrapped = false;
+    let stackH = 0, onStackWas = false;
+    function watch() {
+      const o = objText();
+      if (o && o !== lastObj) { lastObj = o; event('objective', { text: o }); }
+      if (level.id !== lastLvl) { if (lastLvl) event('level', { to: level.id }); lastLvl = level.id; }
+      if (oxygen.dead && !wasDead) event('blackout', { obj: objText(), at: where() });
+      wasDead = oxygen.dead;
+      const f = oxygen.capacity ? oxygen.percent / oxygen.capacity : 1;
+      const band = f > 0.2 ? 2 : (f > 0.1 ? 1 : 0);
+      if (band < o2Band && !oxygen.dead && !refill.connected) event(band === 1 ? 'o2-low' : 'o2-very-low', { pct: Math.round(f * 100) });
+      o2Band = band;
+      if (braceV2 && braceV2.S.fail >= 0 && braceFail < 0) event('brace-drop', { grip: braceV2.S.grip });
+      if (braceV2) braceFail = braceV2.S.fail;
+      if (!panelWrapped && window.O2Panel) {                 // panel opens and regulator faults
+        panelWrapped = true;
+        const open = window.O2Panel.open;
+        window.O2Panel.open = (o) => {
+          event('panel-open');
+          const oo = Object.assign({}, o);
+          const f0 = oo.onFault; oo.onFault = (r) => { event('panel-fault', { right: r.right, tries: r.tries }); if (f0) f0(r); };
+          return open(oo);
+        };
+      }
+      // falls off the rescue stack (high on it, then back on the floor)
+      if (rescue.active && !rescue.done && rescue.top && level.id === 'crater') {
+        const near = Math.hypot(player.pos.x - rescue.cx, player.pos.z - rescue.cz) < 12;
+        const h = player.pos.y - shackletonScene.getGroundY(player.pos.x, player.pos.z);
+        if (near && h > 0.6) { stackH = Math.max(stackH, h); onStackWas = true; }
+        if (onStackWas && player.grounded && h < 0.2) { event('stack-fall', { from: +stackH.toFixed(1) }); onStackWas = false; stackH = 0; }
+      }
+    }
+
+    // ── stuck: a long stretch of active play with no new beat ──
+    let stuckPrev = 0;
+    function stuck() {
+      const d = S.play - stuckPrev; stuckPrev = S.play;
+      // memories, the opening and the ending are not the player's time to solve anything
+      if (!S.started || opening.active || shackletonMemory.isActive() || demoEnd.active || demoEnd.done) { lastProgress += d; return; }
+      const idle = S.play - lastProgress;
+      if (idle > STUCK_SECS * (stuckN + 1)) {
+        stuckN++;
+        event('stuck', { obj: objText(), mins: +(idle / 60).toFixed(1), after: S.furthest, at: where(), o2: Math.round(oxygen.percent) });
+        persist();
+      }
+    }
+
+    // ── frame rate: 5 s samples while playing ──
+    let fN = 0, fT0 = 0;
+    function fpsLoop(t) {
+      fN++;
+      if (!fT0) fT0 = t;
+      if (t - fT0 > 5000) {
+        if (S.started && !document.hidden) { S.fps.push(Math.round(fN * 1000 / (t - fT0))); if (S.fps.length > 360) S.fps.shift(); }
+        fN = 0; fT0 = t;
+      }
+      _raf(fpsLoop);
+    }
+    const _raf = window.requestAnimationFrame.bind(window);
+    _raf(fpsLoop);
+
+    function poll() {
+      tick();
+      if (!_gameStarted) return;
+      if (!S.started) { S.started = now(); S.play = 0; event('start', { resume: _resumeCp || null }); }
+      if (_resumeCp) { tryResume(); return; }
+      for (const [n, l, f] of BEATS) { try { if (!seen.has(n) && f()) beat(n, l); } catch (e) { } }
+      for (const id of MEM_IDS) if (!seen.has('memory-' + id) && shackletonMemory.hasFired(id)) beat('memory-' + id, 'memory "' + (MEMORY_FRAGMENTS[id].title || id) + '"');
+      watch(); checkpoint(); stuck();
+      if (dirty) persist();
+    }
+    setInterval(poll, 250);
+    addEventListener('pagehide', () => { tick(); persist(); });
+    document.addEventListener('visibilitychange', () => { tick(); if (document.hidden) persist(); });
+
+    // ============================================================
+    // RESTORE A CHECKPOINT
+    // Each step runs the game's own code: an interactable's fire() and
+    // the onContact it hands the reach gesture, putDown() for carried
+    // parts, the scene finish functions. quiet() drops what they queue
+    // (speech, setTimeout follow-ups, the stabiliser hum).
+    // ============================================================
+    function quiet(fn) {
+      const st = window.setTimeout, n = speechQueue.length, mg = masterGain;
+      window.setTimeout = () => 0;
+      if (audioCtx) masterGain = audioCtx.createGain();   // a sink that goes nowhere: the hum and clicks are silent
+      try { fn(); } finally { window.setTimeout = st; masterGain = mg; speechQueue.length = n; }
+    }
+    // fire a world interactable and complete its reach at once
+    function runIx(label, near) {
+      let list = worldInteractables.filter(it => (typeof it.label === 'function' ? it.label() : it.label) === label);
+      if (near) list.sort((a, b) => Math.hypot(a.x - near.x, a.z - near.z) - Math.hypot(b.x - near.x, b.z - near.z));
+      const it = list[0]; if (!it) throw new Error('no interactable: ' + label);
+      reach.active = false; reach.onContact = null;
+      it.fire();
+      const cb = reach.onContact; reach.onContact = null; reach.contactFired = true;
+      if (cb) cb();
+      reachRelease(); reach.active = false;
+    }
+    function place(mesh, kind, x, z) {                      // as if carried there and set down
+      interact.carry = { mesh, kind, name: 'part' };
+      putDown(x, z);
+      reachRelease(); reach.active = false;
+    }
+    const markFired = (...ids) => { const s = shackletonMemory.firedSet(); ids.forEach(i => s.add(i)); shackletonMemory.restoreFired(s); };
+    const APPLY = {
+      rescued() {
+        robotStates[0].pinned = robotStates[0].pinned || { pos: new THREE.Vector3() };
+        runIx('free P-03');
+      },
+      stabilised() {
+        wreckInterior.entered = true;
+        const p = wreckInterior.parts;
+        place(p.battery, 'stab', STAB_RACK.x, STAB_RACK.z);
+        place(p.plug, 'stab', STAB_SOCKET.x, STAB_SOCKET.z);
+        place(p.plateA, 'stab', STAB_POS.x + 2.2, STAB_POS.z - 0.4);
+        place(p.plateB, 'stab', STAB_POS.x + 2.2, STAB_POS.z + 0.6);
+        for (const it of wreckInterior.interactables) it.done = true;
+        _stabTasksDone();
+        _wreckInteriorSolved();
+        scene4.entered = true;                              // he has been through the wreck; don't replay the "stuck." beat
+      },
+      brace() {
+        if (braceV2) {
+          const B = braceV2.S;
+          Object.assign(B, { begun: true, grip: 'lug', valve: true, pin: false, propped: true, phase: 'propped',
+                             ang: 34, angT: 34, ramDown: 1, pullT: 99, braceAnim: 0.999, fail: -1 });
+          scene4.pinDone = true; scene4.panelDone = true; scene4.pulled = true; scene4.pullT = 99;
+          const P = braceV2.PROP;
+          s4.panel.position.set(P.x, WL_ORIGIN.y + 0.53, P.z); s4.panel.rotation.set(0, 0, Math.PI / 2);
+          for (let i = 0; i < 90; i++) braceV2.tick(1 / 30);   // plate settles on the panel, brace slides out
+        } else { scene4.pinDone = true; scene4.panelDone = true; scene4.pulled = true; }
+        markFired('M01_HANDS');                              // "Hands" has been seen; fire() is a no-op now
+        runIx('take the structural brace');
+      },
+      flyer() {
+        runIx('install the structural brace');
+        _scene5Finish();
+      },
+      ice() {
+        place(s6.batt, 'extra', s6.socket.position.x, s6.socket.position.z);
+        place(s6.chunk, 'extra', s6.chunk.position.x - 2.4, s6.chunk.position.z - 2.2);
+        const F = iceV2.FOOT.find(f => f.id === 1);
+        runIx('set the mirror up here', { x: ICE_POCKET.x + F.u, z: ICE_POCKET.z + F.v + 0.7 });
+        // aim: the mirror bisects sun and reflector; the reflector is swept onto the ice
+        const A = iceV2.A, R = iceV2.R;
+        const ou = R.u - F.u, ov = R.v - F.v, L = Math.hypot(ou, ov), nu = ou / L + 1, nv = ov / L, nl = Math.hypot(nu, nv);
+        A.mYaw = Math.atan2(-nv / nl, nu / nl);
+        let lo = null, hi = null;
+        for (let y = -Math.PI; y < Math.PI; y += 0.005) { A.rYaw = y; if (iceV2.trace().stage === 'r-ice') { if (lo === null) lo = y; hi = y; } else if (lo !== null) break; }
+        if (lo !== null) A.rYaw = (lo + hi) / 2;
+        A.aim = null; aimLock = false;
+        scene6.aligned = true;
+        markFired('M02_COLD_ROOM');
+        _scene6Check();
+        iceV2.trace();
+        demoEnd.armed = false; demoEnd.done = true;          // the ending has been seen
+      },
+    };
+    const CAP = { rescued: 50, stabilised: 120, brace: 120, flyer: 120, ice: 160 };
+    const NEXT_OBJ = { rescued: 'enter the wreck', stabilised: 'explore the wreck', brace: 'install the structural brace',
+                       flyer: 'find the ice pocket — north-west wall', ice: 'explore the crater' };
+    let resumeDone = false;
+    function tryResume() {
+      if (resumeDone || !astronautRoot || !opening.active) return;
+      resumeDone = true;
+      const cp = _resumeCp;
+      restoring = true;
+      try {
+        // skip the wake-up: straight to seated at the tanks, on the hose
+        poseSeatedWake();
+        const fade = $('opening-fade'), hud = $('opening-hud');
+        if (fade) fade.classList.add('clear'); if (hud) hud.classList.remove('on');
+        _openingHandoff();
+        quiet(() => {
+          for (let i = 0; i <= cpIndex(cp); i++) APPLY[CPS[i][0]]();
+        });
+        oxygen.capacity = CAP[cp] || oxygen.capacity;
+        oxygen.percent = oxygen.capacity;
+        // mark every beat already true as seen, so the log starts here
+        for (const [n, , f] of BEATS) { try { if (f()) seen.add(n); } catch (e) { } }
+        for (const id of MEM_IDS) if (shackletonMemory.hasFired(id)) seen.add('memory-' + id);
+        savedCp = cp;
+        setObjective(NEXT_OBJ[cp] || '');
+      } catch (e) {
+        console.error('[save] restore failed at', cp, e);
+      }
+      restoring = false;
+      S.resumedFrom = cp;
+      event('resumed', { cp });
+      lastProgress = S.play;
+      _resumeCp = null;
+      persist();
+    }
+
+    // ============================================================
+    // FEEDBACK FORM
+    // ============================================================
+    const fb = { rate: 0 };
+    const btn = document.createElement('button');
+    btn.id = 'pt-fb-btn'; btn.type = 'button'; btn.textContent = '✎ FEEDBACK';
+    document.body.appendChild(btn);
+    const box = document.createElement('div');
+    box.id = 'pt-fb';
+    box.innerHTML =
+      '<div class="fb-box" role="dialog" aria-label="Playtest feedback">' +
+      '<h2>PLAYTEST FEEDBACK</h2>' +
+      '<div class="fb-sub">Thank you for playing. A few quick questions — any answer helps, and short is fine.</div>' +
+      '<label>How was it overall?</label>' +
+      '<div class="fb-rate">' + [1, 2, 3, 4, 5].map(n => '<button type="button" data-r="' + n + '">' + n + '</button>').join('') + '</div>' +
+      '<div class="fb-rate-ends"><span>not for me</span><span>loved it</span></div>' +
+      '<label for="fb-stuck">Where did you get stuck or confused?</label><textarea id="fb-stuck"></textarea>' +
+      '<label for="fb-like">What did you like most?</label><textarea id="fb-like"></textarea>' +
+      '<label for="fb-bug">Anything broken, ugly or annoying?</label><textarea id="fb-bug"></textarea>' +
+      '<label for="fb-name">Your name (optional)</label><input type="text" id="fb-name" autocomplete="name">' +
+      '<div class="fb-row"><button type="button" class="main" id="fb-send">SEND</button><button type="button" id="fb-copy">COPY</button></div>' +
+      '<div class="fb-row"><button type="button" id="fb-file">SAVE AS FILE</button><button type="button" id="fb-close">BACK TO THE GAME</button></div>' +
+      '<div class="fb-msg" id="fb-msg"></div>' +
+      '<div class="fb-auto">Sent with your answers: how far you got and how long each part took, where you got stuck, your device and frame rate. Nothing else, and nothing leaves your device until you send it.</div>' +
+      '</div>';
+    document.body.appendChild(box);
+    // typing must not walk him about: keys stop at the form
+    for (const t of ['keydown', 'keyup', 'keypress']) box.addEventListener(t, (e) => e.stopPropagation());
+    box.addEventListener('pointerdown', (e) => e.stopPropagation());
+    box.querySelectorAll('.fb-rate button').forEach(b => b.addEventListener('click', () => {
+      fb.rate = +b.dataset.r; box.querySelectorAll('.fb-rate button').forEach(q => q.classList.toggle('on', +q.dataset.r <= fb.rate));
+    }));
+    let wasPanel = false;
+    function openForm(from) {
+      wasPanel = uiPanelOpen; uiPanelOpen = true;
+      for (const k in keys) keys[k] = false;
+      box.classList.add('on'); $('fb-msg').textContent = '';
+      event('feedback-open', { from: from || 'button' });
+    }
+    function closeForm() { box.classList.remove('on'); uiPanelOpen = wasPanel; collect(); persist(); }
+    function collect() {
+      const v = (id) => ($(id) && $(id).value || '').trim();
+      const f = { t: T(), rate: fb.rate, stuck: v('fb-stuck'), like: v('fb-like'), bug: v('fb-bug'), name: v('fb-name') };
+      const i = S.feedback.findIndex(x => x.draft); if (i >= 0) S.feedback.splice(i, 1);
+      if (f.rate || f.stuck || f.like || f.bug) S.feedback.push(Object.assign({ draft: true }, f));
+      return f;
+    }
+    btn.addEventListener('click', (e) => { e.stopPropagation(); openForm('button'); });
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    $('fb-close').addEventListener('click', closeForm);
+    const deFb = $('de-feedback'); if (deFb) deFb.addEventListener('click', () => openForm('end-card'));
+
+    // ── the report ──
+    const mmss = (s) => { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    function deviceLine(d) {
+      const ua = d.ua;
+      const ios = ua.match(/(?:iPhone|iPad|iPod).*? OS (\d+(?:_\d+)*)/);
+      const os = ios ? 'iOS ' + ios[1].replace(/_/g, '.')
+        : /Android/.test(ua) ? (ua.match(/Android [\d.]+/) || ['Android'])[0] : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : d.platform;
+      const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+      const model = (ua.match(/\(Linux; Android [^;]+; ([^)]+)\)/) || [])[1];
+      return [os, br, model, d.w + '×' + d.h + ' @' + d.dpr + 'x', d.touch ? 'touch' : 'mouse', d.gpu].filter(Boolean).join(' · ');
+    }
+    function fpsLine(f) {
+      if (!f || !f.length) return 'n/a';
+      const s = f.slice().sort((a, b) => a - b), avg = Math.round(f.reduce((a, b) => a + b, 0) / f.length);
+      return 'avg ' + avg + ' · low ' + s[Math.floor(s.length * 0.05)] + ' · ' + f.length * 5 + ' s sampled';
+    }
+    function counts(ev) {
+      const c = {}; for (const e of ev) c[e.name] = (c[e.name] || 0) + 1;
+      const pick = ['blackout', 'o2-low', 'o2-very-low', 'stack-fall', 'panel-fault', 'brace-drop', 'asked', 'stuck'];
+      return pick.filter(k => c[k]).map(k => k + ' ×' + c[k]).join(' · ') || 'none';
+    }
+    function report() {
+      collect(); tick();
+      return { kind: 'shackleton-playtest', v: 1, build: BUILD_VERSION, sent: new Date().toISOString(), current: S.id, sessions: sessions() };
+    }
+    function text() {
+      const r = report(), lines = [];
+      lines.push('SHACKLETON PLAYTEST · ' + BUILD_VERSION + ' · ' + new Date().toISOString().slice(0, 16).replace('T', ' '));
+      lines.push('Device: ' + deviceLine(S.device));
+      lines.push('Frame rate: ' + fpsLine(S.fps));
+      for (const s of r.sessions) {
+        const me = s.id === S.id;
+        lines.push('');
+        lines.push((me ? 'This session' : 'Earlier session') + ' (' + s.id + (s.resumedFrom ? ', continued from "' + s.resumedFrom + '"' : '') + '): played ' + mmss(s.play) + ', got to: ' + (s.furthest || 'the start'));
+        if (s.beats.length) lines.push('  ' + s.beats.map(b => mmss(b.t) + ' ' + b.label).join(' · '));
+        const st = s.events.filter(e => e.name === 'stuck');
+        for (const e of st) lines.push('  STUCK ' + mmss(e.t) + ' for ' + e.mins + ' min on "' + (e.obj || '—') + '" (after: ' + (e.after || 'start') + ', ' + e.at.lvl + ' ' + e.at.x + ',' + e.at.z + ')');
+        lines.push('  Events: ' + counts(s.events));
+        for (const f of s.feedback || []) {
+          lines.push('  Rating: ' + (f.rate ? f.rate + '/5' : '—') + (f.name ? ' · ' + f.name : ''));
+          if (f.stuck) lines.push('  Stuck/confused: ' + f.stuck);
+          if (f.like) lines.push('  Liked: ' + f.like);
+          if (f.bug) lines.push('  Broken/annoying: ' + f.bug);
+        }
+      }
+      lines.push('');
+      lines.push('--- data (for docs/harness/playtest/summarise.js) ---');
+      lines.push(JSON.stringify(r));
+      return lines.join('\n');
+    }
+    const msg = (t) => { $('fb-msg').textContent = t; };
+    function finalise(how) { const f = collect(); const d = S.feedback.find(x => x.draft); if (d) d.draft = false; event('feedback-sent', { how, rate: f.rate }); persist(); }
+    async function copyText(t) {
+      try { await navigator.clipboard.writeText(t); return true; } catch (e) { }
+      try { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
+    }
+    function download() {
+      const blob = new Blob([JSON.stringify(report(), null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = 'shackleton-playtest-' + BUILD_VERSION + '-' + S.id + '.json'; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }
+    $('fb-send').addEventListener('click', async () => {
+      const t = text();
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Shackleton playtest ' + BUILD_VERSION, text: t }); finalise('share'); msg('Sent. Thank you!'); return; }
+        catch (e) { if (e && e.name === 'AbortError') { msg(''); return; } }
+      }
+      if (await copyText(t)) { finalise('copy'); msg('Copied. Paste it into a message or email to the person who sent you the game. Thank you!'); }
+      else { download(); finalise('file'); msg('Saved as a file. Please send it to the person who sent you the game.'); }
+    });
+    $('fb-copy').addEventListener('click', async () => {
+      if (await copyText(text())) { finalise('copy'); msg('Copied. Paste it into a message or email. Thank you!'); }
+      else msg('Copy is blocked here. Try SAVE AS FILE.');
+    });
+    $('fb-file').addEventListener('click', () => { download(); finalise('file'); msg('Saved. Please send the file to the person who sent you the game.'); });
+    addEventListener('keydown', (e) => {                    // F opens the form during play
+      if ((e.key === 'f' || e.key === 'F') && _gameStarted && !box.classList.contains('on') && controlMode === 'walking' && !e.repeat) openForm('key');
+    });
+
+    const api = {
+      event, report, text, beats: () => S.beats.slice(), events: () => S.events.slice(), session: () => S,
+      open: openForm, close: closeForm, clear() { try { localStorage.removeItem(LOG_KEY); } catch (e) { } },
+      save: () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return null; } },
+      clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } savedCp = null; },
+    };
+    window.shackletonPlaytest = api;
+    return api;
+  })();
+  void shackletonPlaytest;
 
   // ============================================================
   // SURFACE LITTER (v0.7.3) — the reference soil is strewn with small
