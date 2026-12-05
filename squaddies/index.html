@@ -507,7 +507,7 @@ body.mobile #pause{backdrop-filter:none;background:rgba(6,12,4,.78)}
     <button id="tset">SETTINGS <small>sound · music · graphics</small></button>
   </div>
   <div class="foot">© KHALIFA.GAMES · NO GRUNTS WERE CONSULTED</div>
-  <div id="tver">v190</div>
+  <div id="tver">v191</div>
 </div>
 
 <div id="ops" class="screen">
@@ -10291,6 +10291,7 @@ function opLabel(i, wide) {
   return T.pre ? T.pre + (k + z) : String(k + 1).padStart(wide ? 3 : 2, '0');
 }
 const nextOp = i => { const T = THEATRES[thOfOp(i)], k = T.ops.indexOf(i); return k >= 0 && k + 1 < T.ops.length ? T.ops[k + 1] : -1; };
+const isTrain = i => !!MISSIONS[i] && typeof MISSIONS[i].train === 'number';   // v191: Stand To is train 0, so test the type, not the value
 try {
   if (PF.get('gs3d_order') !== 'v18') {
     if (unlocked > 0) { let u = 0; for (let i = 0; i < Math.min(unlocked, V17_ORDER.length); i++) u = Math.max(u, opIndex(V17_ORDER[i]) + 1); unlocked = u; PF.set(UNLOCK_KEY, String(u)); }
@@ -18882,13 +18883,28 @@ function endMission(won) {
   const fw = failWhy; failWhy = null; objTimer(null);
   setTimeout(() => showToast(won ? wt[0] : fw ? fw[0] : 'SQUAD LOST', won ? wt[1] : fw ? fw[1] : 'the war continues without you'), 500);
   if (won) { const w = sol.find(s => !s.dead); if (w) setTimeout(() => say(w, 'win'), 1200); }   // v142 (Khal): the Frenchman's "Merci, les Tommies" is gone: it came in over the debrief card
+  // v191 (Khal, the first-session spec of 4 Dec): a win in a training op goes straight on to the next training op, with no
+  // After Action Report and no Field Order. Nine in ten new players left between minute 1 and minute 10, which is these
+  // cards. The paperwork still runs (showDebrief, quietly); the next op's name and objective come up as play starts (endIntro).
+  // Not if anyone died in it (the mourning and Boot Hill stay), not on the daily, and not out of The Footbridge: Saar Patrol keeps its cards
+  if (won && !daily && isTrain(missionIdx) && isTrain(nextOp(missionIdx)) && !sol.some(s => s.dead && !s.wounded && s.ref)) {
+    setTimeout(rollTrain, 2400);
+    return;
+  }
   setTimeout(() => fadeTo(() => showDebrief(won)), 3000);
 }
+function rollTrain() {
+  showDebrief(true, true);   // the bookkeeping: time, requisition, medals, promotions, the wounded, the unlock
+  missionIdx = nextOp(missionIdx);
+  topUpRoster(); saveCampaign();   // what showBrief would have done
+  startMission();   // its own fade; endIntro shows the op's name and objective
+}
 
-function showDebrief(won) {
-  phase = 'debrief';
+function showDebrief(won, quiet) {   // v191: with quiet, only the bookkeeping: a training win that rolls on
+  debLeft = false;
+  if (!quiet) phase = 'debrief';
   muffleMusic(0);
-  MUS.play(won ? 'title' : 'lament');   // v74: Keep the Home Fires Burning after a lost op
+  if (!quiet) MUS.play(won ? 'title' : 'lament');   // v74: Keep the Home Fires Burning after a lost op
   const M = MISSIONS[missionIdx];
   const lost = sol.filter(s => s.dead && !s.wounded), hurtMen = sol.filter(s => s.wounded);   // v168: the wounded aren't lost
   const mourn = !daily && lost.some(s => s.ref && !s.sniper), mD = mourn ? 4400 : 0;   // v160: the dead first, and the fanfares after
@@ -18921,7 +18937,7 @@ function showDebrief(won) {
     const A = awardMedals(M.name, won, lost.length > 0, !everSpotted, missionTime);
     $('dmed').innerHTML = MEDALS.map(([k, label], i) => `<span class="medal m${i + 1}${A.fresh.includes(k) ? ' new' : A.m[k] ? ' on' : ''}">${label}${A.fresh.includes(k) ? ' · NEW' : ''}</span>`).join('') +
       (won && A.m.t ? `<span style="font-size:10.5px;color:#6d6a45"> best ${Math.floor(A.m.t / 60)}:${String(A.m.t % 60).padStart(2, '0')}${A.best ? ' · new record' : ''}</span>` : '');
-    if (A.fresh.length) setTimeout(() => SFX.promote(), 400 + mD);
+    if (A.fresh.length && !quiet) setTimeout(() => SFX.promote(), 400 + mD);
   }
   if (won && !daily) { stats.ops++; markUnlocked(missionIdx + 1); }
   { const sn = sol.find(q => q.sniper); if (sn && !daily) { sniperRec.kills = sn.ref.kills; if (sn.dead) sniperRec.dead = true; } }
@@ -18939,7 +18955,7 @@ function showDebrief(won) {
   $('dstamp').textContent = won ? 'CLEARED' : 'FAILED';
   $('dstamp').className = 'stamp' + (won ? ' ok' : '');
   void $('dstamp').offsetWidth; $('dstamp').className += ' slam';   // v33: the stamp comes down
-  [...$('dmed').querySelectorAll('.medal.new')].forEach((m, i) => { m.style.animationDelay = (0.5 + i * 0.35 + mD / 1000) + 's'; setTimeout(() => SFX.promote(), 500 + i * 350 + mD); });
+  if (!quiet) [...$('dmed').querySelectorAll('.medal.new')].forEach((m, i) => { m.style.animationDelay = (0.5 + i * 0.35 + mD / 1000) + 's'; setTimeout(() => SFX.promote(), 500 + i * 350 + mD); });
 
   const c = $('dcrew'); c.innerHTML = '';
   let promotions = 0;
@@ -18951,7 +18967,7 @@ function showDebrief(won) {
     if (up) promotions++;
     c.appendChild(crewCard(s.ref, { promoted: up }));
   });
-  if (promotions) setTimeout(() => SFX.promote(), mD);
+  if (promotions && !quiet) setTimeout(() => SFX.promote(), mD);
 
   const ob = $('dobit'); ob.innerHTML = '';
   $('dobitwrap').style.display = lost.length ? 'block' : 'none';
@@ -18965,14 +18981,19 @@ function showDebrief(won) {
     }
   });
 
-  $('dgo').textContent = daily ? 'BACK TO HQ' : won ? (MISSIONS[missionIdx].side ? 'BACK TO THE WAR' : nextOp(missionIdx) >= 0 ? 'NEXT OPERATION' : 'END OF CAMPAIGN') : ironman ? 'THE END OF IT' : 'REPLACEMENTS';
+  saveAfterOp(won);
+  $('dgo').textContent = daily ? 'BACK TO HQ' : won ? (MISSIONS[missionIdx].side ? 'BACK TO THE WAR' : nextOp(missionIdx) >= 0 ? 'NEXT OPERATION' : 'END OF CAMPAIGN') : ironman ? 'THE END OF IT' : 'TRY AGAIN';
+  // v191: on a lost campaign op the main button is the retry (straight back in) and the ghost one goes by the Field Order
+  // (topped-up squad, the brief, the stores once three ops are won). It was REPLACEMENTS (main) and REPEAT OPERATION (ghost)
+  dgoRetry = !won && !daily && !ironman;
   $('dshare').style.display = daily ? 'block' : 'none';
   // v152 (Khal): no revive for an ad. The dead stay dead: that is Boot Hill's point. The one rewarded ad left is DOUBLE REQUISITION
   const db = $('ddbl'); db.disabled = false;
   if (won && lastPay > 0 && PF.hasRewarded() && !daily) { db.style.display = 'block'; db.innerHTML = `DOUBLE REQUISITION <small>watch an ad · +${lastPay} REQ</small>`; }
   else db.style.display = 'none';
   $('dretry').style.display = daily ? 'block' : won || ironman ? 'none' : 'block';
-  $('dretry').textContent = daily ? 'TRY AGAIN' : 'REPEAT OPERATION';
+  $('dretry').textContent = daily ? 'TRY AGAIN' : 'TO THE BRIEFING';
+  if (quiet) return;
   showScreen('debrief');
   if (mourn) showMourning(lost.filter(s => s.ref && !s.sniper), sol.filter(s => !s.sniper).every(s => s.dead));
 }
@@ -18990,7 +19011,21 @@ function showMourning(dead, all) {
   setTimeout(end, 4200);   // two beats, once it's faded up
 }
 
-let ironOver = false;
+// v191: save as soon as an op is settled, not when the next Field Order opens. Until now a player who closed the game on the
+// After Action Report, Boot Hill or the stores kept the medals, but CONTINUE put them back into the op they had just won,
+// and after a loss the dead were alive again. A win saves the campaign as already moved on (as afterDebrief will move it);
+// a loss saves it where it is. Not the daily (it never touches the campaign) or a lost Ironman op (afterDebrief ends that)
+function saveAfterOp(won) {
+  if (daily || (ironman && !won)) return;
+  const keep = missionIdx, keepSide = sideReturn;
+  if (won) {
+    if (MISSIONS[missionIdx].side) { missionIdx = sideReturn !== null ? sideReturn : curTh().ops[0]; sideReturn = null; }
+    else { const n = nextOp(missionIdx); if (n < 0) return; missionIdx = n; }   // the end of a theatre: showDone has its own
+  }
+  saveCampaign();
+  missionIdx = keep; sideReturn = keepSide;
+}
+let ironOver = false, dgoRetry = false, debLeft = false;   // v191: which debrief button retries; one tap only (both fade)
 function afterDebrief(retry) {
   if (daily) {
     if (retry) { roster = [newGrunt('Sarge', 20), newGrunt('Stan', 6), newGrunt('Cal', 2), newGrunt('Bob', 0)]; fallen = []; sniperRec = { kills: 14, dead: false }; fadeTo(showBrief); }
@@ -19003,8 +19038,11 @@ function afterDebrief(retry) {
   if (retry) {
     // the fallen stay fallen; replacements are found
     topUpRoster();
-    if (activeRoster().length === 0) resetCampaign();
-    fadeTo(toStores);
+    if (activeRoster().length === 0) { resetCampaign(); fadeTo(toStores); return; }
+    // v191: straight back in, as the pause menu's restart does; the save that showBrief made is made here. No ad: CrazyGames
+    // allows none on a navigation button (v181), and this is one
+    saveCampaign();
+    startMission();
     return;
   }
   if (outcome === 'won') {
@@ -19550,8 +19588,8 @@ $('bgo').addEventListener('click', () => {
   const b = $('bgo'); if (b.disabled) return; b.disabled = true;
   PF.adBreak().then(() => { b.disabled = false; startMission(); });
 });
-$('dgo').addEventListener('click', () => { SFX.ui(); afterDebrief(false); });
-$('dretry').addEventListener('click', () => { SFX.ui(); afterDebrief(true); });
+$('dgo').addEventListener('click', () => { if (debLeft) return; debLeft = true; SFX.ui(); afterDebrief(dgoRetry); });
+$('dretry').addEventListener('click', () => { if (debLeft) return; debLeft = true; SFX.ui(); afterDebrief(!dgoRetry); });
 $('hgo').addEventListener('click', () => { SFX.ui(); if (ironOver) { ironOver = false; resetCampaign(); fadeTo(goTitle); return; } fadeTo(toStores); });
 $('dshare').addEventListener('click', () => { SFX.ui(); shareDaily(); });
 $('qgo').addEventListener('click', () => { SFX.ui(); fadeTo(showBrief); });
