@@ -40,7 +40,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <button id="bShare">Share ↗</button>
 <div id="toast" hidden></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.6</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.6.1</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -95,6 +95,8 @@ const CONFIG = {
   tapOnHer: 80,        // how near her, in pixels, a tap must land
   autoStop: 3.5,       // touching the ice behind her above this speed is a hard stop
   musicVol: 0.8,
+  snowDrag: 0.9,       // fraction of speed lost per second on a snow sheet
+  snowPush: 0.6,       // how much of her push survives on snow
   focusBand: 1.2       // how deep the sharp zone round her is: 1 keeps little but her in focus, 4 is the old wide focus
 };
 const DEFAULTS = { ...CONFIG }, CFG_KEY = 'ip_cfg_v01';
@@ -112,7 +114,7 @@ const $ = id => document.getElementById(id);
 const api_world = {};
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6)); // the lens softens everything but her, so a lighter canvas costs little and buys frames
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 { const gl = renderer.getContext(); gl.disable(gl.DITHER); } // dithering shows as coloured speckle in the soft lamp glows on some phones
@@ -195,7 +197,7 @@ SPIRES.forEach(([x, z, r]) => obstacles.push({ x, z, r: r * 0.85 }));
 ROCKS.forEach(([x, z, r]) => obstacles.push({ x, z, r: r * 0.9 }));
 
 /* ---------- textures ---------- */
-const softTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.45, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+const softTex = (() => { const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), im = x.createImageData(N, N), d = im.data; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const r = Math.min(1, Math.hypot(i - 63.5, j - 63.5) / 64), a = r < 0.45 ? 1 - r / 0.45 * 0.6 : 0.4 * (1 - (r - 0.45) / 0.55), k = (j * N + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(255 * Math.max(0, a)); } x.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); })(); // computed per pixel: Safari dithers canvas gradients, which showed as coloured speckle in every glow
 const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 function iceTex(){ // tiling close-up detail: deep teal, hairline cracks and trapped bubbles
   const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
@@ -287,11 +289,14 @@ const SHORE = []; // points along every shoreline: [x, z, nx, nz], n pointing fr
   build(veils, new THREE.MeshBasicMaterial({ map: curt, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }), 0.017, 2.2, true);
   build(cores, new THREE.MeshBasicMaterial({ color: 0xa8d4e2, transparent: true, opacity: 0.34, depthWrite: false }), 0.019, 2.4, false);
 }
+const SHEETS = []; // the snow sheets as outlines, so skating can tell when she is on one
+function onSnow(x, z){ for (const s of SHEETS){ if (Math.hypot(x - s.x, z - s.z) > s.r) continue; let inside = false; const p = s.pts; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside; if (inside) return true; } return false; }
 { // snow lying on the ice: crisp-edged sheets, drawn as flat geometry so they take shadows
   const Pn = [], In = [], wind = -0.42, cw = Math.cos(wind), sw = Math.sin(wind);
   for (let i = 0; i < 38; i++){ const th = srand() * TAU, rr = lakeR(th) * Math.pow(srand(), 0.4) * 0.97, cx = Math.cos(th) * rr, cz = Math.sin(th) * rr; if (Math.hypot(cx, cz) < 7) continue;
     const r = sr(1.4, 4.6), el = sr(1.5, 2.6), k1 = srand() * 9, k2 = srand() * 9, pts = [], n = 72;
     for (let k = 0; k < n; k++){ const a = k / n * TAU, w = r * (0.66 + .17 * Math.sin(2 * a + k1) + .1 * Math.sin(5 * a + k2) + .05 * Math.sin(9 * a + k1 * 3) + .025 * Math.sin(17 * a + k2 * 2)), lx = Math.cos(a) * w * el, lz = Math.sin(a) * w; pts.push(new THREE.Vector2(cx + lx * cw - lz * sw, -(cz + lx * sw + lz * cw))); }
+    SHEETS.push({ x: cx, z: cz, r: r * el * 1.05, pts: pts.map(q => [q.x, -q.y]) });
     const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)), pa = sg.attributes.position, base = Pn.length / 3; for (let k = 0; k < pa.count; k++) Pn.push(pa.getX(k), 0.03, -pa.getY(k)); for (let k = 0; k < sg.index.count; k++) In.push(base + sg.index.getX(k)); sg.dispose(); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(Pn, 3)); geo.setIndex(In); geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xf3f7fb, emissive: 0x1c2238 })); m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
@@ -487,7 +492,10 @@ const TR_N = 16000, trMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 
 trMesh.count = 0; trMesh.frustumCulled = false; trMesh.renderOrder = 3; trD.rotation.order = 'YXZ'; trMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(trMesh);
 let trI = 0, trLo = -1, trHi = -1; const tr = { has: false, x: 0, z: 0, lx: 0, lz: 0, rx: 0, rz: 0 };
 function seg(ax, az, bx, bz, w){ const len = Math.hypot(bx - ax, bz - az); if (len < 0.01) return; const slot = trI % TR_N; trD.position.set((ax + bx) / 2, 0.024, (az + bz) / 2); trD.rotation.set(-PI / 2, Math.atan2(bx - ax, bz - az), 0); trD.scale.set(w, len * 1.08, 1); trD.updateMatrix(); trMesh.setMatrixAt(slot, trD.matrix); trI++; trMesh.count = Math.min(TR_N, trI); if (trLo < 0){ trLo = trHi = slot; } else { trLo = Math.min(trLo, slot); trHi = Math.max(trHi, slot); } }
-function flushTrails(){ if (trLo < 0) return; const a = trMesh.instanceMatrix; if (a.clearUpdateRanges){ a.clearUpdateRanges(); a.addUpdateRange(trLo * 16, (trHi - trLo + 1) * 16); } a.needsUpdate = true; trLo = trHi = -1; }
+const SN_N = 5000, snMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x2c3f6a, transparent: true, opacity: 0.82, depthWrite: false }), SN_N);
+snMesh.count = 0; snMesh.frustumCulled = false; snMesh.renderOrder = 3.5; snMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(snMesh); let snI = 0, snDirty = false;
+function segSnow(ax, az, bx, bz, w){ const len = Math.hypot(bx - ax, bz - az); if (len < 0.01) return; trD.position.set((ax + bx) / 2, 0.036, (az + bz) / 2); trD.rotation.set(-PI / 2, Math.atan2(bx - ax, bz - az), 0); trD.scale.set(w, len * 1.1, 1); trD.updateMatrix(); snMesh.setMatrixAt(snI % SN_N, trD.matrix); snI++; snMesh.count = Math.min(SN_N, snI); snDirty = true; } // a groove through the snow, showing the dark ice beneath
+function flushTrails(){ if (snDirty){ snMesh.instanceMatrix.needsUpdate = true; snDirty = false; } if (trLo < 0) return; const a = trMesh.instanceMatrix; if (a.clearUpdateRanges){ a.clearUpdateRanges(); a.addUpdateRange(trLo * 16, (trHi - trLo + 1) * 16); } a.needsUpdate = true; trLo = trHi = -1; }
 
 /* ---------- particles: soft sprites, now ice spray ---------- */
 const parts = [], _t = new V3(), _u = new V3();
@@ -498,7 +506,7 @@ function spawnP(x, y, z, vx, vy, vz, col, size, life, grow = 0.3, grav = 6, alph
 }
 
 /* ---------- the skater: placeholder body, posed in code until a rigged model exists ---------- */
-var api; const sk = { spin: 0, spinTotal: 0, spinH0: 0, spinDir: 1, tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
+var api; const sk = { onSnow: false, spin: 0, spinTotal: 0, spinH0: 0, spinDir: 1, tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
 const g = new THREE.Group(), body = new THREE.Group(); g.add(body); scene.add(g);
 const P = {};
 {
@@ -625,7 +633,7 @@ for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) w
 document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else if (AU.on) AU.ctx.resume().catch(() => {}); });
 function hiss(freq, q, gain, dur, type = 'bandpass'){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running' || !AU.noise) return; const t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = AU.noise; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); src.connect(f); f.connect(g); g.connect(AU.master); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05); }
 function sfxStop(k){ hiss(3400, 0.8, 0.34 * k + 0.06, 0.55); hiss(900, 0.6, 0.12 * k, 0.3); }
-function sfxStride(k){ hiss(5200, 0.7, 0.035 + 0.03 * k, 0.16, 'highpass'); }
+function sfxStride(k, snow){ if (snow) hiss(1300, 0.9, 0.07 + 0.04 * k, 0.2); else hiss(5200, 0.7, 0.035 + 0.03 * k, 0.16, 'highpass'); } // a soft crunch on snow, a hiss on ice
 function sfxSpin(n){ hiss(2600, 1.2, 0.1, 0.5 * (n || 2)); }
 
 /* ---------- the companion: a small alien penguin with purple fur, a glowing belly and a crest of ice crystals ---------- */
@@ -668,6 +676,7 @@ function companion(dt){
     const slide = P.mode === 'slide', want = d < 0.3 ? 0 : Math.min(slide ? 10.5 : 2.3, d * (slide ? 2.4 : 2.0)), k = Math.min(1, dt * (slide ? 1.9 : 7)); // on its belly it has little grip, so it runs wide
     P.vx += (dx / (d || 1) * want - P.vx) * k; P.vz += (dz / (d || 1) * want - P.vz) * k; }
   if (drag){ const k = Math.exp(-drag * dt); P.vx *= k; P.vz *= k; }
+  { const sn = onSnow(P.x, P.z); if (sn){ const k = Math.exp(-CONFIG.snowDrag * 0.7 * dt); P.vx *= k; P.vz *= k; } P.onSnow = sn; }
   P.x += P.vx * dt; P.z += P.vz * dt;
   { const over = iceD(P.x, P.z) + Math.max(0.4, shoreMargin(P.z) - 0.3); if (over > 0){ const e = 0.25, gx = iceD(P.x + e, P.z) - iceD(P.x - e, P.z), gz = iceD(P.x, P.z + e) - iceD(P.x, P.z - e), gl = Math.hypot(gx, gz) || 1, nx = gx / gl, nz = gz / gl, vn = P.vx * nx + P.vz * nz; P.x -= nx * over; P.z -= nz * over; if (vn > 0){ P.vx -= 1.3 * vn * nx; P.vz -= 1.3 * vn * nz; } } }
   for (const o of obstacles){ const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz), m = o.r + 0.3; if (d < m && d > 0.0001){ const nx = dx / d, nz = dz / d, vn = P.vx * nx + P.vz * nz; P.x = o.x + nx * m; P.z = o.z + nz * m; if (vn < 0){ P.vx -= 1.3 * vn * nx; P.vz -= 1.3 * vn * nz; } } }
@@ -684,7 +693,7 @@ function companion(dt){
   const kick = P.lie > 0.5 ? Math.sin(P.t * 1.6) * 0.5 : P.dizzy > 0 ? Math.sin(P.t * 2.8) * 0.6 : Math.sin(P.t) * 0.35 * Math.min(1, v); PGP.tL.rotation.x = kick; PGP.tR.rotation.x = -kick;
   const pulse = 0.85 + 0.15 * Math.sin(idleT * 3.1) + (P.spin > 0 ? 0.25 : 0); PGP.glow.color.setRGB(1 * pulse, 0.86 * pulse, 0.6 * pulse); PGP.halo.material.opacity = 0.55 * pulse; pgPool.position.set(P.x, 0.036, P.z); pgPool.material.opacity = 0.34 * pulse;
   // its belly leaves one broad line in the ice beside her two blade lines
-  if ((P.mode === 'slide' || P.past > 0) && P.lie > 0.6){ if (P.has){ if (Math.hypot(P.x - P.lx, P.z - P.lz) > 0.3){ seg(P.lx, P.lz, P.x, P.z, 0.075); P.lx = P.x; P.lz = P.z; } } else { P.has = true; P.lx = P.x; P.lz = P.z; } } else P.has = false;
+  if ((P.mode === 'slide' || P.past > 0) && P.lie > 0.6){ if (P.has){ if (Math.hypot(P.x - P.lx, P.z - P.lz) > 0.3){ (P.onSnow ? segSnow(P.lx, P.lz, P.x, P.z, 0.3) : seg(P.lx, P.lz, P.x, P.z, 0.075)); P.lx = P.x; P.lz = P.z; } } else { P.has = true; P.lx = P.x; P.lz = P.z; } } else P.has = false;
 }
 
 /* ---------- input: one thumb ---------- */
@@ -732,6 +741,7 @@ function readInput(){
 
 /* ---------- skating physics ---------- */
 function physics(dt){
+  sk.onSnow = onSnow(sk.x, sk.z);
   const S = sk; let speed = Math.hypot(S.vx, S.vz);
   if (S.spin > 0){ // a twirl: a set number of full turns while she glides on, ending facing the way she began
     const done = S.spinTotal - S.spin, rate = CONFIG.spinRate * Math.min(1, done / 0.7 + 0.3, S.spin / 0.9 + 0.22), step = Math.min(S.spin, rate * dt);
@@ -757,9 +767,9 @@ function physics(dt){
     let fwd = S.vx * fx + S.vz * fz, lat = S.vx * fz - S.vz * fx;
     S.pushing = inp.throttle > 0.02;
     if (S.pushing){ if (!everPushed){ everPushed = true; $('hint').style.opacity = 0; }
-      const st0 = Math.floor(S.stride / PI); S.stride += dt * CONFIG.strideHz * PI * (0.55 + 0.45 * inp.throttle); if (Math.floor(S.stride / PI) !== st0) sfxStride(inp.throttle);
+      const st0 = Math.floor(S.stride / PI); S.stride += dt * CONFIG.strideHz * PI * (0.55 + 0.45 * inp.throttle); if (Math.floor(S.stride / PI) !== st0) sfxStride(inp.throttle, S.onSnow);
       const pulse = 1 - CONFIG.strideKick + CONFIG.strideKick * 1.571 * Math.abs(Math.sin(S.stride)), room = Math.max(0, 1 - Math.max(0, fwd) / CONFIG.maxSpeed);
-      fwd += CONFIG.pushAccel * inp.throttle * pulse * Math.min(1, room * 3) * dt; }
+      fwd += CONFIG.pushAccel * (S.onSnow ? CONFIG.snowPush : 1) * inp.throttle * pulse * Math.min(1, room * 3) * dt; }
     const lat0 = lat; lat *= Math.exp(-CONFIG.grip * dt); // blades grip sideways: the slip bends into a carve
     fwd = Math.sign(fwd || 1) * Math.sqrt(fwd * fwd + CONFIG.carveKeep * (lat0 * lat0 - lat * lat));
     fwd *= Math.exp(-CONFIG.glideDrag * dt);
@@ -769,6 +779,8 @@ function physics(dt){
     if (Math.random() < n){ const o = -Math.sign(S.turnVel), ox = fz * o, oz = -fx * o, e = rnd(.8, 2.6); spawnP(S.x - fx * .2 + ox * .1, 0.05, S.z - fz * .2 + oz * .1, ox * e + S.vx * .25, rnd(.4, 1.5), oz * e + S.vz * .25, 0xf2f6ff, rnd(.035, .07), rnd(.9, 2.4)); }
     if (sp2 > 5 && Math.random() < (sp2 - 5) * 2.2 * dt) spawnP(S.x - fx * .3 + rnd(-.12, .12), 0.05, S.z - fz * .3 + rnd(-.12, .12), rnd(-.4, .4), rnd(.2, .7), rnd(-.4, .4), 0xe6eeff, rnd(.03, .05), rnd(.6, 1.4));
   }
+  if (S.onSnow){ const k = Math.exp(-CONFIG.snowDrag * dt); S.vx *= k; S.vz *= k; // snow on the ice drags at the blades and kicks up as powder
+    const v = Math.hypot(S.vx, S.vz); if (v > 0.8 && Math.random() < v * 5 * dt) spawnP(S.x + rnd(-.2, .2), 0.08, S.z + rnd(-.2, .2), -S.vx * rnd(.05, .25) + rnd(-.7, .7), rnd(.5, 1.5), -S.vz * rnd(.05, .25) + rnd(-.7, .7), 0xe4e8ff, rnd(.07, .14), rnd(.5, 1.1), 1.2, 3, 0.7); }
   S.x += S.vx * dt; S.z += S.vz * dt;
   const bump = (nx, nz) => { const vn = S.vx * nx + S.vz * nz; if (vn > 0){ S.vx -= (1 + CONFIG.restitution) * vn * nx; S.vz -= (1 + CONFIG.restitution) * vn * nz; if (vn > 1.5) for (let i = 0; i < 8; i++) spawnP(S.x + nx * .3, 0.1, S.z + nz * .3, -nx * rnd(0, 2) + rnd(-1, 1), rnd(.5, 2), -nz * rnd(0, 2) + rnd(-1, 1), 0xf2f6ff, rnd(.05, .1), rnd(.6, 1.4)); } };
   { const over = iceD(S.x, S.z) + shoreMargin(S.z); if (over > 0){ const e = 0.25, gx = iceD(S.x + e, S.z) - iceD(S.x - e, S.z), gz = iceD(S.x, S.z + e) - iceD(S.x, S.z - e), gl = Math.hypot(gx, gz) || 1, nx = gx / gl, nz = gz / gl; S.x -= nx * over; S.z -= nz * over; bump(nx, nz); } }
@@ -780,7 +792,8 @@ function trails(){
   if (sk.pushing){ const s = Math.abs(Math.sin(sk.stride)); const z = Math.min(1.8, CONFIG.strideSize); if ((sk.stride % TAU) < PI){ oL += 0.26 * z * s; bL -= 0.22 * z * s; } else { oR += 0.26 * z * s; bR -= 0.22 * z * s; } }
   const Lx = sk.x + lx * oL + fx * bL, Lz = sk.z + lz * oL + fz * bL, Rx = sk.x - lx * oR + fx * bR, Rz = sk.z - lz * oR + fz * bR;
   if (tr.has){ if (Math.hypot(sk.x - tr.x, sk.z - tr.z) < CONFIG.trailSeg) return;
-    if (sk.stop) seg(tr.x, tr.z, sk.x, sk.z, 0.36); else { seg(tr.lx, tr.lz, Lx, Lz, CONFIG.trailWidth); seg(tr.rx, tr.rz, Rx, Rz, CONFIG.trailWidth); } }
+    if (sk.onSnow){ if (sk.stop) segSnow(tr.x, tr.z, sk.x, sk.z, 0.5); else { segSnow(tr.lx, tr.lz, Lx, Lz, 0.085); segSnow(tr.rx, tr.rz, Rx, Rz, 0.085); } }
+    else if (sk.stop) seg(tr.x, tr.z, sk.x, sk.z, 0.36); else { seg(tr.lx, tr.lz, Lx, Lz, CONFIG.trailWidth); seg(tr.rx, tr.rz, Rx, Rz, CONFIG.trailWidth); } }
   tr.has = true; tr.x = sk.x; tr.z = sk.z; tr.lx = Lx; tr.lz = Lz; tr.rx = Rx; tr.rz = Rz;
 }
 let idleT = 0;
@@ -855,8 +868,8 @@ $('bZoom').onclick = () => { zoomI = (zoomI + 1) % ZOOMS.length; };
 $('bLens').onclick = e => { lens = !lens; e.currentTarget.classList.toggle('on', lens); };
 $('bMusic').onclick = e => { AU.on = !AU.on; e.currentTarget.classList.toggle('on', AU.on); if (AU.on) audioUnlock(); else if (AU.ctx) AU.ctx.suspend(); };
 $('bSteer').onclick = e => { steerMode = steerMode === 'thumb' ? 'stick' : 'thumb'; e.currentTarget.textContent = 'Steer: ' + steerMode; };
-$('bClear').onclick = () => { trI = 0; trMesh.count = 0; resetSkater(); };
-const TUNE = [['pushAccel', 2, 20, .5, 'Push power'], ['maxSpeed', 3, 16, .5, 'Top speed'], ['strideKick', 0, 1, .05, 'Stride pulse'], ['glideDrag', 0, .8, .01, 'Glide drag'], ['grip', 1, 20, .5, 'Edge grip (low = slidey)'], ['carveKeep', 0, 1, .05, 'Speed kept in turns'], ['turnRate', 2, 12, .25, 'Turn rate'], ['turnSpeedRef', 1, 15, .5, 'Turn falloff with speed'], ['stopBrake', .5, 8, .1, 'Stop sharpness'], ['camLead', 0, 1.2, .05, 'Camera look-ahead'], ['strideSize', .5, 2.5, .1, 'Push-off size'], ['focusBand', .5, 5, .25, 'Focus depth']];
+$('bClear').onclick = () => { trI = 0; trMesh.count = 0; snI = 0; snMesh.count = 0; resetSkater(); };
+const TUNE = [['pushAccel', 2, 20, .5, 'Push power'], ['maxSpeed', 3, 16, .5, 'Top speed'], ['strideKick', 0, 1, .05, 'Stride pulse'], ['glideDrag', 0, .8, .01, 'Glide drag'], ['grip', 1, 20, .5, 'Edge grip (low = slidey)'], ['carveKeep', 0, 1, .05, 'Speed kept in turns'], ['turnRate', 2, 12, .25, 'Turn rate'], ['turnSpeedRef', 1, 15, .5, 'Turn falloff with speed'], ['stopBrake', .5, 8, .1, 'Stop sharpness'], ['camLead', 0, 1.2, .05, 'Camera look-ahead'], ['strideSize', .5, 2.5, .1, 'Push-off size'], ['focusBand', .5, 5, .25, 'Focus depth'], ['snowDrag', 0, 4, .1, 'Snow drag']];
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG)); } catch (e) {} };
 function buildTune(){ const box = $('sliders'); box.textContent = ''; for (const [key, min, max, step, name] of TUNE){ const l = document.createElement('label'), b = document.createElement('b'), v = document.createElement('span'), r = document.createElement('input'); b.textContent = name; v.textContent = CONFIG[key]; r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = CONFIG[key]; r.oninput = () => { CONFIG[key] = +r.value; v.textContent = r.value; saveCfg(); }; l.append(b, v, r); box.append(l); } }
 $('bTune').onclick = () => { buildTune(); $('tune').hidden = false; $('bar').hidden = true; };
