@@ -36,7 +36,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.4</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.4.1</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · let go to glide · double-tap her to spin</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -160,6 +160,9 @@ const SPIRES = [[7, -10, 1.3], [-9, 6, 1.1], [-24, -8, 1.4], [4, -34, 1.5], [26,
 const ROCKS = [[16, -2, 1.0], [-14, 20, 1.2], [-20, -40, 1.3], [30, 30, 1.1]];
 const landY = (x, z) => { for (const [ix, iz, r] of ISLANDS){ const f = Math.hypot(x - ix, z - iz) / r; if (f < 1) return (0.5 + r * 0.12) * Math.sqrt(1 - f * f) - 0.05; } return 0; };
 const LANTERNS = [[-11.5, -22.5], [-27, 13.5], [10, 19.5], [-6, 36]].concat([0.6, 2.2, 3.9, 5.3].map(th => [Math.cos(th) * (lakeR(th) + 2.6), Math.sin(th) * (lakeR(th) + 2.6)])); // on land only: four on islands, four on the banks
+const THIN = []; // places on the banks where the snow lies thin and grass pokes through: [x, z, radius]
+{ let a = 7741; const g = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  for (let i = 0; i < 64; i++){ const th = g() * TAU, R = lakeR(th) + 2.5 + 24 * g(); THIN.push([Math.cos(th) * R, Math.sin(th) * R, 1.8 + 3.2 * g()]); } }
 const obstacles = [];
 ISLANDS.forEach(([x, z, r]) => obstacles.push({ x, z, r: r * 1.04 }));
 SPIRES.forEach(([x, z, r]) => obstacles.push({ x, z, r: r * 0.85 }));
@@ -214,6 +217,7 @@ ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground);
   x.save(); x.beginPath(); x.rect(0, 0, N, N); lake(); x.clip('evenodd'); // the banks
   x.fillStyle = '#f4f8fb'; x.fillRect(0, 0, N, N);
   for (let i = 0; i < 260; i++) blobAt(srand() * N, srand() * N, sr(30, 150), i % 2 ? '255,255,255' : '150,180,204', sr(.14, .3), 1.8, .7, -0.42);
+  for (const [gx, gz, gr] of THIN){ blobAt(X(gx), X(gz), gr * OS * 1.25, '132,128,96', .5, 1.5, .8, -0.42); blobAt(X(gx), X(gz), gr * OS * 0.7, '104,114,78', .34, 1.5, .8, -0.42); } // thin snow: the ground shows through
   x.restore();
   for (const [w, a] of [[30, .16], [14, .3], [5, .6]]){ x.beginPath(); lake(); x.strokeStyle = `rgba(236,244,250,${a})`; x.lineWidth = w; x.stroke(); }
   for (const [ix, iz, r] of ISLANDS){ blobAt(X(ix), X(iz), r * 1.5 * OS, '236,244,250', .95); blobAt(X(ix + 2), X(iz + .8), r * 1.2 * OS, '6,30,48', .28); }
@@ -251,31 +255,41 @@ function flat(par, mat, x, z, size, y, order){ const m = new THREE.Mesh(new THRE
 function instancer(geo, mat, cast = true){ const items = []; return { add(...q){ items.push(q); }, build(){ const m = new THREE.InstancedMesh(geo, mat, items.length), d = new THREE.Object3D(), c = new THREE.Color(); d.rotation.order = 'YXZ'; items.forEach((q, i) => { d.position.set(q[0], q[1], q[2]); d.rotation.set(q[3], q[4], q[5]); d.scale.set(q[6], q[7], q[8]); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c.set(q[9] ?? 0xffffff)); }); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; } }; }
 const up1 = g => { g.translate(0, 0.5, 0); return g; };
 const snowMat = new THREE.MeshLambertMaterial({ color: 0xf1f6fb, emissive: 0x30363c });
-const wood = instancer(up1(new THREE.CylinderGeometry(0.45, 1, 1, 5)), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+const wood = instancer(up1(new THREE.CylinderGeometry(0.45, 1, 1, 4, 1, true)), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+const triGeo = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0, 0, 1, 0.5, 0, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); return g; })();
+const needles = instancer(triGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }));   // pine boughs, and the snow lying on them
+const leaves = instancer(triGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a1408, side: THREE.DoubleSide }));
+const grass = instancer(up1(new THREE.ConeGeometry(0.05, 1, 3)), new THREE.MeshLambertMaterial({ color: 0xffffff }), false);
 const lumps = instancer(new THREE.IcosahedronGeometry(1, 1), snowMat);
 const spires = instancer(up1(new THREE.ConeGeometry(1, 1, 5)), new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x0e3a48, specular: 0xffffff, shininess: 90, flatShading: true }));
 const rocks = instancer(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
 const reeds = instancer(up1(new THREE.ConeGeometry(0.05, 1, 3)), new THREE.MeshLambertMaterial({ color: 0xffffff }), true);
 const blocks = instancer(up1(new THREE.CylinderGeometry(1, 1, 1, 6)), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
 const cones = instancer(up1(new THREE.ConeGeometry(1, 1, 7)), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
-function pine(x, z, s){ const ya = srand() * TAU; wood.add(x, 0, z, 0, ya, 0, 0.2 * s, 1.2 * s, 0.2 * s, 0x4a3f3a);
-  for (let k = 0; k < 4; k++){ const y = (0.7 + k * 1.05) * s, w = (1.5 - k * 0.32) * s, h = 1.7 * s; cones.add(x, y, z, 0, ya + k, 0, w, h, w, 0x5b8791); cones.add(x - 0.06 * s, y + 0.34 * s, z - 0.03 * s, 0, ya + k + .4, 0, w * 0.84, h * 0.86, w * 0.84, 0xf6fafd); } }
+function pine(x, z, s){ // a spire of drooping triangular boughs, tier on tier, with snow lying on many of them
+  const h = sr(3.2, 7.5) * s, ya = srand() * TAU, tiers = 4 + Math.floor(h / 1.7), base = sr(1.2, 1.9) * s * (0.7 + h / 12), tone = [0x24544a, 0x2f6a54, 0x1c4038, 0x3a7860, 0x2a5e58], t0 = Math.floor(srand() * 5), snowy = sr(.3, .75);
+  wood.add(x, 0, z, sr(-.05, .05), ya, 0, 0.2 * s, h * 0.95, 0.2 * s, 0x4a3f3a);
+  for (let t = 0; t < tiers; t++){ const u = t / (tiers - 1), y = h * (0.2 + 0.72 * u), r = base * (1 - u * 0.8) + 0.25 * s, nb = 7 - Math.floor(u * 3), off = srand() * TAU;
+    for (let b = 0; b < nb; b++){ const az = off + b / nb * TAU + sr(-.22, .22), droop = sr(.22, .62), len = r * sr(.8, 1.2), w = len * sr(.55, .85), yy = y + sr(-.12, .12);
+      needles.add(x, yy, z, droop, az, 0, w, 1, len, tone[(t0 + (srand() < .3 ? 1 : 0) + b % 2) % 5]);
+      if (srand() < snowy) needles.add(x, yy + 0.08, z, droop * 0.92, az, 0, w * 0.74, 1, len * sr(.55, .8), 0xf4f8fc); } }
+  cones.add(x, h * 0.88, z, 0, ya, 0, 0.26 * s, h * 0.17, 0.26 * s, tone[t0]); if (snowy > .5) cones.add(x, h * 0.96, z, 0, ya, 0, 0.17 * s, h * 0.1, 0.17 * s, 0xf4f8fc); }
 function snowBlock(x, z, s){ blocks.add(x, -0.1, z, sr(-.06, .06), srand() * TAU, sr(-.06, .06), s * sr(.8, 1.2), s * sr(.35, .9), s * sr(.8, 1.2), [0xf4f8fc, 0xdce8f1, 0xffffff][Math.floor(srand() * 3)]); }
-const crowns = instancer(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x262a2e, flatShading: true }));
-function frostTree(x, z, s){ // seen from above: a pale, lumpy crown rimed with frost, now and then one still holding russet leaves
-  const h = sr(1.6, 2.8) * s, warm = srand() < .16, tones = warm ? [0xe2b094, 0xf0d2bc, 0xd99a78, 0xf6fafd] : [0xf6fafd, 0xe6eff5, 0xd3e3ec, 0xffffff];
-  wood.add(x, 0, z, sr(-.06, .06), srand() * TAU, 0, 0.16 * s, h, 0.16 * s, 0x5a4b44);
-  const n = 4 + Math.floor(srand() * 3); for (let k = 0; k < n; k++){ const a = srand() * TAU, d = k ? sr(.45, 1.1) * s : 0, r = (k ? sr(.5, .9) : sr(.9, 1.2)) * s; crowns.add(x + Math.cos(a) * d, h + (k ? sr(-.3, .5) : .5) * s, z + Math.sin(a) * d, sr(0, 1), srand() * 6, sr(0, 1), r, r * sr(.7, .95), r, tones[Math.floor(srand() * tones.length)]); } }
+function frostTree(x, z, s){ tree(x, z, s * 0.9, srand() < 0.14); } // deciduous: bare in winter, a few still holding leaves
 function crag(x, z, r){ // dark rock standing out of the ice, snow caught on its ledges
   const n = 6 + Math.floor(srand() * 4); for (let k = 0; k < n; k++){ const a = srand() * TAU, d = k ? r * sr(.2, .7) : 0, w = (k ? sr(.3, .55) : .62) * r, h = (k ? sr(.5, 1.1) : 1.5) * r; rocks.add(x + Math.cos(a) * d, h * .3, z + Math.sin(a) * d, sr(-.25, .25), srand() * 6, sr(-.25, .25), w, h, w * sr(.7, 1.1), [0x54463e, 0x463a36, 0x6a5a4e, 0x3c3330][k % 4]);
     if (k % 2) lumps.add(x + Math.cos(a) * d - .2, h * 1.02, z + Math.sin(a) * d - .1, 0, srand() * 6, 0, w * .7, w * .22, w * .7); } }
-function tree(x, z, s){
-  const lean = sr(-.08, .08), ya = srand() * TAU, h = sr(5.5, 8.5) * s;
-  wood.add(x, 0, z, lean, ya, 0, 0.26 * s, h, 0.26 * s, 0x574a44);
-  const n = 5 + Math.floor(srand() * 4);
-  for (let k = 0; k < n; k++){ const by = h * sr(.38, .92), az = srand() * TAU, tilt = sr(.7, 1.15), len = sr(1.4, 3) * s * (1.2 - by / h * .5); wood.add(x, by, z, tilt, az, 0, 0.09 * s, len, 0.09 * s, 0x6a5a52);
-    const tx = x + Math.sin(az) * Math.sin(tilt) * len * .8, tz = z + Math.cos(az) * Math.sin(tilt) * len * .8, ty = by + Math.cos(tilt) * len * .8; lumps.add(tx, ty + .05, tz, 0, srand() * 6, 0, sr(.25, .5) * s, sr(.14, .24) * s, sr(.25, .5) * s); }
-  lumps.add(x, h, z, 0, 0, 0, .3 * s, .2 * s, .3 * s);
+function tree(x, z, s, leafy){ // a bare winter tree: trunk, boughs and twigs, a little snow caught in the forks
+  const ya = srand() * TAU, h = sr(4.2, 7.2) * s, LEAF = [0xc7743a, 0xd99a4e, 0xa85a2e, 0xe0b060];
+  wood.add(x, 0, z, sr(-.08, .08), ya, 0, 0.24 * s, h, 0.24 * s, 0x4f433d);
+  const n = 5 + Math.floor(srand() * 3);
+  for (let k = 0; k < n; k++){ const by = h * sr(.38, .95), az = srand() * TAU, tilt = sr(.5, 1.1), len = sr(1.4, 2.8) * s * (1.25 - by / h * .6), dx = Math.sin(az) * Math.sin(tilt), dy = Math.cos(tilt), dz = Math.cos(az) * Math.sin(tilt);
+    wood.add(x, by, z, tilt, az, 0, 0.08 * s, len, 0.08 * s, 0x5e5048);
+    const f = sr(.4, .65), mx = x + dx * len * f, my = by + dy * len * f, mz = z + dz * len * f, az2 = az + sr(-.9, .9), t2 = Math.max(.2, tilt + sr(-.5, .25)), l2 = len * sr(.4, .62);
+    wood.add(mx, my, mz, t2, az2, 0, 0.045 * s, l2, 0.045 * s, 0x6a5a52);
+    if (srand() < .3) lumps.add(mx, my + 0.06, mz, 0, srand() * 6, 0, sr(.16, .3) * s, sr(.08, .13) * s, sr(.16, .3) * s);
+    if (leafy) for (const [px, py, pz] of [[x + dx * len, by + dy * len, z + dz * len], [mx + Math.sin(az2) * Math.sin(t2) * l2, my + Math.cos(t2) * l2, mz + Math.cos(az2) * Math.sin(t2) * l2]]) for (let j = 0; j < 2; j++){ const q = sr(.28, .5) * s; leaves.add(px + sr(-.25, .25), py + sr(-.2, .15), pz + sr(-.25, .25), sr(-.9, .9), srand() * TAU, sr(-.9, .9), q, 1, q, LEAF[Math.floor(srand() * 4)]); } }
+  wood.add(x, h * 0.97, z, sr(-.35, .35), srand() * TAU, 0, 0.055 * s, sr(.8, 1.5) * s, 0.055 * s, 0x6a5a52);
 }
 function reedClump(x, z, r, n){ for (let i = 0; i < n; i++){ const a = srand() * TAU, d = r * Math.sqrt(srand()), k = srand(), col = (srand() < .22 ? new THREE.Color(0xb9764f).lerp(new THREE.Color(0xe9c3a2), k) : new THREE.Color(0xa9c0cc).lerp(new THREE.Color(0xffffff), k)).getHex(); reeds.add(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, sr(.02, .22), srand() * TAU, 0, sr(.8, 1.6), sr(1.3, 3.1) * (1.15 - d / r * .4), sr(.8, 1.6), col); } }
 ISLANDS.forEach(([x, z, r], i) => {
@@ -290,7 +304,11 @@ SPIRES.forEach(([x, z, r]) => { const n = 4 + Math.floor(srand() * 3); for (let 
 ROCKS.forEach(([x, z, r]) => { rocks.add(x, r * .25, z, sr(0, .5), srand() * 6, sr(0, .5), r, r * .7, r, 0x54463e); lumps.add(x - .1, r * .72, z - .05, 0, srand() * 6, 0, r * .8, r * .3, r * .8); });
 for (let k = 0; k < 46; k++){ const th = (k + srand()) / 46 * TAU, R = lakeR(th) + sr(-3.5, 1.5); reedClump(Math.cos(th) * R, Math.sin(th) * R, sr(1.6, 3.3), 60); }
 [[3.5, -5.5], [-6, -15], [9, 7], [-17, 3], [19, -25], [-3, -29], [-25, 25], [5, 3.5], [-11, -3], [31, -7], [1, 46], [-41, 6]].forEach(([x, z]) => reedClump(x, z, sr(1.2, 2.2), 45));
-for (let k = 0; k < 330; k++){ const th = srand() * TAU, R = lakeR(th) + 2.5 + 30 * Math.pow(srand(), 1.4), x = Math.cos(th) * R, z = Math.sin(th) * R; k % 9 === 0 ? pine(x, z, sr(.8, 1.4)) : k % 23 === 0 ? tree(x, z, sr(.85, 1.3)) : frostTree(x, z, sr(.8, 1.5)); }
+for (let k = 0; k < 330; k++){ const th = srand() * TAU, R = lakeR(th) + 2.5 + 30 * Math.pow(srand(), 1.4), x = Math.cos(th) * R, z = Math.sin(th) * R; k % 5 < 2 ? pine(x, z, sr(.7, 1.5)) : tree(x, z, sr(.8, 1.35), srand() < 0.14); }
+{ // grass: tufts crowd the thin-snow patches, and a few lone ones poke through the deep snow
+  const GC = [0x9aa068, 0xb8a66c, 0x74834e, 0xd8d2a8, 0x8a8f58], tuft = (x, z, k) => { const n = 4 + Math.floor(srand() * 3); for (let i = 0; i < n; i++) grass.add(x + sr(-.12, .12), 0, z + sr(-.12, .12), sr(.05, .5), srand() * TAU, 0, sr(.8, 1.5), sr(.25, .7) * k, sr(.8, 1.5), GC[Math.floor(srand() * 5)]); };
+  for (const [gx, gz, gr] of THIN){ const n = Math.round(7 + gr * 4); for (let i = 0; i < n; i++){ const a = srand() * TAU, d = gr * Math.sqrt(srand()), px = gx + Math.cos(a - 0.42) * d * 1.4, pz = gz + Math.sin(a - 0.42) * d * 0.8; if (Math.hypot(px, pz) > lakeR(Math.atan2(pz, px)) + 0.8) tuft(px, pz, 1); } }
+  for (let i = 0; i < 130; i++){ const th = srand() * TAU, R = lakeR(th) + sr(1.2, 26); tuft(Math.cos(th) * R, Math.sin(th) * R, 0.75); } }
 for (let k = 0; k < 280; k++){ const th = srand() * TAU, R = lakeR(th) + sr(-2.3, .6), s = sr(.35, 1.3); blocks.add(Math.cos(th) * R, -0.02, Math.sin(th) * R, sr(-.05, .05), srand() * TAU, sr(-.05, .05), s * sr(.8, 1.3), sr(.1, .28), s * sr(.8, 1.3), [0xf4f8fc, 0xe2edf4, 0xffffff][k % 3]); } // broken floes packed along the shore
 crag(ISLANDS[1][0], ISLANDS[1][1], 4.2); crag(ISLANDS[4][0], ISLANDS[4][1], 3.8); crag(ISLANDS[6][0] + .5, ISLANDS[6][1], 3.2);
 for (let k = 0; k < 170; k++){ const th = srand() * TAU, R = lakeR(th) + sr(.8, 9); snowBlock(Math.cos(th) * R, Math.sin(th) * R, sr(.6, 1.7)); }
@@ -311,7 +329,7 @@ ISLANDS.forEach(([x, z, r]) => { for (let k = 0; k < 5; k++){ const a = srand() 
   for (const dx of [-0.8, 0.8]){ const w = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.1), glow); w.position.set(hx + dx * Math.cos(.35) + 1.31 * Math.sin(.35), 2.2, hz - dx * Math.sin(.35) + 1.31 * Math.cos(.35)); w.rotation.y = 0.35; scene.add(w); }
   flat(scene, poolMat, hx + 1.2, hz + 4.2, 9, 1.1, 5);
 }
-[wood, lumps, spires, rocks, reeds, blocks, cones, crowns].forEach(q => q.build());
+[wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass].forEach(q => q.build());
 
 /* ---------- blade lines: instanced marks in a ring buffer, as the Mars footprints were ---------- */
 const TR_N = 16000, trMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.62, depthWrite: false }), TR_N), trD = new THREE.Object3D();
