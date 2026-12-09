@@ -36,7 +36,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.3.1</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.4</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · let go to glide · double-tap her to spin</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -405,7 +405,7 @@ function onModel(gltf){
   if (window.NELL_B64){ try { use(Uint8Array.from(atob(window.NELL_B64), ch => ch.charCodeAt(0)).buffer); } catch (e){ fail(e); } }
   else fetch('nell.glb').then(r => { if (!r.ok) throw new Error('nell.glb ' + r.status); return r.arrayBuffer(); }).then(use).catch(fail);
 }
-function resetSkater(){ sk.x = 0; sk.z = 0; sk.vx = sk.vz = 0; sk.h = PI; sk.stop = false; sk.spin = 0; sk.speed = 0; sk.turnVel = 0; tr.has = false; camFocus.set(0, 0, -1.5); }
+function resetSkater(){ sk.x = 0; sk.z = 0; sk.vx = sk.vz = 0; sk.h = PI; sk.stop = false; sk.spin = 0; pg.x = 1.2; pg.z = 1.6; pg.vx = pg.vz = 0; pg.mode = 'waddle'; pg.spin = pg.past = pg.dizzy = pg.spinA = 0; pg.has = false; sk.speed = 0; sk.turnVel = 0; tr.has = false; camFocus.set(0, 0, -1.5); }
 function startSpin(turns){ // double tap on her: two turns; a third tap makes it three
   if (sk.stop) sk.stop = false;
   if (sk.spin > 0){ const add = turns * TAU - sk.spinTotal; if (add > 0){ sk.spin += add; sk.spinTotal += add; } return; }
@@ -458,6 +458,65 @@ function hiss(freq, q, gain, dur, type = 'bandpass'){ const c = AU.ctx; if (!c |
 function sfxStop(k){ hiss(3400, 0.8, 0.34 * k + 0.06, 0.55); hiss(900, 0.6, 0.12 * k, 0.3); }
 function sfxStride(k){ hiss(5200, 0.7, 0.035 + 0.03 * k, 0.16, 'highpass'); }
 function sfxSpin(n){ hiss(2600, 1.2, 0.1, 0.5 * (n || 2)); }
+
+/* ---------- the companion: a small alien penguin with purple fur, a glowing belly and a crest of ice crystals ---------- */
+// It waddles when she is slow and toboggans on its belly when she is fast, aims at where she is going (so it cuts her
+// corners), slides straight past when she stops hard, and copies her spins until it falls over dizzy.
+const pg = { x: 1.2, z: 1.6, vx: 0, vz: 0, h: PI, mode: 'waddle', t: 0, lie: 0, spin: 0, spinA: 0, spinN: 1, copyIn: 0, past: 0, dizzy: 0, sawSpin: false, sawStop: false, has: false, lx: 0, lz: 0, star: 0 };
+const pgG = new THREE.Group(), pgB = new THREE.Group(), PGP = {}; pgG.add(pgB); scene.add(pgG);
+{
+  const fur = new THREE.MeshLambertMaterial({ color: 0x8a45e0, emissive: 0x2e1060 }), furD = new THREE.MeshLambertMaterial({ color: 0x5f2bb0, emissive: 0x200b44 });
+  const glowM = PGP.glow = new THREE.MeshBasicMaterial({ color: 0xffe0a0 }), beakM = new THREE.MeshLambertMaterial({ color: 0xff9a3c, emissive: 0x4a2000 }), white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const crystal = new THREE.MeshPhongMaterial({ color: 0xc8f6ff, emissive: 0x2a7088, specular: 0xffffff, shininess: 90, flatShading: true });
+  const ball = new THREE.SphereGeometry(1, 14, 12), add = (par, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; par.add(m); return m; };
+  add(pgB, ball, fur, 0, 0.36, 0, 0.27, 0.36, 0.25);
+  add(pgB, ball, glowM, 0, 0.33, 0.13, 0.19, 0.26, 0.15).castShadow = false;
+  add(pgB, ball, furD, 0, 0.76, 0.02, 0.18, 0.17, 0.18);
+  add(pgB, new THREE.ConeGeometry(0.05, 0.15, 6), beakM, 0, 0.74, 0.22).rotation.x = PI / 2;
+  for (const sx of [-1, 1]) add(pgB, ball, white, sx * 0.07, 0.8, 0.15, 0.03, 0.035, 0.02).castShadow = false;
+  for (const [cx, tilt, hgt] of [[0, -0.35, 0.24], [-0.07, -0.6, 0.17], [0.07, -0.6, 0.17], [0, -0.9, 0.14]]){ const c = add(pgB, new THREE.ConeGeometry(0.035, hgt, 4), crystal, cx, 0.92 + hgt * 0.3, -0.02 + tilt * 0.08); c.rotation.x = tilt; c.rotation.z = -cx * 4; }
+  for (const [n, sx] of [['fL', 1], ['fR', -1]]){ const piv = PGP[n] = new THREE.Group(); piv.position.set(sx * 0.25, 0.52, 0); pgB.add(piv); add(piv, ball, furD, 0, -0.17, 0, 0.05, 0.2, 0.11); }
+  for (const [n, sx] of [['tL', 1], ['tR', -1]]){ const piv = PGP[n] = new THREE.Group(); piv.position.set(sx * 0.1, 0.05, 0); pgB.add(piv); add(piv, new THREE.BoxGeometry(0.12, 0.05, 0.2), beakM, 0, -0.02, 0.07); }
+  const gs = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffc060, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); gs.position.set(0, 0.36, 0); gs.scale.setScalar(1.2); gs.renderOrder = 9; pgG.add(gs); PGP.halo = gs;
+  flat(pgG, blobMat, 0.08, 0.03, 1.0, 0.045, 4);
+}
+const pgPool = flat(scene, new THREE.MeshBasicMaterial({ map: softTex, color: 0xffc978, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 3.0, 0.036, 5);
+function chirp(up){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running') return; const t = c.currentTime;
+  for (const [d, f1, f2] of up ? [[0, 1200, 1900], [0.12, 1500, 2300]] : [[0, 1700, 1000], [0.16, 1300, 800]]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f1, t + d); o.frequency.exponentialRampToValueAtTime(f2, t + d + 0.1); g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.06, t + d + 0.015); g.gain.exponentialRampToValueAtTime(0.0005, t + d + 0.13); o.connect(g); g.connect(AU.master); o.start(t + d); o.stop(t + d + 0.16); } }
+function companion(dt){
+  const P = pg, sp = sk.speed, hx = sp > 0.6 ? sk.vx / sp : Math.sin(sk.h), hz = sp > 0.6 ? sk.vz / sp : Math.cos(sk.h);
+  const tx = sk.x + sk.vx * 0.55 - hx * 1.7 + hz * 1.4, tz = sk.z + sk.vz * 0.55 - hz * 1.7 - hx * 1.4; // behind and beside where she is about to be
+  if (sk.spin > 0 && !P.sawSpin){ P.sawSpin = true; P.copyIn = 0.4; } if (sk.spin <= 0) P.sawSpin = false;
+  if (sk.stop && !P.sawStop){ P.sawStop = true; if (P.mode === 'slide' && Math.hypot(P.vx, P.vz) > 2.5 && P.spin <= 0 && P.dizzy <= 0) P.past = 1.5; } if (!sk.stop) P.sawStop = false;
+  if (P.copyIn > 0 && P.dizzy <= 0 && P.spin <= 0){ P.copyIn -= dt; if (P.copyIn <= 0){ P.spinN = Math.max(2, Math.round(sk.spinTotal / TAU)); P.spin = P.spinN * TAU; P.past = 0; chirp(true); } }
+  let drag = 0;
+  if (P.dizzy > 0){ P.dizzy -= dt; drag = 2.5; P.star -= dt; if (P.star <= 0){ P.star = 0.13; const a = P.t * 2.2; spawnP(P.x + Math.cos(a) * 0.3, 0.75, P.z + Math.sin(a) * 0.3, Math.cos(a + 1.6) * 0.5, 0.25, Math.sin(a + 1.6) * 0.5, 0xffe27a, 0.05, 0.6, 0.2, 0, 1); } if (P.dizzy <= 0){ P.mode = 'waddle'; P.h += P.spinA; P.spinA = 0; } }
+  else if (P.spin > 0){ const step = Math.min(P.spin, 11 * dt); P.spin -= step; P.spinA += step; drag = 0.6; if (P.spin <= 0){ P.dizzy = 2.0; chirp(false); for (let i = 0; i < 7; i++) spawnP(P.x, 0.08, P.z, rnd(-1.4, 1.4), rnd(.4, 1.3), rnd(-1.4, 1.4), 0xf6faff, rnd(.04, .08), rnd(.5, 1.1)); } }
+  else if (P.past > 0){ P.past -= dt; drag = 0.75; P.spinA += 5.5 * dt * Math.min(1, P.past); if (P.past <= 0){ P.h += P.spinA; P.spinA = 0; } }
+  else { const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz), v0 = Math.hypot(P.vx, P.vz);
+    if (P.mode === 'waddle' && (d > 3.2 || sp > 2.6)){ P.mode = 'slide'; for (let i = 0; i < 5; i++) spawnP(P.x, 0.06, P.z, rnd(-1, 1), rnd(.3, 1), rnd(-1, 1), 0xf6faff, rnd(.03, .07), rnd(.5, 1)); }
+    else if (P.mode === 'slide' && d < 2.2 && sp < 1.4 && v0 < 2.2) P.mode = 'waddle';
+    const slide = P.mode === 'slide', want = d < 0.3 ? 0 : Math.min(slide ? 10.5 : 2.3, d * (slide ? 2.4 : 2.0)), k = Math.min(1, dt * (slide ? 1.9 : 7)); // on its belly it has little grip, so it runs wide
+    P.vx += (dx / (d || 1) * want - P.vx) * k; P.vz += (dz / (d || 1) * want - P.vz) * k; }
+  if (drag){ const k = Math.exp(-drag * dt); P.vx *= k; P.vz *= k; }
+  P.x += P.vx * dt; P.z += P.vz * dt;
+  const d0 = Math.hypot(P.x, P.z), R = lakeR(Math.atan2(P.z, P.x)) - 2.5; if (d0 > R){ const nx = P.x / d0, nz = P.z / d0, vn = P.vx * nx + P.vz * nz; P.x = nx * R; P.z = nz * R; if (vn > 0){ P.vx -= 1.3 * vn * nx; P.vz -= 1.3 * vn * nz; } }
+  for (const o of obstacles){ const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz), m = o.r + 0.3; if (d < m && d > 0.0001){ const nx = dx / d, nz = dz / d, vn = P.vx * nx + P.vz * nz; P.x = o.x + nx * m; P.z = o.z + nz * m; if (vn < 0){ P.vx -= 1.3 * vn * nx; P.vz -= 1.3 * vn * nz; } } }
+  { const dx = P.x - sk.x, dz = P.z - sk.z, d = Math.hypot(dx, dz); if (d < 1.0 && d > 0.0001){ P.x = sk.x + dx / d * 1.0; P.z = sk.z + dz / d * 1.0; } }
+  const v = Math.hypot(P.vx, P.vz), free = P.spin <= 0 && P.past <= 0 && P.dizzy <= 0;
+  if (free){ const want = v > 0.35 ? Math.atan2(P.vx, P.vz) : Math.atan2(sk.x - P.x, sk.z - P.z); P.h += clamp(angDiff(want, P.h), -dt * 9, dt * 9); } // standing still, it turns to watch her
+  // pose
+  P.t += dt * (5 + v * 3); const k = Math.min(1, dt * 9), lieT = P.dizzy > 0 ? -1 : (P.mode === 'slide' || P.past > 0) && P.spin <= 0 ? 1 : 0; P.lie += (lieT - P.lie) * k;
+  const up = 1 - Math.abs(P.lie), wob = P.spin > 0 ? Math.sin(P.spinA * 1.7) * 0.32 * (1 - P.spin / (P.spinN * TAU)) : 0;
+  pgG.position.set(P.x, 0, P.z); pgG.rotation.y = P.h + P.spinA;
+  pgB.rotation.x = P.lie * 1.5 + wob * 0.6; pgB.rotation.z = up * Math.sin(P.t) * 0.2 * Math.min(1, v / 0.8) + wob; pgB.position.y = Math.abs(P.lie) * 0.23;
+  const flap = P.dizzy > 0 ? Math.sin(P.t * 2.4) * 0.7 : P.lie > 0.5 ? 0.9 : P.spin > 0 ? 1.3 : 0.25 + Math.abs(Math.sin(P.t)) * 0.25 * Math.min(1, v);
+  PGP.fL.rotation.z = flap; PGP.fR.rotation.z = -flap; PGP.fL.rotation.x = PGP.fR.rotation.x = P.lie > 0.5 ? 0.9 : 0;
+  const kick = P.lie > 0.5 ? Math.sin(P.t * 1.6) * 0.5 : P.dizzy > 0 ? Math.sin(P.t * 2.8) * 0.6 : Math.sin(P.t) * 0.35 * Math.min(1, v); PGP.tL.rotation.x = kick; PGP.tR.rotation.x = -kick;
+  const pulse = 0.85 + 0.15 * Math.sin(idleT * 3.1) + (P.spin > 0 ? 0.25 : 0); PGP.glow.color.setRGB(1 * pulse, 0.86 * pulse, 0.6 * pulse); PGP.halo.material.opacity = 0.55 * pulse; pgPool.position.set(P.x, 0.036, P.z); pgPool.material.opacity = 0.34 * pulse;
+  // its belly leaves one broad line in the ice beside her two blade lines
+  if ((P.mode === 'slide' || P.past > 0) && P.lie > 0.6){ if (P.has){ if (Math.hypot(P.x - P.lx, P.z - P.lz) > 0.3){ seg(P.lx, P.lz, P.x, P.z, 0.075); P.lx = P.x; P.lz = P.z; } } else { P.has = true; P.lx = P.x; P.lz = P.z; } } else P.has = false;
+}
 
 /* ---------- input: one thumb ---------- */
 const ray = new THREE.Raycaster(), ptr2 = new THREE.Vector2(), plane = new THREE.Plane(new V3(0, 1, 0), 0), hit = new V3();
@@ -593,6 +652,7 @@ function tick(dt){
   if (!(dt > 0)) return;
   readInput(); if (inp.steer == null && inp.throttle === 0) marker.material.opacity *= 0.8;
   const n = dt > 0.012 ? 2 : 1; for (let i = 0; i < n; i++){ physics(dt / n); trails(); }
+  companion(dt);
   for (const p of parts){ if (!p.on) continue; p.life -= dt; if (p.life <= 0){ p.on = false; p.m.visible = false; continue; } const u = 1 - p.life / p.max; p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt); if (p.m.position.y < 0.04){ p.m.position.y = 0.04; p.v.set(0, 0, 0); } p.m.scale.setScalar(p.s * 2.4 * (1 + p.grow * u)); p.m.material.opacity = p.a * Math.min(1, (1 - u) * 2.5); }
   pose(dt);
   _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5); camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
@@ -608,7 +668,7 @@ function render(){
   if (lens){ camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
 }
-api = window.__ip = { CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, obstacles, camera, scene, renderer, audio: AU, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
+api = window.__ip = { CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
   step(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); render(); } };
 let last = performance.now(), fAcc = 0, fN = 0, fps = 0;
 function frame(now){
