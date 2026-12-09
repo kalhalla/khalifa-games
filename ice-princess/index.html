@@ -36,8 +36,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.3</h1><p id="stat"></p></div>
-<div id="hint">Hold to skate · let go to glide · touch behind her to stop</div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.3.1</h1><p id="stat"></p></div>
+<div id="hint">Hold to skate · let go to glide · double-tap her to spin</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
   <button id="bSteer">Steer: thumb</button>
@@ -86,10 +86,9 @@ const CONFIG = {
   trailSeg: 0.28, trailWidth: 0.045,
   sprayCarve: 2.2, sprayStop: 46,
   strideSize: 1.5,     // how big each push-off looks
-  spinRadius: 1.0,     // a turning circle tighter than this counts towards a spin
-  spinTurns: 0.8,      // how much of a full tight circle she must skate before the spin starts
-  spinTime: 2.2,       // seconds a spin lasts
-  spinRate: 17,        // radians per second at the start of a spin
+  spinRate: 13,        // radians per second at the heart of a spin (about two turns a second)
+  spinTapMs: 500,      // taps on her closer together than this count as one double or triple tap
+  tapOnHer: 80,        // how near her, in pixels, a tap must land
   autoStop: 3.5,       // touching the ice behind her above this speed is a hard stop
   musicVol: 0.8
 };
@@ -330,7 +329,7 @@ function spawnP(x, y, z, vx, vy, vz, col, size, life, grow = 0.3, grav = 6, alph
 }
 
 /* ---------- the skater: placeholder body, posed in code until a rigged model exists ---------- */
-var api; const sk = { spin: 0, spinDir: 1, spinCool: 0, tightAng: 0, tightDir: 0, tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
+var api; const sk = { spin: 0, spinTotal: 0, spinH0: 0, spinDir: 1, tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
 const g = new THREE.Group(), body = new THREE.Group(); g.add(body); scene.add(g);
 const P = {};
 {
@@ -406,7 +405,12 @@ function onModel(gltf){
   if (window.NELL_B64){ try { use(Uint8Array.from(atob(window.NELL_B64), ch => ch.charCodeAt(0)).buffer); } catch (e){ fail(e); } }
   else fetch('nell.glb').then(r => { if (!r.ok) throw new Error('nell.glb ' + r.status); return r.arrayBuffer(); }).then(use).catch(fail);
 }
-function resetSkater(){ sk.x = 0; sk.z = 0; sk.vx = sk.vz = 0; sk.h = PI; sk.stop = false; sk.spin = 0; sk.tightAng = 0; sk.speed = 0; sk.turnVel = 0; tr.has = false; camFocus.set(0, 0, -1.5); }
+function resetSkater(){ sk.x = 0; sk.z = 0; sk.vx = sk.vz = 0; sk.h = PI; sk.stop = false; sk.spin = 0; sk.speed = 0; sk.turnVel = 0; tr.has = false; camFocus.set(0, 0, -1.5); }
+function startSpin(turns){ // double tap on her: two turns; a third tap makes it three
+  if (sk.stop) sk.stop = false;
+  if (sk.spin > 0){ const add = turns * TAU - sk.spinTotal; if (add > 0){ sk.spin += add; sk.spinTotal += add; } return; }
+  sk.spinH0 = sk.h; sk.spinDir = sk.tv < 0 ? -1 : 1; sk.spinTotal = sk.spin = turns * TAU; sfxSpin(turns);
+}
 function hardStop(){ if (sk.speed < 0.6 || sk.stop || sk.spin > 0) return; sk.stop = true; sk.stopAt = performance.now(); sk.stopSide = angDiff(sk.h, Math.atan2(sk.vx, sk.vz)) >= 0 ? 1 : -1; sfxStop(Math.min(1, sk.speed / 7));
   const ux = sk.vx / sk.speed, uz = sk.vz / sk.speed; // the first bite of the edges throws a sheet of ice ahead of her
   for (let i = 0; i < 16 + sk.speed * 5; i++){ const a = rnd(-1.1, 1.1), c = Math.cos(a), s = Math.sin(a), sp = sk.speed * rnd(.5, 1.25) + 1; spawnP(sk.x + rnd(-.3, .3), 0.08, sk.z + rnd(-.3, .3), (ux * c - uz * s) * sp, rnd(1, 3.6), (uz * c + ux * s) * sp, 0xf6faff, rnd(.05, .12), rnd(.9, 2.4)); } }
@@ -453,11 +457,11 @@ document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (d
 function hiss(freq, q, gain, dur, type = 'bandpass'){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running' || !AU.noise) return; const t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = AU.noise; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); src.connect(f); f.connect(g); g.connect(AU.master); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05); }
 function sfxStop(k){ hiss(3400, 0.8, 0.34 * k + 0.06, 0.55); hiss(900, 0.6, 0.12 * k, 0.3); }
 function sfxStride(k){ hiss(5200, 0.7, 0.035 + 0.03 * k, 0.16, 'highpass'); }
-function sfxSpin(){ hiss(2600, 1.2, 0.1, 1.1); }
+function sfxSpin(n){ hiss(2600, 1.2, 0.1, 0.5 * (n || 2)); }
 
 /* ---------- input: one thumb ---------- */
 const ray = new THREE.Raycaster(), ptr2 = new THREE.Vector2(), plane = new THREE.Plane(new V3(0, 1, 0), 0), hit = new V3();
-const ptrs = new Map(), keys = {}; let primary = null, steerMode = 'thumb', lastTap = { t: 0, x: 0, y: 0 }, everPushed = false;
+const ptrs = new Map(), keys = {}; let herTaps = 0, herTapT = 0, primary = null, steerMode = 'thumb', lastTap = { t: 0, x: 0, y: 0 }, everPushed = false;
 const marker = flat(scene, new THREE.MeshBasicMaterial({ map: softTex, color: 0xffc46b, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 1.6, 0.04, 6);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointerdown', e => {
@@ -465,10 +469,11 @@ canvas.addEventListener('pointerdown', e => {
   const now = performance.now();
   if (e.button === 2){ hardStop(); return; }
   if (primary !== null && ptrs.has(primary)){ hardStop(); return; } // second finger
-  if (now - lastTap.t < CONFIG.doubleTapMs && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 60) hardStop();
-  else if (sk.stop && now - sk.stopAt > 300) sk.stop = false;
+  _t.set(sk.x, 0.9, sk.z).project(camera); const onHer = Math.hypot((_t.x * .5 + .5) * window.innerWidth - e.clientX, (-_t.y * .5 + .5) * window.innerHeight - e.clientY) < CONFIG.tapOnHer;
+  if (onHer){ herTaps = now - herTapT < CONFIG.spinTapMs ? herTaps + 1 : 1; herTapT = now; if (herTaps === 2) startSpin(2); else if (herTaps >= 3) startSpin(3); }
+  else { herTaps = 0; if (now - lastTap.t < CONFIG.doubleTapMs && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 60) hardStop(); else if (sk.stop && now - sk.stopAt > 300) sk.stop = false; }
   primary = e.pointerId; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: now, hist: [[now, e.clientX, e.clientY]] });
-  if (steerMode === 'thumb' && sk.speed > CONFIG.autoStop && !sk.stop){ ptr2.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ptr2, camera);
+  if (steerMode === 'thumb' && sk.speed > CONFIG.autoStop && !sk.stop && !onHer && sk.spin <= 0){ ptr2.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ptr2, camera);
     if (ray.ray.intersectPlane(plane, hit)){ const dx = hit.x - sk.x, dz = hit.z - sk.z, d = Math.hypot(dx, dz); if (d > 0.5 && (dx * sk.vx + dz * sk.vz) / (d * sk.speed) < -0.55) hardStop(); } }
 });
 canvas.addEventListener('pointermove', e => { const p = ptrs.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; const now = performance.now(); p.hist.push([now, p.x, p.y]); while (p.hist.length > 2 && now - p.hist[0][0] > 140) p.hist.shift(); });
@@ -500,13 +505,12 @@ function readInput(){
 /* ---------- skating physics ---------- */
 function physics(dt){
   const S = sk; let speed = Math.hypot(S.vx, S.vz);
-  if (S.spinCool > 0) S.spinCool -= dt;
-  if (S.spin > 0){ // a spin on the spot: she stops travelling and whirls, slowing as it runs out
-    const was = S.spin; S.spin -= dt; const u = Math.max(0, S.spin / CONFIG.spinTime);
-    S.h += S.spinDir * CONFIG.spinRate * (0.3 + 0.7 * u) * dt; S.turnVel = 0; S.pushing = false;
-    const k = Math.exp(-5 * dt); S.vx *= k; S.vz *= k;
-    if (Math.random() < 26 * dt * u){ const a = rnd(TAU), r = rnd(.2, .4); spawnP(S.x + Math.cos(a) * r, 0.05, S.z + Math.sin(a) * r, Math.cos(a) * rnd(.6, 2), rnd(.3, 1.2), Math.sin(a) * rnd(.6, 2), 0xf6faff, rnd(.03, .06), rnd(.6, 1.4)); }
-    if (S.spin <= 0 || (was < CONFIG.spinTime - 0.7 && inp.throttle > 0.8)){ S.spin = 0; S.spinCool = 1; S.tightAng = 0; }
+  if (S.spin > 0){ // a twirl: a set number of full turns while she glides on, ending facing the way she began
+    const done = S.spinTotal - S.spin, rate = CONFIG.spinRate * Math.min(1, done / 0.7 + 0.3, S.spin / 0.9 + 0.22), step = Math.min(S.spin, rate * dt);
+    S.spin -= step; S.h = S.spinH0 + S.spinDir * (S.spinTotal - S.spin); S.turnVel = 0; S.pushing = false;
+    const k = Math.exp(-0.35 * dt); S.vx *= k; S.vz *= k;
+    if (Math.random() < 30 * dt){ const a = rnd(TAU), r = rnd(.2, .4); spawnP(S.x + Math.cos(a) * r, 0.05, S.z + Math.sin(a) * r, Math.cos(a) * rnd(.6, 2) + S.vx * .3, rnd(.3, 1.2), Math.sin(a) * rnd(.6, 2) + S.vz * .3, 0xf6faff, rnd(.03, .06), rnd(.6, 1.4)); }
+    if (S.spin <= 0.0001){ S.spin = 0; S.h = S.spinH0; }
   } else if (S.stop){ // swing side-on, dig the edges in, throw spray
     const vdir = Math.atan2(S.vx, S.vz), d = angDiff(vdir + S.stopSide * PI / 2, S.h), step = clamp(d, -CONFIG.stopTurn * dt, CONFIG.stopTurn * dt);
     S.h += step; S.turnVel = 0;
@@ -521,10 +525,6 @@ function physics(dt){
     if (inp.steer != null){ const d = angDiff(inp.steer, S.h); dh = clamp(d * Math.min(1, dt * 12), -rate * dt, rate * dt); }
     else if (inp.turnKey) dh = inp.turnKey * rate * dt;
     S.h += dh; S.turnVel = dt > 1e-6 ? dh / dt : 0;
-    { // a very tight circle, held for most of a turn, winds up into a spin
-      const tight = speed > 0.7 && Math.abs(S.turnVel) > 1.5 && speed / Math.abs(S.turnVel) < CONFIG.spinRadius, dir = Math.sign(dh);
-      if (tight && (dir === S.tightDir || !S.tightAng)){ S.tightDir = dir; S.tightAng += Math.abs(dh); } else if (!tight || dir !== S.tightDir) S.tightAng = Math.max(0, S.tightAng - dt * 5);
-      if (S.tightAng > CONFIG.spinTurns * TAU && S.spinCool <= 0){ S.spin = CONFIG.spinTime; S.spinDir = S.tightDir || 1; S.tightAng = 0; sfxSpin(); } }
     const fx = Math.sin(S.h), fz = Math.cos(S.h); // heading and velocity are separate things
     let fwd = S.vx * fx + S.vz * fz, lat = S.vx * fz - S.vz * fx;
     S.pushing = inp.throttle > 0.02;
