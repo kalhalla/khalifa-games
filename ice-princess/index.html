@@ -36,13 +36,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.2.2</h1><p id="stat"></p></div>
-<div id="hint">Hold to skate · let go to glide · double-tap to stop</div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.3</h1><p id="stat"></p></div>
+<div id="hint">Hold to skate · let go to glide · touch behind her to stop</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
   <button id="bSteer">Steer: thumb</button>
   <button id="bZoom">Zoom</button>
   <button id="bLens" class="on">Lens</button>
+  <button id="bMusic" class="on">Sound</button>
   <button id="bTune">Tune</button>
   <button id="bClear">Clear</button>
 </div>
@@ -83,8 +84,14 @@ const CONFIG = {
   camFollow: 3,
   lean: 0.055, maxLean: 0.6, tilt: 0.03,
   trailSeg: 0.28, trailWidth: 0.045,
-  sprayCarve: 2.2, sprayStop: 26,
-  strideSize: 1.5      // how big each push-off looks
+  sprayCarve: 2.2, sprayStop: 46,
+  strideSize: 1.5,     // how big each push-off looks
+  spinRadius: 1.0,     // a turning circle tighter than this counts towards a spin
+  spinTurns: 0.8,      // how much of a full tight circle she must skate before the spin starts
+  spinTime: 2.2,       // seconds a spin lasts
+  spinRate: 17,        // radians per second at the start of a spin
+  autoStop: 3.5,       // touching the ice behind her above this speed is a hard stop
+  musicVol: 0.8
 };
 const DEFAULTS = { ...CONFIG }, CFG_KEY = 'ip_cfg_v01';
 try { const s = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); if (s) for (const k in s) if (k in CONFIG && typeof s[k] === 'number') CONFIG[k] = s[k]; } catch (e) {}
@@ -323,7 +330,7 @@ function spawnP(x, y, z, vx, vy, vz, col, size, life, grow = 0.3, grav = 6, alph
 }
 
 /* ---------- the skater: placeholder body, posed in code until a rigged model exists ---------- */
-var api; const sk = { tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
+var api; const sk = { spin: 0, spinDir: 1, spinCool: 0, tightAng: 0, tightDir: 0, tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
 const g = new THREE.Group(), body = new THREE.Group(); g.add(body); scene.add(g);
 const P = {};
 {
@@ -399,8 +406,54 @@ function onModel(gltf){
   if (window.NELL_B64){ try { use(Uint8Array.from(atob(window.NELL_B64), ch => ch.charCodeAt(0)).buffer); } catch (e){ fail(e); } }
   else fetch('nell.glb').then(r => { if (!r.ok) throw new Error('nell.glb ' + r.status); return r.arrayBuffer(); }).then(use).catch(fail);
 }
-function resetSkater(){ sk.x = 0; sk.z = 0; sk.vx = sk.vz = 0; sk.h = PI; sk.stop = false; sk.speed = 0; sk.turnVel = 0; tr.has = false; camFocus.set(0, 0, -1.5); }
-function hardStop(){ if (sk.speed < 0.6 || sk.stop) return; sk.stop = true; sk.stopAt = performance.now(); sk.stopSide = angDiff(sk.h, Math.atan2(sk.vx, sk.vz)) >= 0 ? 1 : -1; }
+function resetSkater(){ sk.x = 0; sk.z = 0; sk.vx = sk.vz = 0; sk.h = PI; sk.stop = false; sk.spin = 0; sk.tightAng = 0; sk.speed = 0; sk.turnVel = 0; tr.has = false; camFocus.set(0, 0, -1.5); }
+function hardStop(){ if (sk.speed < 0.6 || sk.stop || sk.spin > 0) return; sk.stop = true; sk.stopAt = performance.now(); sk.stopSide = angDiff(sk.h, Math.atan2(sk.vx, sk.vz)) >= 0 ? 1 : -1; sfxStop(Math.min(1, sk.speed / 7));
+  const ux = sk.vx / sk.speed, uz = sk.vz / sk.speed; // the first bite of the edges throws a sheet of ice ahead of her
+  for (let i = 0; i < 16 + sk.speed * 5; i++){ const a = rnd(-1.1, 1.1), c = Math.cos(a), s = Math.sin(a), sp = sk.speed * rnd(.5, 1.25) + 1; spawnP(sk.x + rnd(-.3, .3), 0.08, sk.z + rnd(-.3, .3), (ux * c - uz * s) * sp, rnd(1, 3.6), (uz * c + ux * s) * sp, 0xf6faff, rnd(.05, .12), rnd(.9, 2.4)); } }
+
+/* ---------- sound: a waltz on sampled harp, vibraphone and strings, and the noise of the blades ---------- */
+// Samples: VSCO 2 CE harp and violin section, VCSL vibraphone, all CC0 (the same recordings MU-S1K uses).
+const AU = { ctx: null, on: true, ready: false, buf: {}, bar: 0, next: 0 };
+const SAMPLES = { harp: 'E3 G3 B3 D4 F4 A4 C5 E5 G5 B5 D6 F6', vibes: 'D4 F4 A4 C5 E5', strings: 'G3 B3 D4 Fs4 A4' };
+const midiOf = n => { const m = /^([A-G])(s?)(\d)$/.exec(n); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); };
+const BEAT = 60 / 126, BAR = BEAT * 3;
+const CHORD = { D: [50, [66, 69], [62, 66, 69]], Bm: [47, [62, 66], [59, 62, 66]], G: [55, [67, 71], [59, 62, 67]], A: [45, [64, 69], [61, 64, 69]], A7: [45, [67, 73], [61, 64, 67]], 'F#m': [54, [69, 73], [61, 66, 69]], Em: [52, [64, 67], [59, 64, 67]] };
+const PROG_A = 'D D Bm Bm G G A A7 D F#m G Em D A7 D D'.split(' '), PROG_B = 'Bm Bm Em Em A A D F#m G G D D Em A7 D D'.split(' ');
+const MEL_A = [[[78, 2], [81, 1]], [[86, 3]], [[83, 2], [81, 1]], [[78, 3]], [[79, 1], [81, 1], [83, 1]], [[86, 2], [83, 1]], [[81, 2], [79, 1]], [[76, 3]], [[78, 2], [81, 1]], [[85, 2], [81, 1]], [[83, 1], [81, 1], [79, 1]], [[76, 2], [79, 1]], [[78, 1], [81, 1], [86, 1]], [[85, 2], [83, 1]], [[86, 3]], [[74, 3]]];
+const MEL_B = [[[78, 1], [83, 1], [86, 1]], [[85, 2], [83, 1]], [[79, 1], [83, 1], [88, 1]], [[86, 2], [83, 1]], [[85, 1], [88, 1], [81, 1]], [[81, 3]], [[78, 1], [81, 1], [86, 1]], [[85, 3]], [[83, 2], [86, 1]], [[79, 3]], [[81, 2], [78, 1]], [[74, 3]], [[76, 1], [79, 1], [83, 1]], [[81, 2], [85, 1]], [[86, 3]], []];
+function note(inst, midi, t, gain, dur, attack = 0.004, release = 0.35){
+  const set = AU.buf[inst]; if (!set || !set.length) return; let best = set[0]; for (const q of set) if (Math.abs(q.m - midi) < Math.abs(best.m - midi)) best = q;
+  const c = AU.ctx, src = c.createBufferSource(), g = c.createGain(); src.buffer = best.b; src.playbackRate.value = Math.pow(2, (midi - best.m) / 12);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.setValueAtTime(gain, t + Math.max(attack, dur)); g.gain.linearRampToValueAtTime(0.0001, t + Math.max(attack, dur) + release);
+  src.connect(g); g.connect(AU.music); src.start(t); src.stop(t + dur + release + 0.1);
+}
+function playBar(n, t){
+  const sec = Math.floor(n / 16) % 4, k = n % 16, B = sec === 2, ch = CHORD[(B ? PROG_B : PROG_A)[k]], mel = (B ? MEL_B : MEL_A)[k], h = () => (Math.random() - 0.5) * 0.014;
+  note('harp', ch[0], t + h(), 0.5, BEAT * 1.6);                                                    // oom
+  for (const b of [1, 2]) ch[1].forEach((m, i) => note('harp', m, t + b * BEAT + i * 0.012 + h(), 0.2, BEAT * 0.9)); // pah, pah
+  if (sec !== 0 || k >= 8) ch[2].forEach(m => note('strings', m, t, 0.075, BAR - 0.1, 0.35, 0.7)); // the strings join after eight bars
+  let at = 0; for (const [m, beats] of mel){ const tt = t + at * BEAT + h(); note('harp', m, tt, 0.42, beats * BEAT * 1.05); note('vibes', m - 12, tt, 0.24, beats * BEAT * 1.1, 0.006, 0.5); at += beats; }
+}
+function audioInit(){
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC || AU.ctx) return; const c = AU.ctx = new AC();
+  AU.master = c.createGain(); AU.master.gain.value = CONFIG.musicVol; AU.master.connect(c.destination);
+  AU.lp = c.createBiquadFilter(); AU.lp.type = 'lowpass'; AU.lp.frequency.value = 2400; AU.lp.connect(AU.master);
+  AU.music = c.createGain(); AU.music.connect(AU.lp);
+  const len = Math.floor(c.sampleRate * 2.6), ir = c.createBuffer(2, len, c.sampleRate); // a little hall, made from decaying noise
+  for (let chn = 0; chn < 2; chn++){ const d = ir.getChannelData(chn); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+  const rev = c.createConvolver(); rev.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.32; AU.music.connect(rev); rev.connect(wet); wet.connect(AU.lp);
+  AU.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); { const d = AU.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const jobs = []; for (const inst in SAMPLES){ AU.buf[inst] = []; for (const n of SAMPLES[inst].split(' ')) jobs.push(fetch(`snd/${inst}-${n}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => new Promise((ok, no) => c.decodeAudioData(ab, ok, no))).then(b => { AU.buf[inst].push({ m: midiOf(n), b }); }).catch(e => console.warn('sample missing', inst, n, e))); }
+  Promise.all(jobs).then(() => { AU.ready = AU.buf.harp.length > 0; AU.next = c.currentTime + 0.4; });
+  setInterval(() => { if (!AU.ready || !AU.on || c.state !== 'running'){ AU.next = Math.max(AU.next, c.currentTime + 0.25); return; } while (AU.next < c.currentTime + 0.6){ playBar(AU.bar++, AU.next); AU.next += BAR; } }, 120);
+}
+function audioUnlock(){ if (!AU.on) return; if (!AU.ctx) audioInit(); if (AU.ctx && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => {}); }
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, audioUnlock, true);
+document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else if (AU.on) AU.ctx.resume().catch(() => {}); });
+function hiss(freq, q, gain, dur, type = 'bandpass'){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running' || !AU.noise) return; const t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = AU.noise; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); src.connect(f); f.connect(g); g.connect(AU.master); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05); }
+function sfxStop(k){ hiss(3400, 0.8, 0.34 * k + 0.06, 0.55); hiss(900, 0.6, 0.12 * k, 0.3); }
+function sfxStride(k){ hiss(5200, 0.7, 0.035 + 0.03 * k, 0.16, 'highpass'); }
+function sfxSpin(){ hiss(2600, 1.2, 0.1, 1.1); }
 
 /* ---------- input: one thumb ---------- */
 const ray = new THREE.Raycaster(), ptr2 = new THREE.Vector2(), plane = new THREE.Plane(new V3(0, 1, 0), 0), hit = new V3();
@@ -415,6 +468,8 @@ canvas.addEventListener('pointerdown', e => {
   if (now - lastTap.t < CONFIG.doubleTapMs && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 60) hardStop();
   else if (sk.stop && now - sk.stopAt > 300) sk.stop = false;
   primary = e.pointerId; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: now, hist: [[now, e.clientX, e.clientY]] });
+  if (steerMode === 'thumb' && sk.speed > CONFIG.autoStop && !sk.stop){ ptr2.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1); ray.setFromCamera(ptr2, camera);
+    if (ray.ray.intersectPlane(plane, hit)){ const dx = hit.x - sk.x, dz = hit.z - sk.z, d = Math.hypot(dx, dz); if (d > 0.5 && (dx * sk.vx + dz * sk.vz) / (d * sk.speed) < -0.55) hardStop(); } }
 });
 canvas.addEventListener('pointermove', e => { const p = ptrs.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; const now = performance.now(); p.hist.push([now, p.x, p.y]); while (p.hist.length > 2 && now - p.hist[0][0] > 140) p.hist.shift(); });
 function release(e){
@@ -445,13 +500,20 @@ function readInput(){
 /* ---------- skating physics ---------- */
 function physics(dt){
   const S = sk; let speed = Math.hypot(S.vx, S.vz);
-  if (S.stop){ // swing side-on, dig the edges in, throw spray
+  if (S.spinCool > 0) S.spinCool -= dt;
+  if (S.spin > 0){ // a spin on the spot: she stops travelling and whirls, slowing as it runs out
+    const was = S.spin; S.spin -= dt; const u = Math.max(0, S.spin / CONFIG.spinTime);
+    S.h += S.spinDir * CONFIG.spinRate * (0.3 + 0.7 * u) * dt; S.turnVel = 0; S.pushing = false;
+    const k = Math.exp(-5 * dt); S.vx *= k; S.vz *= k;
+    if (Math.random() < 26 * dt * u){ const a = rnd(TAU), r = rnd(.2, .4); spawnP(S.x + Math.cos(a) * r, 0.05, S.z + Math.sin(a) * r, Math.cos(a) * rnd(.6, 2), rnd(.3, 1.2), Math.sin(a) * rnd(.6, 2), 0xf6faff, rnd(.03, .06), rnd(.6, 1.4)); }
+    if (S.spin <= 0 || (was < CONFIG.spinTime - 0.7 && inp.throttle > 0.8)){ S.spin = 0; S.spinCool = 1; S.tightAng = 0; }
+  } else if (S.stop){ // swing side-on, dig the edges in, throw spray
     const vdir = Math.atan2(S.vx, S.vz), d = angDiff(vdir + S.stopSide * PI / 2, S.h), step = clamp(d, -CONFIG.stopTurn * dt, CONFIG.stopTurn * dt);
     S.h += step; S.turnVel = 0;
     const side = Math.abs(Math.sin(angDiff(S.h, vdir))), ns = Math.max(0, speed * Math.exp(-CONFIG.stopBrake * side * dt) - CONFIG.stopFriction * side * dt - 0.4 * dt);
     if (speed > 0.001){ const k = ns / speed; S.vx *= k; S.vz *= k; }
     const n = CONFIG.sprayStop * speed * side * dt, ux = S.vx / (speed || 1), uz = S.vz / (speed || 1);
-    for (let i = 0; i < n || Math.random() < n - i; i++){ const a = rnd(-.9, .9), c = Math.cos(a), s = Math.sin(a), sp = speed * rnd(.35, 1.1) + 0.6; spawnP(S.x + rnd(-.25, .25), 0.06, S.z + rnd(-.25, .25), (ux * c - uz * s) * sp, rnd(.6, 2.6), (uz * c + ux * s) * sp, 0xf2f6ff, rnd(.04, .09), rnd(.8, 2.2)); if (i > 40) break; }
+    for (let i = 0; i < n || Math.random() < n - i; i++){ const a = rnd(-.9, .9), c = Math.cos(a), s = Math.sin(a), sp = speed * rnd(.35, 1.1) + 0.6; spawnP(S.x + rnd(-.25, .25), 0.06, S.z + rnd(-.25, .25), (ux * c - uz * s) * sp, rnd(.6, 2.6), (uz * c + ux * s) * sp, 0xf2f6ff, rnd(.05, .11), rnd(.8, 2.2)); if (i > 60) break; }
     S.pushing = false;
     if (ns < 0.35){ S.stop = false; S.vx = S.vz = 0; }
   } else {
@@ -459,11 +521,15 @@ function physics(dt){
     if (inp.steer != null){ const d = angDiff(inp.steer, S.h); dh = clamp(d * Math.min(1, dt * 12), -rate * dt, rate * dt); }
     else if (inp.turnKey) dh = inp.turnKey * rate * dt;
     S.h += dh; S.turnVel = dt > 1e-6 ? dh / dt : 0;
+    { // a very tight circle, held for most of a turn, winds up into a spin
+      const tight = speed > 0.7 && Math.abs(S.turnVel) > 1.5 && speed / Math.abs(S.turnVel) < CONFIG.spinRadius, dir = Math.sign(dh);
+      if (tight && (dir === S.tightDir || !S.tightAng)){ S.tightDir = dir; S.tightAng += Math.abs(dh); } else if (!tight || dir !== S.tightDir) S.tightAng = Math.max(0, S.tightAng - dt * 5);
+      if (S.tightAng > CONFIG.spinTurns * TAU && S.spinCool <= 0){ S.spin = CONFIG.spinTime; S.spinDir = S.tightDir || 1; S.tightAng = 0; sfxSpin(); } }
     const fx = Math.sin(S.h), fz = Math.cos(S.h); // heading and velocity are separate things
     let fwd = S.vx * fx + S.vz * fz, lat = S.vx * fz - S.vz * fx;
     S.pushing = inp.throttle > 0.02;
     if (S.pushing){ if (!everPushed){ everPushed = true; $('hint').style.opacity = 0; }
-      S.stride += dt * CONFIG.strideHz * PI * (0.55 + 0.45 * inp.throttle);
+      const st0 = Math.floor(S.stride / PI); S.stride += dt * CONFIG.strideHz * PI * (0.55 + 0.45 * inp.throttle); if (Math.floor(S.stride / PI) !== st0) sfxStride(inp.throttle);
       const pulse = 1 - CONFIG.strideKick + CONFIG.strideKick * 1.571 * Math.abs(Math.sin(S.stride)), room = Math.max(0, 1 - Math.max(0, fwd) / CONFIG.maxSpeed);
       fwd += CONFIG.pushAccel * inp.throttle * pulse * Math.min(1, room * 3) * dt; }
     const lat0 = lat; lat *= Math.exp(-CONFIG.grip * dt); // blades grip sideways: the slip bends into a carve
@@ -497,7 +563,8 @@ function pose(dt){
   let roll = -clamp(CONFIG.lean * sk.tv * sp, -CONFIG.maxLean, CONFIG.maxLean), pitch = Math.min(0.42, CONFIG.tilt * sp) + (sk.pushing ? 0.1 : 0), crouch = 0;
   const s = Math.sin(sk.stride), a = Math.abs(s), left = (sk.stride % TAU) < PI;
   let lz = 0, lx = -0.07, rz = 0, rx = 0.07, alx = 0.2, arx = 0.2, alz = 0.45 + Math.max(0, -roll), arz = -0.45 - Math.max(0, roll);
-  if (sk.stop){ roll = 0.42 * Math.sign(sk.lat || sk.stopSide) * Math.min(1, sp / 3); pitch = 0.04; crouch = 0.13; lz = 0.18; rz = -0.18; alz = 0.9; arz = -0.9; }
+  if (sk.spin > 0){ roll = 0; pitch = 0; }
+  else if (sk.stop){ roll = 0.6 * Math.sign(sk.lat || sk.stopSide) * Math.min(1, sp / 3); pitch = 0.04; crouch = 0.13; lz = 0.18; rz = -0.18; alz = 0.9; arz = -0.9; }
   else if (sk.pushing){ roll += (left ? 1 : -1) * 0.05 * CONFIG.strideSize * a; if (left){ lz = 0.55 * a; lx = 0.5 * a; rx = -0.18; } else { rz = -0.55 * a; rx = 0.5 * a; lx = -0.18; } alx = (left ? -1 : 1) * 0.75 * a; arx = -alx; alz = 0.2; arz = -0.2; }
   else if (sp < 0.3){ alz = 0.12; arz = -0.12; lx = rx = 0; pitch = 0.015 * Math.sin(idleT * 1.6); }
   ease(body, 'z', roll); ease(body, 'x', pitch); body.position.y += (-crouch - body.position.y) * k;
@@ -507,7 +574,8 @@ function pose(dt){
   ease(P.braid, 'x', 0.15 + Math.min(1.1, sp * 0.15)); ease(P.braid, 'z', -roll * 1.4);
   if (N){ N.mixer.update(dt);
     const T = N.t, B = N.B, tg = { tLx: 0, tLz: 0, sL: 0, tRx: 0, tRz: 0, sR: 0, aLx: 0, aLz: 0, aRx: 0, aRz: 0, sp: 0, sw: 0, hy: clamp(sk.tv * 0.1 * Math.min(1, sp / 2), -0.35, 0.35) };
-    if (sk.stop){ tg.tLx = tg.tRx = -0.32; tg.sL = tg.sR = 0.6; tg.tLz = 0.12; tg.tRz = -0.12; tg.aLz = 0.75; tg.aRz = -0.75; tg.sp = 0.05; }
+    if (sk.spin > 0){ tg.aLx = tg.aRx = -0.4; tg.aLz = -0.3; tg.aRz = 0.3; tg.tRx = -0.5; tg.sR = 0.9; tg.tRz = -0.1; }   // arms drawn in, one foot tucked up
+    else if (sk.stop){ tg.tLx = tg.tRx = -0.38; tg.sL = tg.sR = 0.7; tg.tLz = 0.2; tg.tRz = -0.2; tg.aLz = 0.95; tg.aRz = -0.95; tg.sp = 0.05; }   // skates side-on to her travel, knees deep, arms wide
     else if (sk.pushing){ const act = left ? 'L' : 'R', sup = left ? 'R' : 'L', sg = left ? 1 : -1, z = CONFIG.strideSize;
       tg['t' + act + 'x'] = Math.min(0.95, 0.42 * z * a) - 0.12; tg['t' + act + 'z'] = sg * Math.min(0.85, 0.4 * z * a); tg['s' + act] = 0.2; tg['t' + sup + 'x'] = -0.36 - 0.06 * z; tg['s' + sup] = 0.58 + 0.08 * z;
       tg['a' + act + 'x'] = -Math.min(1.2, 0.6 * z * a); tg['a' + sup + 'x'] = Math.min(1.1, 0.5 * z * a); tg.aLz = 0.15 + 0.12 * z * a; tg.aRz = -0.15 - 0.12 * z * a; tg.sp = 0.2 + 0.05 * z; tg.sw = -sg * 0.05 * z * a; }
@@ -529,6 +597,7 @@ function tick(dt){
   pose(dt);
   _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5); camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
   camD += (ZOOMS[zoomI] - camD) * Math.min(1, dt * 7);
+  if (AU.ctx && AU.lp) AU.lp.frequency.setTargetAtTime(2200 + Math.min(1, sk.speed / 6) * 11000, AU.ctx.currentTime, 0.5); // the music opens out as she gathers speed
   camera.position.set(camFocus.x, camD * 0.85, camFocus.z + camD * 0.53); camera.lookAt(camFocus.x, 0.8, camFocus.z);
   scene.fog.near = camD * 0.95; scene.fog.far = camD + 210;
   sun.target.position.set(Math.round(camFocus.x / 4) * 4, 0, Math.round(camFocus.z / 4) * 4); sun.position.copy(sun.target.position).add(SUNOFF); sun.target.updateMatrixWorld();
@@ -539,7 +608,7 @@ function render(){
   if (lens){ camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
 }
-api = window.__ip = { CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, obstacles, camera, scene, renderer, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
+api = window.__ip = { CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, obstacles, camera, scene, renderer, audio: AU, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
   step(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); render(); } };
 let last = performance.now(), fAcc = 0, fN = 0, fps = 0;
 function frame(now){
@@ -551,6 +620,7 @@ function frame(now){
 /* ---------- buttons and the tuning panel ---------- */
 $('bZoom').onclick = () => { zoomI = (zoomI + 1) % ZOOMS.length; };
 $('bLens').onclick = e => { lens = !lens; e.currentTarget.classList.toggle('on', lens); };
+$('bMusic').onclick = e => { AU.on = !AU.on; e.currentTarget.classList.toggle('on', AU.on); if (AU.on) audioUnlock(); else if (AU.ctx) AU.ctx.suspend(); };
 $('bSteer').onclick = e => { steerMode = steerMode === 'thumb' ? 'stick' : 'thumb'; e.currentTarget.textContent = 'Steer: ' + steerMode; };
 $('bClear').onclick = () => { trI = 0; trMesh.count = 0; resetSkater(); };
 const TUNE = [['pushAccel', 2, 20, .5, 'Push power'], ['maxSpeed', 3, 16, .5, 'Top speed'], ['strideKick', 0, 1, .05, 'Stride pulse'], ['glideDrag', 0, .8, .01, 'Glide drag'], ['grip', 1, 20, .5, 'Edge grip (low = slidey)'], ['carveKeep', 0, 1, .05, 'Speed kept in turns'], ['turnRate', 2, 12, .25, 'Turn rate'], ['turnSpeedRef', 1, 15, .5, 'Turn falloff with speed'], ['stopBrake', .5, 8, .1, 'Stop sharpness'], ['camLead', 0, 1.2, .05, 'Camera look-ahead'], ['strideSize', .5, 2.5, .1, 'Push-off size']];
