@@ -36,8 +36,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.4.1</h1><p id="stat"></p></div>
-<div id="hint">Hold to skate · let go to glide · double-tap her to spin</div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.5</h1><p id="stat"></p></div>
+<div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
   <button id="bSteer">Steer: thumb</button>
@@ -104,6 +104,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (to, from) => ((to - from + PI) % TAU + TAU) % TAU - PI;
 const $ = id => document.getElementById(id);
 
+const api_world = {};
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -155,6 +156,25 @@ scene.add(sun);
 /* ---------- world layout ---------- */
 const LK = [srand() * 6, srand() * 6, srand() * 6, srand() * 6];
 const lakeR = th => 60 * (1 + 0.13 * Math.sin(2 * th + LK[0]) + 0.08 * Math.sin(3 * th + LK[1]) + 0.05 * Math.sin(5 * th + LK[2]) + 0.025 * Math.sin(9 * th + LK[3]));
+// The skatable ice is the lake, a river running north out of it, a small inlet stream to the south, and the town's
+// canals: a half-ring plan like Amsterdam's, three arcs and two radials around a main canal, closed by a wide harbour.
+const RIV = [[6, -46, 9], [11, -70, 8], [-3, -96, 7.5], [-17, -122, 7], [-9, -152, 7], [9, -178, 7], [14, -206, 6.5], [4, -232, 5.5]]; // x, z, half-width
+const INLET = [[-22, 46, 5], [-31, 68, 4], [-27, 90, 3], [-30, 104, 1.2]];
+const TOWN = { x: 4, z: -300, rings: [68, 46, 24], hw: 3.3, edge: -226 };
+const lineD = (x, z, pts) => { let best = 1e9; for (let i = 0; i < pts.length - 1; i++){ const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], u = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u) - (a[2] + (b[2] - a[2]) * u); if (d < best) best = d; } return best; };
+const MAIN = [[4, -232, 4.2], [4, -300, 4.2]], HARBOUR = [[-66, -300, 8], [74, -300, 8]], RADIALS = [0.25, 0.75].map(f => { const a = f * PI; return [[4 + Math.cos(a) * 24, -300 + Math.sin(a) * 24, 3], [4 + Math.cos(a) * 68, -300 + Math.sin(a) * 68, 3]]; });
+function iceD(x, z){ // distance to the nearest shore: negative on the ice, positive on land
+  let d = Math.hypot(x, z) - lakeR(Math.atan2(z, x));
+  if (z < -30 && z > -250) d = Math.min(d, lineD(x, z, RIV));
+  if (z > 30) d = Math.min(d, lineD(x, z, INLET));
+  if (z < -215){ d = Math.min(d, lineD(x, z, MAIN), lineD(x, z, HARBOUR), lineD(x, z, RADIALS[0]), lineD(x, z, RADIALS[1]));
+    if (z >= TOWN.z){ const r = Math.hypot(x - TOWN.x, z - TOWN.z); for (const R of TOWN.rings) d = Math.min(d, Math.abs(r - R) - TOWN.hw); } }
+  return d;
+}
+const inTown = z => z < TOWN.edge;
+const shoreMargin = z => inTown(z) ? 0.45 : z > -44 ? 2.7 : z < -60 ? 1.2 : 1.2 + 1.5 * (z + 60) / 16; // she keeps clear of the lake's broken floes; in the canals she can skate to the quay
+const vhash = (ix, iz) => { const v = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453; return v - Math.floor(v); };
+const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz), a = vhash(ix, iz), b = vhash(ix + 1, iz), c = vhash(ix, iz + 1), d = vhash(ix + 1, iz + 1); return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz; };
 const ISLANDS = [[-16, -26, 7], [22, -14, 5], [-30, 10, 6], [14, 24, 8], [26, -30, 4.5], [-8, 38, 4.5], [36, 10, 4]];
 const SPIRES = [[7, -10, 1.3], [-9, 6, 1.1], [-24, -8, 1.4], [4, -34, 1.5], [26, 6, 1.2], [-2, 18, 1.0], [-38, -14, 1.3], [12, -44, 1.2]];
 const ROCKS = [[16, -2, 1.0], [-14, 20, 1.2], [-20, -40, 1.3], [30, 30, 1.1]];
@@ -162,7 +182,7 @@ const landY = (x, z) => { for (const [ix, iz, r] of ISLANDS){ const f = Math.hyp
 const LANTERNS = [[-11.5, -22.5], [-27, 13.5], [10, 19.5], [-6, 36]].concat([0.6, 2.2, 3.9, 5.3].map(th => [Math.cos(th) * (lakeR(th) + 2.6), Math.sin(th) * (lakeR(th) + 2.6)])); // on land only: four on islands, four on the banks
 const THIN = []; // places on the banks where the snow lies thin and grass pokes through: [x, z, radius]
 { let a = 7741; const g = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  for (let i = 0; i < 64; i++){ const th = g() * TAU, R = lakeR(th) + 2.5 + 24 * g(); THIN.push([Math.cos(th) * R, Math.sin(th) * R, 1.8 + 3.2 * g()]); } }
+  for (let i = 0, k = 0; i < 115 && k < 3000; k++){ const x = -112 + 224 * g(), z = -222 + 334 * g(), d = iceD(x, z), r = 1.8 + 3.2 * g(); if (d > 2.5 && d < 27){ THIN.push([x, z, r]); i++; } } }
 const obstacles = [];
 ISLANDS.forEach(([x, z, r]) => obstacles.push({ x, z, r: r * 1.04 }));
 SPIRES.forEach(([x, z, r]) => obstacles.push({ x, z, r: r * 0.85 }));
@@ -192,7 +212,8 @@ function iceTex(){ // tiling close-up detail: deep teal, hairline cracks and tra
   for (let i = 0; i < 500; i++){ x.fillStyle = `rgba(236,248,252,${sr(.15, .5)})`; x.fillRect(srand() * N, srand() * N, sr(1, 2.4), sr(1, 2.4)); } // frost specks
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(600 / 32, 600 / 32); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
 }
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshPhongMaterial({ color: 0xb4b8bc, map: iceTex(), specular: 0x1c3a48, shininess: 50 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), new THREE.MeshPhongMaterial({ color: 0xb4b8bc, map: iceTex(), specular: 0x1c3a48, shininess: 50 }));
+ground.material.map.repeat.set(900 / 32, 1100 / 32); ground.position.z = -160;
 ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground);
 
 { // painted overlay: snow banks, the lake's depth (pale shallows, dark middle), shelf rings and something large under the ice
@@ -214,25 +235,47 @@ ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground);
     x.restore(); blobAt(ux, uz, 17 * OS, '110,214,208', .16); }
   for (let i = 0; i < 40; i++){ const th = srand() * TAU, rr = lakeR(th) * Math.pow(srand(), 0.45), l = sr(14, 50); blobAt(X(Math.cos(th) * rr), X(Math.sin(th) * rr), l, '236,244,250', sr(.12, .3), 1, sr(.22, .4), -0.42); } // faint wind-blown dusting
   x.restore();
-  x.save(); x.beginPath(); x.rect(0, 0, N, N); lake(); x.clip('evenodd'); // the banks
-  x.fillStyle = '#f4f8fb'; x.fillRect(0, 0, N, N);
-  for (let i = 0; i < 260; i++) blobAt(srand() * N, srand() * N, sr(30, 150), i % 2 ? '255,255,255' : '150,180,204', sr(.14, .3), 1.8, .7, -0.42);
-  for (const [gx, gz, gr] of THIN){ blobAt(X(gx), X(gz), gr * OS * 1.25, '132,128,96', .5, 1.5, .8, -0.42); blobAt(X(gx), X(gz), gr * OS * 0.7, '104,114,78', .34, 1.5, .8, -0.42); } // thin snow: the ground shows through
-  x.restore();
-  for (const [w, a] of [[30, .16], [14, .3], [5, .6]]){ x.beginPath(); lake(); x.strokeStyle = `rgba(236,244,250,${a})`; x.lineWidth = w; x.stroke(); }
   for (const [ix, iz, r] of ISLANDS){ blobAt(X(ix), X(iz), r * 1.5 * OS, '236,244,250', .95); blobAt(X(ix + 2), X(iz + .8), r * 1.2 * OS, '6,30,48', .28); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(OW, OW), new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false })); m.rotation.x = -PI / 2; m.position.y = 0.014; m.receiveShadow = true; m.renderOrder = 2; scene.add(m);
 }
+const SHORE = []; // points along every shoreline: [x, z, nx, nz], n pointing from the bank towards the ice
+{ // the land: one faceted snow mesh cut to the shoreline, rising gently away from the ice; the quays of the town stand a step above it
+  const G = 2, X0 = -124, X1 = 124, Z0 = -444, Z1 = 124, NX = (X1 - X0) / G, NZ = (Z1 - Z0) / G, D = new Float32Array((NX + 1) * (NZ + 1));
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) D[j * (NX + 1) + i] = iceD(X0 + i * G, Z0 + j * G);
+  const pos = [], col = [], sp = [], sc = [];
+  const height = (x, z, d) => d <= 0 ? 0.02 : 0.02 + (inTown(z) ? Math.min(0.5, d * 0.7) : Math.min(0.75, d * 0.1) * (0.4 + 0.95 * vnoise(x * 0.21 + 5, z * 0.21 + 9)));
+  const colour = (x, z, d, out) => { const k = 0.88 + 0.16 * vnoise(x * 0.11 + 7, z * 0.11 + 3) + 0.05 * vnoise(x * 0.6, z * 0.6); let r = 0.9 * k, g = 0.935 * k, b = 0.975 * k, thin = 0;
+    for (const q of THIN){ const dd = Math.hypot((x - q[0]) * 0.75, (z - q[1]) * 1.2) / (q[2] * 1.25); if (dd < 1) thin = Math.max(thin, (1 - dd) * (1 - dd) * (3 - 2 * (1 - dd))); }
+    if (thin > 0){ const t = thin * 0.62; r += (0.3 - r) * t; g += (0.33 - g) * t; b += (0.2 - b) * t; }
+    if (inTown(z)){ const t = 0.4 + 0.25 * vnoise(x * 0.9, z * 0.9); r += (0.5 - r) * t; g += (0.54 - g) * t; b += (0.6 - b) * t; }  // cobbles showing through trodden snow
+    out.push(r, g, b); };
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++){
+    const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [X0 + a * G, Z0 + b * G, D[b * (NX + 1) + a]]);
+    if (c[0][2] <= 0 && c[1][2] <= 0 && c[2][2] <= 0 && c[3][2] <= 0) continue;
+    const poly = [], cross = [];
+    for (let k = 0; k < 4; k++){ const a = c[k], b = c[(k + 1) % 4]; if (a[2] > 0) poly.push(a); if ((a[2] > 0) !== (b[2] > 0)){ const t = a[2] / (a[2] - b[2]), q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0]; poly.push(q); cross.push(q); } }
+    for (let m = 1; m < poly.length - 1; m++) for (const q of [poly[0], poly[m + 1], poly[m]]){ pos.push(q[0], height(q[0], q[1], q[2]), q[1]); colour(q[0], q[1], q[2], col); }
+    if (cross.length === 2){ const gx = (c[1][2] + c[2][2] - c[0][2] - c[3][2]) / 2, gz = (c[2][2] + c[3][2] - c[0][2] - c[1][2]) / 2, gl = Math.hypot(gx, gz) || 1, nx = -gx / gl, nz = -gz / gl, [p1, p2] = cross, w = inTown(p1[1]) ? 1.0 : p1[1] < -50 ? 2.2 : p1[1] > 44 ? 1.4 : 3.4;
+      SHORE.push([(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2, nx, nz]);
+      for (const [q, e] of [[p1, 0], [p2, 0], [p2, 1], [p1, 0], [p2, 1], [p1, 1]]){ sp.push(q[0] + nx * w * e, 0.016, q[1] + nz * w * e); sc.push(0.6, 0.9, 0.9, e ? 0 : 0.2); } }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+  const land = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x262a2e })); land.receiveShadow = true; land.frustumCulled = false; scene.add(land);
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 4));
+  const shal = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); shal.frustumCulled = false; shal.renderOrder = 2.1; scene.add(shal); // pale shallows under every bank
+  api_world.tris = pos.length / 9; api_world.shore = SHORE.length;
+}
 { // cracks, drawn as geometry so they stay crisp: a bright white line, and beside it the fracture plane fading down into the ice
   const curt = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 4; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'rgba(236,250,252,.6)'); g.addColorStop(.2, 'rgba(200,238,244,.3)'); g.addColorStop(.6, 'rgba(170,226,236,.1)'); g.addColorStop(1, 'rgba(170,226,236,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 4); return new THREE.CanvasTexture(c); })();
-  const cores = [], veils = [], inside = (px, pz) => { if (Math.hypot(px, pz) > lakeR(Math.atan2(pz, px)) - 0.4) return false; for (const [ix, iz, r] of ISLANDS) if (Math.hypot(px - ix, pz - iz) < r * 1.02) return false; return true; };
+  const cores = [], veils = [], inside = (px, pz) => { if (iceD(px, pz) > -0.4) return false; for (const [ix, iz, r] of ISLANDS) if (Math.hypot(px - ix, pz - iz) < r * 1.02) return false; return true; };
   const run = (px, pz, a, len, w, veil, side, depth) => { let done = 0; while (done < len){ const l = sr(1.1, 3.2); a += sr(-.13, .13) + (srand() < .1 ? sr(-.55, .55) : 0); const nx = px + Math.sin(a) * l, nz = pz + Math.cos(a) * l; if (!inside(nx, nz)) break;
       cores.push([px, pz, nx, nz, w * sr(.7, 1.3)]); if (veil > 0) veils.push([px, pz, nx, nz, veil * sr(.7, 1.3), side]);
       if (depth < 2 && srand() < .09) run(nx, nz, a + (srand() < .5 ? -1 : 1) * sr(.5, 1.2), len * sr(.2, .45), w * .6, veil * .5, side, depth + 1);
       px = nx; pz = nz; done += l; } };
   for (let i = 0; i < 44; i++){ const th = srand() * TAU, rr = 66 * Math.sqrt(srand()), px = Math.cos(th) * rr, pz = Math.sin(th) * rr; if (!inside(px, pz)) continue; const a = srand() * TAU, len = sr(26, 95), w = sr(.05, .11), veil = srand() < .7 ? sr(.35, .95) : 0, side = srand() < .5 ? 1 : -1; run(px, pz, a, len / 2, w, veil, side, 0); run(px, pz, a + PI, len / 2, w, veil, -side, 0); }
   for (let i = 0; i < 70; i++){ const th = srand() * TAU, rr = 66 * Math.sqrt(srand()), px = Math.cos(th) * rr, pz = Math.sin(th) * rr; if (inside(px, pz)) run(px, pz, srand() * TAU, sr(4, 14), sr(.02, .04), 0, 1, 2); }
+  for (let i = 0; i < 150; i++){ const px = sr(-80, 84), pz = sr(-310, -50); if (!inside(px, pz)) continue; const a = srand() * TAU, big = srand() < .4; run(px, pz, a, big ? sr(8, 30) : sr(3, 9), big ? sr(.04, .08) : sr(.02, .035), big && srand() < .6 ? sr(.3, .7) : 0, srand() < .5 ? 1 : -1, big ? 1 : 2); } // the river and the canals
   const d = new THREE.Object3D(); d.rotation.order = 'YXZ';
   const build = (list, mat, y, order, veil) => { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, list.length); list.forEach((q, i) => { const dx = q[2] - q[0], dz = q[3] - q[1], len = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz), w = q[4], s = q[5] || 0; d.position.set((q[0] + q[2]) / 2 + Math.cos(yaw) * s * w / 2, y, (q[1] + q[3]) / 2 - Math.sin(yaw) * s * w / 2); d.rotation.set(-PI / 2, yaw, 0); d.scale.set(veil ? w * s : w, len * 1.06, 1); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }); m.frustumCulled = false; m.renderOrder = order; scene.add(m); };
   build(veils, new THREE.MeshBasicMaterial({ map: curt, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }), 0.017, 2.2, true);
@@ -252,7 +295,11 @@ const poolMat = new THREE.MeshBasicMaterial({ map: softTex, color: 0xffb04a, tra
 function flat(par, mat, x, z, size, y, order){ const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat); m.rotation.x = -PI / 2; m.position.set(x, y, z); m.renderOrder = order; par.add(m); return m; }
 
 /* ---------- scenery: islands, frozen trees, spires, reeds, lanterns ---------- */
-function instancer(geo, mat, cast = true){ const items = []; return { add(...q){ items.push(q); }, build(){ const m = new THREE.InstancedMesh(geo, mat, items.length), d = new THREE.Object3D(), c = new THREE.Color(); d.rotation.order = 'YXZ'; items.forEach((q, i) => { d.position.set(q[0], q[1], q[2]); d.rotation.set(q[3], q[4], q[5]); d.scale.set(q[6], q[7], q[8]); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c.set(q[9] ?? 0xffffff)); }); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; } }; }
+function instancer(geo, mat, cast = true){ // instances are bucketed into 56-unit squares, one mesh each, so only what is near the camera (or its shadow) is drawn
+  const items = []; return { add(...q){ items.push(q); }, build(){ const B = new Map(), d = new THREE.Object3D(), c = new THREE.Color(); d.rotation.order = 'YXZ';
+    for (const q of items){ const k = Math.floor(q[0] / 56) + ',' + Math.floor(q[2] / 56); if (!B.has(k)) B.set(k, []); B.get(k).push(q); }
+    for (const list of B.values()){ const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((q, i) => { d.position.set(q[0], q[1], q[2]); d.rotation.set(q[3], q[4], q[5]); d.scale.set(q[6], q[7], q[8]); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c.set(q[9] ?? 0xffffff)); });
+      m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = true; if (mat.transparent) m.renderOrder = 5; scene.add(m); } } }; }
 const up1 = g => { g.translate(0, 0.5, 0); return g; };
 const snowMat = new THREE.MeshLambertMaterial({ color: 0xf1f6fb, emissive: 0x30363c });
 const wood = instancer(up1(new THREE.CylinderGeometry(0.45, 1, 1, 4, 1, true)), new THREE.MeshLambertMaterial({ color: 0xffffff }));
@@ -260,7 +307,7 @@ const triGeo = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('po
 const needles = instancer(triGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }));   // pine boughs, and the snow lying on them
 const leaves = instancer(triGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a1408, side: THREE.DoubleSide }));
 const grass = instancer(up1(new THREE.ConeGeometry(0.05, 1, 3)), new THREE.MeshLambertMaterial({ color: 0xffffff }), false);
-const lumps = instancer(new THREE.IcosahedronGeometry(1, 1), snowMat);
+const lumps = instancer(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xf1f6fb, emissive: 0x30363c, flatShading: true }));
 const spires = instancer(up1(new THREE.ConeGeometry(1, 1, 5)), new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x0e3a48, specular: 0xffffff, shininess: 90, flatShading: true }));
 const rocks = instancer(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
 const reeds = instancer(up1(new THREE.ConeGeometry(0.05, 1, 3)), new THREE.MeshLambertMaterial({ color: 0xffffff }), true);
@@ -291,6 +338,57 @@ function tree(x, z, s, leafy){ // a bare winter tree: trunk, boughs and twigs, a
     if (leafy) for (const [px, py, pz] of [[x + dx * len, by + dy * len, z + dz * len], [mx + Math.sin(az2) * Math.sin(t2) * l2, my + Math.cos(t2) * l2, mz + Math.cos(az2) * Math.sin(t2) * l2]]) for (let j = 0; j < 2; j++){ const q = sr(.28, .5) * s; leaves.add(px + sr(-.25, .25), py + sr(-.2, .15), pz + sr(-.25, .25), sr(-.9, .9), srand() * TAU, sr(-.9, .9), q, 1, q, LEAF[Math.floor(srand() * 4)]); } }
   wood.add(x, h * 0.97, z, sr(-.35, .35), srand() * TAU, 0, 0.055 * s, sr(.8, 1.5) * s, 0.055 * s, 0x6a5a52);
 }
+// ---- buildings and boats
+const HOUSES = []; // [x, z] of every building, so trees keep clear
+const roofGeo = (() => { const g = new THREE.BufferGeometry(), A = [-.5, 0, .5], B = [.5, 0, .5], C = [0, 1, .5], D = [-.5, 0, -.5], E = [.5, 0, -.5], F = [0, 1, -.5]; g.setAttribute('position', new THREE.Float32BufferAttribute([A, B, C, E, D, F, B, E, F, B, F, C, D, A, C, D, C, F].flat(), 3)); g.computeVertexNormals(); return g; })(); // a gabled roof, ridge running front to back
+const hullGeo = (() => { const sh = new THREE.Shape([[-.5, -.5], [.5, -.5], [.5, .18], [0, .5], [-.5, .18]].map(q => new THREE.Vector2(q[0], q[1]))), g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }); g.rotateX(-PI / 2); return g; })(); // a boat seen from above: square stern, pointed bow
+const walls = instancer(up1(new THREE.BoxGeometry(1, 1, 1)), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+const roofs = instancer(roofGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1c2024 }));
+const panes = instancer(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), false);
+const hulls = instancer(hullGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }));
+const heads = instancer(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), false);
+const pools = instancer(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: softTex, color: 0xffffff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }), false);
+const BRICK = [0x8a3b2e, 0x6e2f28, 0xa0522d, 0x4a3a36, 0xb5763c, 0x5a4638, 0x7a4a3a, 0x9c6b4a, 0x3d3a44, 0xc9b79a];
+function house(cx, cz, yaw, w, dep, h, y0, lit){ // gable end and windows face along +z of its own frame
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), tx = fz, tz = -fx, col = BRICK[Math.floor(srand() * BRICK.length)], rh = sr(.75, 1.5);
+  walls.add(cx, y0, cz, 0, yaw, 0, w, h, dep, col);
+  roofs.add(cx, y0 + h, cz, 0, yaw, 0, w * 1.06, rh, dep * 1.06, srand() < .8 ? 0xf2f6fb : 0x59606c);
+  if (fz > -0.25){ const rows = Math.max(1, Math.floor((h - 0.6) / 1.55)); for (let r = 0; r < rows; r++) for (const sx of [-1, 1]) panes.add(cx + fx * (dep / 2 + 0.03) + tx * sx * w * 0.23, y0 + 1.15 + r * 1.5, cz + fz * (dep / 2 + 0.03) + tz * sx * w * 0.23, 0, yaw, 0, w * 0.24, 0.8, 1, srand() < lit ? [0xffd27a, 0xffc060, 0xffe2a0][Math.floor(srand() * 3)] : 0x1e2530); }
+  HOUSES.push([cx, cz]);
+}
+function lamp(x, z, y0, px, pz){ wood.add(x, y0, z, 0.03, 0, 0, 0.07, 2.5, 0.07, 0x26262c); heads.add(x, y0 + 2.6, z, 0, 0, 0, 0.26, 0.32, 0.26, 0xffcf7a); pools.add(x, y0 + 0.05, z, -PI / 2, 0, 0, 5, 5, 1, 0xffb04a); pools.add(px, 0.034, pz, -PI / 2, 0, 0, 5.5, 5.5, 1, 0xffb04a); }
+function boat(x, z, yaw, w, len, h, cabin){ const col = [0x2f5a48, 0x7a2f28, 0x24364e, 0x2a2a2e, 0x8a6a3a, 0x3d5a6a][Math.floor(srand() * 6)];
+  hulls.add(x, 0, z, 0, yaw, 0, w, h, len, col); hulls.add(x, h, z, 0, yaw, 0, w * 0.86, 0.1, len * 0.9, 0xf4f8fc);
+  if (cabin){ const bx = x + Math.sin(yaw) * len * 0.12, bz = z + Math.cos(yaw) * len * 0.12; walls.add(bx, h, bz, 0, yaw, 0, w * 0.66, 0.75, len * 0.42, 0x5a4638); walls.add(bx, h + 0.75, bz, 0, yaw, 0, w * 0.72, 0.1, len * 0.46, 0xf4f8fc); wood.add(x - Math.sin(yaw) * len * 0.2, h, z - Math.cos(yaw) * len * 0.2, 0, 0, 0, 0.06, 3.2, 0.06, 0x4a3f3a);
+    for (const e of [-0.25, 0.25]) obstacles.push({ x: x - Math.sin(yaw) * len * e, z: z - Math.cos(yaw) * len * e, r: w * 0.52 }); }
+  else obstacles.push({ x, z, r: w * 0.62 }); }
+function buildTown(){
+  const far = (list, x, z, d) => !list.some(q => Math.hypot(q[0] - x, q[1] - z) < d), lamps = [], boats = [], cots = [];
+  const fits = (cx, cz, yaw, w, dep, m) => { const fx = Math.sin(yaw), fz = Math.cos(yaw), tx = fz, tz = -fx; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) if (iceD(cx + tx * a * w / 2 + fx * b * dep / 2, cz + tz * a * w / 2 + fz * b * dep / 2) < m) return false; return true; };
+  for (const q of SHORE){ const [x, z, nx, nz] = q, yaw = Math.atan2(nx, nz);
+    if (inTown(z) && z > -392 && Math.abs(x - 4) < 100){
+      // canal houses: tall and narrow on the far bank; lower and set back on the near bank, so they never hide the ice from the camera
+      const near = nz < -0.3, w = sr(2.5, 3.5), dep = sr(3.4, 4.6), h = near ? sr(2.8, 4.4) : sr(5, 8.8), back = (near ? 4.4 : 1.3) + dep / 2, cx = x - nx * back, cz = z - nz * back;
+      if (far(HOUSES, cx, cz, w + 0.35) && fits(cx, cz, yaw, w, dep, 0.8)) house(cx, cz, yaw, w, dep, h, 0.5, 0.5);
+      if (far(lamps, x, z, 10) && iceD(x - nx * 0.7, z - nz * 0.7) > 0.4){ lamps.push([x, z]); lamp(x - nx * 0.7, z - nz * 0.7, 0.5, x + nx * 1.6, z + nz * 1.6); }
+      if (far(boats, x, z, 21) && srand() < 0.3 && iceD(x + nx * 2.4, z + nz * 2.4) < -2.2){ boats.push([x, z]); boat(x + nx * 1.25, z + nz * 1.25, yaw + PI / 2 + (srand() < .5 ? PI : 0), 1.9, sr(5, 7), 0.8, true); }
+    } else if (!inTown(z)){
+      const river = z < -52, gap = river ? 30 : 44; // cottages and rowing boats along the river and round the lake
+      if (far(cots, x, z, gap) && srand() < 0.2){ const back = sr(5, 8), cx = x - nx * back, cz = z - nz * back; if (fits(cx, cz, yaw, 4.4, 4, 2.5) && far(HOUSES, cx, cz, 9)){ cots.push([x, z]); house(cx, cz, yaw, sr(3.4, 4.2), sr(3, 3.8), sr(2.2, 2.9), 0.3, 0.8); lamp(x - nx * 1.6, z - nz * 1.6, 0.1, x + nx * 2, z + nz * 2);
+        const o = river ? 0.9 : 2.2, sx = x + nz * 2.5 + nx * o, sz = z - nx * 2.5 + nz * o; if (iceD(sx, sz) < -0.5) boat(sx, sz, yaw + PI / 2 + sr(-.3, .3), 1.1, sr(2.4, 3.2), 0.45, false); } }
+      if (river && far(lamps, x, z, 24) && iceD(x - nx * 1.5, z - nz * 1.5) > 1){ lamps.push([x, z]); lamp(x - nx * 1.5, z - nz * 1.5, 0.12, x + nx * 1.5, z + nz * 1.5); } // lanterns mark the way to the town
+    }
+  }
+  // bridges: a deck high enough to skate under, on stone abutments
+  const span = (x, z, ax, az, half) => { const ry = Math.atan2(-az, ax), stone = 0x8a8f98; walls.add(x, 2.5, z, 0, ry, 0, half * 2 + 1.6, 0.32, 2.4, stone); walls.add(x, 2.82, z, 0, ry, 0, half * 2 + 1.2, 0.08, 2.2, 0xf4f8fc);
+    for (const e of [-1, 1]){ walls.add(x + ax * (half + 0.9) * e, 0, z + az * (half + 0.9) * e, 0, ry, 0, 1.5, 2.5, 2.6, stone); walls.add(x - az * 1.12 * e, 2.82, z + ax * 1.12 * e, 0, ry, 0, half * 2 + 1.6, 0.42, 0.14, 0x6f747e); } };
+  for (const [R, as] of [[68, [0.2, 0.4, 0.62, 0.8]], [46, [0.32, 0.68]]]) for (const f of as){ const a = f * PI; span(TOWN.x + Math.cos(a) * R, TOWN.z + Math.sin(a) * R, Math.cos(a), Math.sin(a), TOWN.hw); }
+  span(4, -252, 1, 0, 4.2); span(4, -286, 1, 0, 4.2);
+  // the harbour front: a church tower with a copper spire, and three big frozen ships
+  walls.add(4, 0.5, -324, 0, 0.1, 0, 5, 15, 5, 0x7a4a3a); walls.add(4, 15.5, -324, 0, 0.1, 0, 5.6, 0.5, 5.6, 0xf2f6fb); cones.add(4, 16, -324, 0, 0.1, 0, 2.6, 8, 2.6, 0x3a8070); cones.add(4, 21.5, -324, 0, 0.1, 0, 1.0, 3, 1.0, 0xf2f6fb);
+  walls.add(4, 0.5, -330, 0, 0.1, 0, 9, 6, 12, 0x8a3b2e); roofs.add(4, 6.5, -330, 0, 0.1, 0, 9.6, 3.2, 12.6, 0xf2f6fb); HOUSES.push([4, -326]);
+  for (const [bx, yaw] of [[-40, 1.4], [34, 1.75], [58, 1.5]]){ hulls.add(bx, 0, -305.5, 0, yaw, 0, 3.2, 1.4, 13, 0x2a2a2e); hulls.add(bx, 1.4, -305.5, 0, yaw, 0, 2.8, 0.12, 11.8, 0xf4f8fc); for (const e of [-0.22, 0.2]) wood.add(bx + Math.sin(yaw) * 13 * e, 1.4, -305.5 + Math.cos(yaw) * 13 * e, 0, 0, 0, 0.12, 7, 0.12, 0x4a3f3a); for (const e of [-0.3, 0, 0.3]) obstacles.push({ x: bx + Math.sin(yaw) * 13 * e, z: -305.5 + Math.cos(yaw) * 13 * e, r: 1.7 }); }
+}
 function reedClump(x, z, r, n){ for (let i = 0; i < n; i++){ const a = srand() * TAU, d = r * Math.sqrt(srand()), k = srand(), col = (srand() < .22 ? new THREE.Color(0xb9764f).lerp(new THREE.Color(0xe9c3a2), k) : new THREE.Color(0xa9c0cc).lerp(new THREE.Color(0xffffff), k)).getHex(); reeds.add(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, sr(.02, .22), srand() * TAU, 0, sr(.8, 1.6), sr(1.3, 3.1) * (1.15 - d / r * .4), sr(.8, 1.6), col); } }
 ISLANDS.forEach(([x, z, r], i) => {
   const geo = new THREE.SphereGeometry(1, 26, 10, 0, TAU, 0, PI / 2), p = geo.attributes.position, k0 = srand() * 9;
@@ -302,16 +400,17 @@ ISLANDS.forEach(([x, z, r], i) => {
 });
 SPIRES.forEach(([x, z, r]) => { const n = 4 + Math.floor(srand() * 3); for (let k = 0; k < n; k++){ const a = srand() * TAU, d = k ? r * sr(.3, .85) : 0, w = k ? sr(.25, .5) * r : r * .6, h = k ? sr(1.2, 3.4) : sr(4.5, 7); spires.add(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, k ? sr(.05, .3) : .04, a + PI / 2, 0, w, h, w, [0xbfeaf2, 0xe4f6fa, 0x8fd4e2][k % 3]); } });
 ROCKS.forEach(([x, z, r]) => { rocks.add(x, r * .25, z, sr(0, .5), srand() * 6, sr(0, .5), r, r * .7, r, 0x54463e); lumps.add(x - .1, r * .72, z - .05, 0, srand() * 6, 0, r * .8, r * .3, r * .8); });
-for (let k = 0; k < 46; k++){ const th = (k + srand()) / 46 * TAU, R = lakeR(th) + sr(-3.5, 1.5); reedClump(Math.cos(th) * R, Math.sin(th) * R, sr(1.6, 3.3), 60); }
+for (const q of SHORE){ if (inTown(q[1]) || srand() > (q[1] > -52 ? 0.11 : 0.06)) continue; const o = sr(-1.5, 3); reedClump(q[0] + q[2] * o, q[1] + q[3] * o, sr(1.4, 3.1), 55); } // reeds along the lake and river
 [[3.5, -5.5], [-6, -15], [9, 7], [-17, 3], [19, -25], [-3, -29], [-25, 25], [5, 3.5], [-11, -3], [31, -7], [1, 46], [-41, 6]].forEach(([x, z]) => reedClump(x, z, sr(1.2, 2.2), 45));
-for (let k = 0; k < 330; k++){ const th = srand() * TAU, R = lakeR(th) + 2.5 + 30 * Math.pow(srand(), 1.4), x = Math.cos(th) * R, z = Math.sin(th) * R; k % 5 < 2 ? pine(x, z, sr(.7, 1.5)) : tree(x, z, sr(.8, 1.35), srand() < 0.14); }
+buildTown();
+for (let k = 0; k < 2000; k++){ const x = sr(-118, 118), z = sr(-224, 118), d = iceD(x, z); if (d < 2.5 || d > 36 || srand() < (d - 2.5) / 48 || HOUSES.some(h => Math.hypot(h[0] - x, h[1] - z) < 4.2)) continue; k % 5 < 2 ? pine(x, z, sr(.7, 1.5)) : tree(x, z, sr(.8, 1.35), srand() < 0.14); }
 { // grass: tufts crowd the thin-snow patches, and a few lone ones poke through the deep snow
   const GC = [0x9aa068, 0xb8a66c, 0x74834e, 0xd8d2a8, 0x8a8f58], tuft = (x, z, k) => { const n = 4 + Math.floor(srand() * 3); for (let i = 0; i < n; i++) grass.add(x + sr(-.12, .12), 0, z + sr(-.12, .12), sr(.05, .5), srand() * TAU, 0, sr(.8, 1.5), sr(.25, .7) * k, sr(.8, 1.5), GC[Math.floor(srand() * 5)]); };
-  for (const [gx, gz, gr] of THIN){ const n = Math.round(7 + gr * 4); for (let i = 0; i < n; i++){ const a = srand() * TAU, d = gr * Math.sqrt(srand()), px = gx + Math.cos(a - 0.42) * d * 1.4, pz = gz + Math.sin(a - 0.42) * d * 0.8; if (Math.hypot(px, pz) > lakeR(Math.atan2(pz, px)) + 0.8) tuft(px, pz, 1); } }
-  for (let i = 0; i < 130; i++){ const th = srand() * TAU, R = lakeR(th) + sr(1.2, 26); tuft(Math.cos(th) * R, Math.sin(th) * R, 0.75); } }
-for (let k = 0; k < 280; k++){ const th = srand() * TAU, R = lakeR(th) + sr(-2.3, .6), s = sr(.35, 1.3); blocks.add(Math.cos(th) * R, -0.02, Math.sin(th) * R, sr(-.05, .05), srand() * TAU, sr(-.05, .05), s * sr(.8, 1.3), sr(.1, .28), s * sr(.8, 1.3), [0xf4f8fc, 0xe2edf4, 0xffffff][k % 3]); } // broken floes packed along the shore
+  for (const [gx, gz, gr] of THIN){ const n = Math.round(7 + gr * 4); for (let i = 0; i < n; i++){ const a = srand() * TAU, d = gr * Math.sqrt(srand()), px = gx + Math.cos(a - 0.42) * d * 1.4, pz = gz + Math.sin(a - 0.42) * d * 0.8; if (iceD(px, pz) > 0.8) tuft(px, pz, 1); } }
+  for (let i = 0; i < 420; i++){ const x = sr(-116, 116), z = sr(-224, 116), d = iceD(x, z); if (d > 1.2 && d < 30) tuft(x, z, 0.75); } }
+for (const q of SHORE){ if (q[1] < -50 || q[1] > 60 || srand() > 0.75) continue; const o = sr(0, 2.3), fx = q[0] + q[2] * o, fz = q[1] + q[3] * o, sz = sr(.35, 1.3); if (iceD(fx, fz) < -2.6) continue; blocks.add(fx, -0.02, fz, sr(-.05, .05), srand() * TAU, sr(-.05, .05), sz * sr(.8, 1.3), sr(.1, .28), sz * sr(.8, 1.3), [0xf4f8fc, 0xe2edf4, 0xffffff][Math.floor(srand() * 3)]); } // broken floes packed along the lake shore
 crag(ISLANDS[1][0], ISLANDS[1][1], 4.2); crag(ISLANDS[4][0], ISLANDS[4][1], 3.8); crag(ISLANDS[6][0] + .5, ISLANDS[6][1], 3.2);
-for (let k = 0; k < 170; k++){ const th = srand() * TAU, R = lakeR(th) + sr(.8, 9); snowBlock(Math.cos(th) * R, Math.sin(th) * R, sr(.6, 1.7)); }
+for (const q of SHORE){ if (inTown(q[1]) || srand() > (q[1] > -52 ? 0.45 : 0.16)) continue; const o = sr(.8, 9), bx = q[0] - q[2] * o, bz = q[1] - q[3] * o; if (iceD(bx, bz) > 0.7 && !HOUSES.some(h => Math.hypot(h[0] - bx, h[1] - bz) < 3.5)) snowBlock(bx, bz, sr(.6, 1.7)); }
 ISLANDS.forEach(([x, z, r]) => { for (let k = 0; k < 5; k++){ const a = srand() * TAU, d = r * sr(.35, .8); snowBlock(x + Math.cos(a) * d, z + Math.sin(a) * d, sr(.7, 1.6)); } if (r > 4.2 && r !== 5 && r !== 4.5){ const a = srand() * TAU; pine(x + Math.cos(a) * r * .4, z + Math.sin(a) * r * .4, sr(.7, 1)); } });
 { // warm lights: lantern posts frozen into the ice, and one lit hut
   const post = new THREE.MeshLambertMaterial({ color: 0x3a302c }), glow = new THREE.MeshBasicMaterial({ color: 0xffcf7a });
@@ -329,7 +428,7 @@ ISLANDS.forEach(([x, z, r]) => { for (let k = 0; k < 5; k++){ const a = srand() 
   for (const dx of [-0.8, 0.8]){ const w = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.1), glow); w.position.set(hx + dx * Math.cos(.35) + 1.31 * Math.sin(.35), 2.2, hz - dx * Math.sin(.35) + 1.31 * Math.cos(.35)); w.rotation.y = 0.35; scene.add(w); }
   flat(scene, poolMat, hx + 1.2, hz + 4.2, 9, 1.1, 5);
 }
-[wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass].forEach(q => q.build());
+[wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass, walls, roofs, panes, hulls, heads, pools].forEach(q => q.build());
 
 /* ---------- blade lines: instanced marks in a ring buffer, as the Mars footprints were ---------- */
 const TR_N = 16000, trMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.62, depthWrite: false }), TR_N), trD = new THREE.Object3D();
@@ -518,7 +617,7 @@ function companion(dt){
     P.vx += (dx / (d || 1) * want - P.vx) * k; P.vz += (dz / (d || 1) * want - P.vz) * k; }
   if (drag){ const k = Math.exp(-drag * dt); P.vx *= k; P.vz *= k; }
   P.x += P.vx * dt; P.z += P.vz * dt;
-  const d0 = Math.hypot(P.x, P.z), R = lakeR(Math.atan2(P.z, P.x)) - 2.5; if (d0 > R){ const nx = P.x / d0, nz = P.z / d0, vn = P.vx * nx + P.vz * nz; P.x = nx * R; P.z = nz * R; if (vn > 0){ P.vx -= 1.3 * vn * nx; P.vz -= 1.3 * vn * nz; } }
+  { const over = iceD(P.x, P.z) + Math.max(0.4, shoreMargin(P.z) - 0.3); if (over > 0){ const e = 0.25, gx = iceD(P.x + e, P.z) - iceD(P.x - e, P.z), gz = iceD(P.x, P.z + e) - iceD(P.x, P.z - e), gl = Math.hypot(gx, gz) || 1, nx = gx / gl, nz = gz / gl, vn = P.vx * nx + P.vz * nz; P.x -= nx * over; P.z -= nz * over; if (vn > 0){ P.vx -= 1.3 * vn * nx; P.vz -= 1.3 * vn * nz; } } }
   for (const o of obstacles){ const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz), m = o.r + 0.3; if (d < m && d > 0.0001){ const nx = dx / d, nz = dz / d, vn = P.vx * nx + P.vz * nz; P.x = o.x + nx * m; P.z = o.z + nz * m; if (vn < 0){ P.vx -= 1.3 * vn * nx; P.vz -= 1.3 * vn * nz; } } }
   { const dx = P.x - sk.x, dz = P.z - sk.z, d = Math.hypot(dx, dz); if (d < 1.0 && d > 0.0001){ P.x = sk.x + dx / d * 1.0; P.z = sk.z + dz / d * 1.0; } }
   const v = Math.hypot(P.vx, P.vz), free = P.spin <= 0 && P.past <= 0 && P.dizzy <= 0;
@@ -620,8 +719,7 @@ function physics(dt){
   }
   S.x += S.vx * dt; S.z += S.vz * dt;
   const bump = (nx, nz) => { const vn = S.vx * nx + S.vz * nz; if (vn > 0){ S.vx -= (1 + CONFIG.restitution) * vn * nx; S.vz -= (1 + CONFIG.restitution) * vn * nz; if (vn > 1.5) for (let i = 0; i < 8; i++) spawnP(S.x + nx * .3, 0.1, S.z + nz * .3, -nx * rnd(0, 2) + rnd(-1, 1), rnd(.5, 2), -nz * rnd(0, 2) + rnd(-1, 1), 0xf2f6ff, rnd(.05, .1), rnd(.6, 1.4)); } };
-  const d0 = Math.hypot(S.x, S.z), R = lakeR(Math.atan2(S.z, S.x)) - 2.7;
-  if (d0 > R){ const nx = S.x / d0, nz = S.z / d0; S.x = nx * R; S.z = nz * R; bump(nx, nz); }
+  { const over = iceD(S.x, S.z) + shoreMargin(S.z); if (over > 0){ const e = 0.25, gx = iceD(S.x + e, S.z) - iceD(S.x - e, S.z), gz = iceD(S.x, S.z + e) - iceD(S.x, S.z - e), gl = Math.hypot(gx, gz) || 1, nx = gx / gl, nz = gz / gl; S.x -= nx * over; S.z -= nz * over; bump(nx, nz); } }
   for (const o of obstacles){ const dx = S.x - o.x, dz = S.z - o.z, d = Math.hypot(dx, dz), m = o.r + 0.3; if (d < m && d > 0.0001){ const nx = dx / d, nz = dz / d; S.x = o.x + nx * m; S.z = o.z + nz * m; bump(-nx, -nz); } }
   S.speed = Math.hypot(S.vx, S.vz);
 }
@@ -686,13 +784,13 @@ function render(){
   if (lens){ camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
 }
-api = window.__ip = { CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
+api = window.__ip = { CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
   step(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); render(); } };
 let last = performance.now(), fAcc = 0, fN = 0, fps = 0;
 function frame(now){
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, raw); if (api.manual) return; if (!(dt > 0.0005)) return; last = now; // a zero-length frame must never reach the physics
   tick(dt); render();
-  fAcc += raw; fN++; if (fAcc > 0.5){ fps = Math.round(fN / fAcc); fAcc = 0; fN = 0; $('stat').textContent = `${sk.speed.toFixed(1)} m/s · ${fps} fps${sk.stop ? ' · stop' : ''}`; }
+  fAcc += raw; fN++; if (fAcc > 0.5){ fps = Math.round(fN / fAcc); fAcc = 0; fN = 0; $('stat').textContent = `${sk.speed.toFixed(1)} m/s · ${fps} fps · ${sk.z < TOWN.edge ? 'in the town' : 'town ' + Math.round(Math.hypot(sk.x - 4, sk.z + 240)) + ' m north'}`; }
 }
 
 /* ---------- buttons and the tuning panel ---------- */
