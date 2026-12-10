@@ -40,7 +40,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <button id="bShare">Share ↗</button>
 <div id="toast" hidden></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.9.2</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.9.3</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -714,6 +714,11 @@ function audioInit(){
   for (let chn = 0; chn < 2; chn++){ const d = ir.getChannelData(chn); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
   const rev = c.createConvolver(); rev.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.32; AU.music.connect(rev); rev.connect(wet); wet.connect(AU.lp);
   AU.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); { const d = AU.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  AU.sfx = c.createGain(); AU.sfx.gain.value = 1; AU.sfx.connect(AU.master);
+  { const bed = (type, f, q) => { const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); src.buffer = AU.noise; src.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; src.connect(fl); fl.connect(g); g.connect(AU.sfx); src.start(0, Math.random()); return { f: fl, g }; };
+    AU.glide = bed('bandpass', 2400, 0.6); AU.carve = bed('bandpass', 5200, 1.8); AU.rumble = bed('lowpass', 150, 0.7); // the hiss of the glide, the bite of an edge, the hum of the ice underneath
+    const wb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), w = wb.getChannelData(0); let v = 0.5, tg = 0.5; for (let i = 0; i < w.length; i++){ if (i % 1100 === 0) tg = Math.random(); v += (tg - v) * 0.004; w[i] = v - 0.5; }
+    const ws = c.createBufferSource(), wg = c.createGain(); ws.buffer = wb; ws.loop = true; wg.gain.value = 0; ws.connect(wg); wg.connect(AU.glide.g.gain); ws.start(); AU.wob = wg; } // a slow uneven wobble, so the glide chatters over the grain of the ice
   const jobs = []; for (const inst in SAMPLES){ AU.buf[inst] = []; for (const n of SAMPLES[inst].split(' ')) jobs.push(fetch(`snd/${inst}-${n}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => new Promise((ok, no) => c.decodeAudioData(ab, ok, no))).then(b => { AU.buf[inst].push({ m: midiOf(n), b }); }).catch(e => console.warn('sample missing', inst, n, e))); }
   Promise.all(jobs).then(() => { AU.ready = AU.buf.harp.length > 0; AU.next = c.currentTime + 0.4; });
   setInterval(() => { if (!AU.ready || !AU.on || c.state !== 'running'){ AU.next = Math.max(AU.next, c.currentTime + 0.25); return; } while (AU.next < c.currentTime + 0.6){ playBar(AU.bar++, AU.next); AU.next += BAR; } }, 120);
@@ -722,9 +727,14 @@ function audioUnlock(){ if (!AU.on) return; if (!AU.ctx) audioInit(); if (AU.ctx
 for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, audioUnlock, true);
 document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else if (AU.on) AU.ctx.resume().catch(() => {}); });
 function hiss(freq, q, gain, dur, type = 'bandpass'){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running' || !AU.noise) return; const t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = AU.noise; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); src.connect(f); f.connect(g); g.connect(AU.master); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05); }
-function sfxStop(k){ hiss(3400, 0.8, 0.34 * k + 0.06, 0.55); hiss(900, 0.6, 0.12 * k, 0.3); }
-function sfxStride(k, snow){ if (snow) hiss(1300, 0.9, 0.07 + 0.04 * k, 0.2); else hiss(5200, 0.7, 0.035 + 0.03 * k, 0.16, 'highpass'); } // a soft crunch on snow, a hiss on ice
-function sfxSpin(n){ hiss(2600, 1.2, 0.1, 0.5 * (n || 2)); }
+function swish(f1, f2, q, gain, dur, att, pan = 0){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running' || !AU.noise) return; const t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = AU.noise; src.loop = true; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f1, t); f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + att); g.gain.exponentialRampToValueAtTime(0.0005, t + dur); src.connect(f); f.connect(g); if (pan && c.createStereoPanner){ const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(AU.sfx); } else g.connect(AU.sfx); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05); }
+function sfxStop(k){ swish(4600, 1500, 0.7, 0.3 * k + 0.08, 0.75, 0.015); swish(1200, 500, 0.6, 0.14 * k, 0.4, 0.01); swish(8000, 6000, 1, 0.08 * k, 0.25, 0.005); } // a long scrape that falls in pitch as she bites sideways
+function sfxStride(k, snow){ AU.foot = -(AU.foot || 1); if (snow) swish(1500, 900, 0.8, 0.09 + 0.05 * k, 0.22, 0.02, AU.foot * 0.2); else { swish(1500, 4300, 0.9, 0.05 + 0.05 * k, 0.3, 0.09, AU.foot * 0.25); swish(7000, 7000, 0.7, 0.02, 0.05, 0.004, AU.foot * 0.25); } } // each push: a rising shhk from one foot, then the other; a soft crunch on snow
+function sfxSpin(n){ const d = 0.5 * (n || 2); swish(1800, 5200, 1.6, 0.1, d, d * 0.5); }
+function icePing(){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running') return; const t = c.currentTime, out = c.createGain(), f0 = 700 + Math.random() * 900; out.gain.value = 0.5 + Math.random() * 0.5; // the ice talking: a far-off chirp that falls in pitch, as a frozen lake does when it shifts
+  if (c.createStereoPanner){ const p = c.createStereoPanner(); p.pan.value = Math.random() * 1.6 - 0.8; out.connect(p); p.connect(AU.sfx); } else out.connect(AU.sfx);
+  for (const [m, d, gm] of [[1, 0, 0.09], [1.5, 0.045, 0.04], [0.5, 0.11, 0.05]]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f0 * m, t + d); o.frequency.exponentialRampToValueAtTime(f0 * m * 0.22, t + d + 0.5); g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(gm, t + d + 0.012); g.gain.exponentialRampToValueAtTime(0.0004, t + d + 0.9); o.connect(g); g.connect(out); o.start(t + d); o.stop(t + d + 1); } }
 
 /* ---------- the companion: a small alien penguin with purple fur, a glowing belly and a crest of ice crystals ---------- */
 // It waddles when she is slow and toboggans on its belly when she is fast, aims at where she is going (so it cuts her
@@ -932,6 +942,10 @@ function tick(dt){
   pose(dt);
   _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5); camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
   camD += (ZOOMS[zoomI] - camD) * Math.min(1, dt * 7);
+  if (AU.ctx && AU.glide){ const t = AU.ctx.currentTime, on = AU.on ? 1 : 0, v = Math.min(1, sk.speed / CONFIG.maxSpeed), lat = Math.min(1, Math.abs(sk.lat || 0) / 2.5), sn = sk.onSnow ? 1 : 0;
+    AU.glide.g.gain.setTargetAtTime(on * (v > 0.03 ? 0.012 + 0.075 * v * v : 0), t, 0.12); AU.glide.f.frequency.setTargetAtTime(sn ? 900 : 1700 + 2600 * v, t, 0.15); AU.wob.gain.setTargetAtTime(on * 0.05 * v, t, 0.2);
+    AU.carve.g.gain.setTargetAtTime(on * 0.11 * lat * v * (1 - sn), t, 0.06); AU.carve.f.frequency.setTargetAtTime(3800 + 3000 * lat, t, 0.1); AU.rumble.g.gain.setTargetAtTime(on * 0.16 * v, t, 0.3);
+    if (on && sk.speed > 2 && performance.now() > (AU.pingAt || 0)){ AU.pingAt = performance.now() + 9000 + Math.random() * 16000; icePing(); } }
   if (AU.ctx && AU.lp) AU.lp.frequency.setTargetAtTime(2200 + Math.min(1, sk.speed / 6) * 11000, AU.ctx.currentTime, 0.5); // the music opens out as she gathers speed
   camera.position.set(camFocus.x, camD * 0.85, camFocus.z + camD * 0.53); camera.lookAt(camFocus.x, 0.8, camFocus.z);
   scene.fog.near = camD * 0.95; scene.fog.far = camD + 210;
