@@ -45,7 +45,7 @@ canvas{display:block}
 <div id="toast"></div>
 <button id="share" type="button">Share</button>
 <div id="lobby"><div class="lc">
-<div class="tag">Greybox prototype v4.2, co-op</div>
+<div class="tag">Greybox prototype v4.3, co-op</div>
 <h1>Belt Runners</h1>
 <div id="lbMain">
 <p>Harpoon a giant diamond, tether it, and haul it into the ship's open port. Gravity is almost nothing, so the rope is everything.</p>
@@ -81,7 +81,7 @@ canvas{display:block}
 #go{margin-top:12px;width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--accent);color:#1a1400}
 </style>
 <div id="panel"><div id="card">
-<div class="tag">Greybox prototype v4.2, co-op</div>
+<div class="tag">Greybox prototype v4.3, co-op</div>
 <h1 id="pTitle">Belt Runners</h1>
 <p id="pBody"></p>
 <p id="stars"></p>
@@ -386,6 +386,7 @@ function updateInc(dt){
 function ropeAnchor(p){
   var o=p.rope;
   if(o.type==='d'){var c=Math.cos(D.ang),s=Math.sin(D.ang);return [D.pos.x+o.ox*c-o.oz*s,D.pos.z+o.ox*s+o.oz*c];}
+  if(o.sh){var q=shipPt(o.lx,o.lz);o.ax=q[0];o.az=q[1];}
   return [o.ax,o.az];
 }
 function hitBy(e,a,ra,mass){
@@ -401,6 +402,16 @@ function incHits(){
   var i,j,e,p;
   for(i=0;i<inc.length;i++){
     e=inc[i];if(!e.on||!e.inPlane)continue;
+    if(e.imm<=0){
+      var shot=0;
+      shipWalls(function(cx,cz,cr){
+        var dx=e.x-cx,dz=e.z-cz,d=Math.hypot(dx,dz)||1e-3;
+        if(d>=cr+e.r*0.9)return;
+        var nx=dx/d,nz=dz/d,jj=shipBump(cx+nx*cr,cz+nz*cr,nx,nz,e.vx,e.vz,e.mass,0.5);
+        if(jj>0){shot+=jj;e.vx+=jj*nx/e.mass;e.vz+=jj*nz/e.mass;}
+      });
+      if(shot>0){shipHitFx(shot,e.x,e.z);splitInc(e);continue;}
+    }
     for(j=0;j<players.length;j++){
       p=players[j];if(p.respawn>0)continue;
       if(hitBy(e,p,p.r,p.m)&&t-e.lastFx>0.25){
@@ -424,14 +435,14 @@ function incHits(){
 }
 
 /* the ship: a C-shaped cradle. Haul the diamond in through the open port, facing the rock, to dock */
-var SH={x:0,z:-14,r:4.6,ri:3.4,walls:[]};
+var SH={x:0,z:-14,hx:0,hz:-14,vx:0,vz:0,ang:0,av:0,m:35,I:600,r:4.6,ri:3.4,walls:[],nx:0,nz:0,nang:0,nvx:0,nvz:0,nav:0,nat:0},shipFx=0;
 var shipG=new THREE.Group(),dockGlow,dockMat,portLights=[];
 W.add(shipG);
 function buildShip(){
   var i;
   while(shipG.children.length){var c=shipG.children[0];shipG.remove(c);if(c.geometry)c.geometry.dispose();}
   var RI=D.r+0.9,WT=1.3,RO=RI+WT,Rm=RI+WT/2,ga=Math.asin(Math.min(0.93,(D.r+0.75)/RI));
-  SH.ri=RI;SH.r=RO;SH.walls=[];
+  SH.ri=RI;SH.r=RO;SH.walls=[];SH.I=SH.m*RO*RO*0.5;
   var white=new THREE.MeshStandardMaterial({color:0xe6e8f2,flatShading:true}),orange=new THREE.MeshStandardMaterial({color:0xff7a3d,flatShading:true}),dark=new THREE.MeshStandardMaterial({color:0x2b2f38,flatShading:true});
   /* the hull is a thick arc, open in front (angle measured from +z, towards the rock) */
   var sh=new THREE.Shape(),p0=Math.PI/2-ga,p1=ga-Math.PI*1.5;
@@ -468,7 +479,48 @@ function buildShip(){
   for(i=0;i<=n;i++){var t2=ga+(Math.PI*2-2*ga)*i/n;SH.walls.push([Rm*Math.sin(t2),Rm*Math.cos(t2),WT/2+0.2]);}
   SH.walls.push([0,-(RO+1.1),2.0]);
 }
-function shipWalls(f){for(var i=0;i<SH.walls.length;i++){var w=SH.walls[i];f(SH.x+w[0],SH.z+w[1],w[2]);}}
+function shipWalls(f){var c=Math.cos(SH.ang),s=Math.sin(SH.ang);for(var i=0;i<SH.walls.length;i++){var w=SH.walls[i];f(SH.x+w[0]*c+w[1]*s,SH.z-w[0]*s+w[1]*c,w[2]);}}
+function shipPt(lx,lz){var c=Math.cos(SH.ang),s=Math.sin(SH.ang);return [SH.x+lx*c+lz*s,SH.z-lx*s+lz*c];}
+function shipLocal(wx,wz){var c=Math.cos(SH.ang),s=Math.sin(SH.ang),rx=wx-SH.x,rz=wz-SH.z;return [rx*c-rz*s,rx*s+rz*c];}
+/* a body (mass mb, velocity vb) meets the ship at P with normal n pointing from the ship to the body. The ship takes the impulse, spin included. Returns the impulse. */
+function shipBump(px,pz,nx,nz,vbx,vbz,mb,e){
+  var rx=px-SH.x,rz=pz-SH.z,vsx=SH.vx+SH.av*rz,vsz=SH.vz-SH.av*rx,vn=(vbx-vsx)*nx+(vbz-vsz)*nz;
+  if(vn>=0)return 0;
+  var k=rz*nx-rx*nz,j=-(1+e)*vn/(1/mb+1/SH.m+k*k/SH.I);
+  SH.vx-=j*nx/SH.m;SH.vz-=j*nz/SH.m;SH.av-=j*k/SH.I;
+  return j;
+}
+function shipHitFx(j,x,z){
+  if(j>60&&t-shipFx>0.25){shipFx=t;shake=Math.max(shake,Math.min(0.9,j/500));doFx(4,x,1.5,z);}
+}
+function shipCollideBody(b,mass,rest){
+  shipWalls(function(cx,cz,cr){
+    var dx=b.pos.x-cx,dz=b.pos.z-cz,d=Math.hypot(dx,dz)||1e-3,min=cr+b.r;
+    if(d>=min)return;
+    var nx=dx/d,nz=dz/d;
+    b.pos.x=cx+nx*min;b.pos.z=cz+nz*min;
+    var j=shipBump(cx+nx*cr,cz+nz*cr,nx,nz,b.vel.x,b.vel.z,mass,rest);
+    if(j>0){b.vel.x+=j*nx/mass;b.vel.z+=j*nz/mass;shipHitFx(j,cx+nx*cr,cz+nz*cr);}
+  });
+}
+/* the ship is a heavy body: knocked about, bouncing off the rock, then drifting back to its station */
+function stepShip(dt){
+  var da=SH.ang;
+  SH.vx+=(-0.6*(SH.x-SH.hx)-0.6*SH.vx)*dt;SH.vz+=(-0.6*(SH.z-SH.hz)-0.6*SH.vz)*dt;
+  SH.av+=(-1.6*da-1.1*SH.av)*dt;
+  var sp=Math.hypot(SH.vx,SH.vz);if(sp>16){SH.vx*=16/sp;SH.vz*=16/sp;}
+  if(SH.av>3.5)SH.av=3.5;else if(SH.av<-3.5)SH.av=-3.5;
+  SH.x+=SH.vx*dt;SH.z+=SH.vz*dt;SH.ang+=SH.av*dt;
+  if(SH.ang>Math.PI)SH.ang-=Math.PI*2;else if(SH.ang<-Math.PI)SH.ang+=Math.PI*2;
+  shipWalls(function(cx,cz,cr){
+    var d=Math.hypot(cx,cz)||1e-3,min=RR+cr;
+    if(d>=min)return;
+    var nx=cx/d,nz=cz/d;
+    SH.x+=nx*(min-d);SH.z+=nz*(min-d);
+    var j=shipBump(cx-nx*cr,cz-nz*cr,-nx,-nz,0,0,1e9,0.55);
+    if(j>0)shipHitFx(j*0.6,cx-nx*cr,cz-nz*cr);
+  });
+}
 
 /* ---------- entities ---------- */
 var D={pos:V(0,-7),vel:V(0,0),r:1.7,m:20,ang:0.4,av:0,fall:0,falling:false,mesh:null};
@@ -602,7 +654,7 @@ function fireAt(p,tx,tz){
     best=t0;type=ty;
   }
   if(!D.falling)test(D.pos.x,D.pos.z,D.r,'d');
-  shipWalls(function(cx,cz,cr){test(cx,cz,cr,'s');});
+  shipWalls(function(cx,cz,cr){test(cx,cz,cr,'h');});
   test(0,0,RR,'s');
   release(p);
   if(!type){p.flash=0.15;p.fx=p.pos.x+dx*RANGE;p.fz=p.pos.z+dz*RANGE;return false;}
@@ -611,7 +663,10 @@ function fireAt(p,tx,tz){
   if(type==='d'){
     var rx=hx-D.pos.x,rz=hz-D.pos.z,c=Math.cos(-D.ang),s=Math.sin(-D.ang);
     p.rope={type:'d',ox:rx*c-rz*s,oz:rx*s+rz*c,rest:best,t0:t,dur:Math.max(0.08,best/70),puffed:false};
-  }else p.rope={type:'s',ax:hx,az:hz,rest:best,t0:t,dur:Math.max(0.08,best/70),puffed:false};
+  }else{
+    p.rope={type:'s',ax:hx,az:hz,rest:best,t0:t,dur:Math.max(0.08,best/70),puffed:false};
+    if(type==='h'){var lc=shipLocal(hx,hz);p.rope.sh=1;p.rope.lx=lc[0];p.rope.lz=lc[1];}
+  }
   return type;
 }
 
@@ -868,7 +923,7 @@ function hostTick(now){
       if(o&&p.respawn<=0)rp=o.type==='d'?[p.rid,0,r2(o.ox),r2(o.oz),r2(o.rest)]:[p.rid,1,r2(o.ax),r2(o.az),r2(o.rest)];
       P.push([r2(p.pos.x),r2(p.pos.z),r2(p.vel.x),r2(p.vel.z),Math.round(p.input.x*10)/10,Math.round(p.input.z*10)/10,(p.thrusting?1:0)|(p.respawn>0?2:0),rp]);
     }
-    send({t:'s',ti:Math.round(t*10)/10,p:P,q:[r2(D.pos.x),r2(D.pos.z),r2(D.vel.x),r2(D.vel.z),r2(D.ang),r2(D.av),D.falling?1:0,r2(D.fall),D.onD||0]});
+    send({t:'s',ti:Math.round(t*10)/10,p:P,q:[r2(D.pos.x),r2(D.pos.z),r2(D.vel.x),r2(D.vel.z),r2(D.ang),r2(D.av),D.falling?1:0,r2(D.fall),D.onD||0],h:[r2(SH.x),r2(SH.z),r2(SH.ang),r2(SH.vx),r2(SH.vz),r2(SH.av)]});
   }
   if(now-netRockT>=120){
     netRockT=now;
@@ -897,6 +952,7 @@ function applySnap(d){
         var ty=rp[1]?'s':'d',a=num(rp[2],-500,500),b=num(rp[3],-500,500);
         p.rope=ty==='d'?{type:'d',ox:a,oz:b,rest:0,t0:t,dur:0.1,puffed:false,rid:rp[0]}:{type:'s',ax:a,az:b,rest:0,t0:t,dur:0.1,puffed:false,rid:rp[0]};
       }
+      if(p.rope.type==='s'){p.rope.ax=num(rp[2],-500,500);p.rope.az=num(rp[3],-500,500);}
       p.rope.rest=num(rp[4],0,60);
     }
   }
@@ -905,6 +961,12 @@ function applySnap(d){
   if(!D.nat||Math.hypot(dx-D.pos.x,dz-D.pos.z)>6){D.pos.x=dx;D.pos.z=dz;D.ang=num(q[4],-1e4,1e4);}
   D.nx=dx;D.nz=dz;D.nvx=num(q[2],-50,50);D.nvz=num(q[3],-50,50);D.nang=num(q[4],-1e4,1e4);D.av=num(q[5],-50,50);D.nat=now;
   D.falling=!!q[6];D.fall=num(q[7],0,10);D.onD=num(q[8],0,3)|0;
+  var h=d.h;
+  if(h&&h.length>=6){
+    SH.nx=num(h[0],-500,500);SH.nz=num(h[1],-500,500);SH.nang=num(h[2],-7,7);SH.nvx=num(h[3],-50,50);SH.nvz=num(h[4],-50,50);SH.nav=num(h[5],-20,20);
+    if(!SH.nat||Math.hypot(SH.nx-SH.x,SH.nz-SH.z)>6){SH.x=SH.nx;SH.z=SH.nz;SH.ang=SH.nang;}
+    SH.nat=now;
+  }
 }
 function applyRocks(d){
   var now=performance.now(),a=d.a,k,q,e;
@@ -927,6 +989,11 @@ function netSmooth(dt){
   if(D.nat){
     var a2=Math.min(0.15,(now-D.nat)/1000);
     D.pos.x+=(D.nx+D.nvx*a2-D.pos.x)*k;D.pos.z+=(D.nz+D.nvz*a2-D.pos.z)*k;D.vel.x=D.nvx;D.vel.z=D.nvz;D.ang+=(D.nang+D.av*a2-D.ang)*k;
+  }
+  if(SH.nat){
+    var a3=Math.min(0.15,(now-SH.nat)/1000),dang=SH.nang+SH.nav*a3-SH.ang;
+    dang-=Math.round(dang/(Math.PI*2))*Math.PI*2;
+    SH.x+=(SH.nx+SH.nvx*a3-SH.x)*k;SH.z+=(SH.nz+SH.nvz*a3-SH.z)*k;SH.ang+=dang*k;
   }
   moveInc(dt);
   for(i=0;i<inc.length;i++)if(inc[i].on&&now-inc[i].seen>450)killInc(inc[i]);
@@ -985,7 +1052,7 @@ function setupLevel(){
   LV=LEVELS[lv];playLv=lv;
   D.r=LV.r;D.m=LV.m;D.pos=V(0,-(RR+D.r+0.05));D.vel=V(0,0);D.ang=0.4;D.av=0;D.fall=0;D.falling=false;
   var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
-  SH.z=-LV.sd;buildShip();shipG.position.set(0,0,SH.z);
+  SH.hx=0;SH.hz=-LV.sd;SH.x=0;SH.z=-LV.sd;SH.vx=SH.vz=SH.ang=SH.av=0;SH.nat=0;buildShip();shipG.position.set(0,0,SH.z);
   scatterDebris();
   for(var q=0;q<inc.length;q++){inc[q].on=false;inc[q].m.visible=false;inc[q].ring.visible=false;inc[q].ln.visible=false;}
   incT=LV.inc>0?LV.inc*0.9:1e9;
@@ -1072,6 +1139,7 @@ function step(dt){
       wx=o.ox*c-o.oz*s;wz=o.ox*s+o.oz*c;axp=D.pos.x+wx;azp=D.pos.z+wz;
       o.rest=Math.max(2.0,o.rest-1.2*dt);
     }else{
+      if(o.sh){var qq=shipPt(o.lx,o.lz);o.ax=qq[0];o.az=qq[1];}
       axp=o.ax;azp=o.az;
       o.rest=Math.max(1.0,o.rest-5*dt);
     }
@@ -1090,6 +1158,9 @@ function step(dt){
         D.vel.x-=dx*f/D.m*dt;D.vel.z-=dz*f/D.m*dt;
         var tau=-f*(wx*dz-wz*dx);
         D.av+=tau/(D.m*2)*dt;
+      }else if(o.sh){
+        var Fx=-dx*f,Fz=-dz*f,rrx=axp-SH.x,rrz=azp-SH.z;
+        SH.vx+=Fx/SH.m*dt;SH.vz+=Fz/SH.m*dt;SH.av+=(rrz*Fx-rrx*Fz)/SH.I*dt;
       }
     }
   }
@@ -1112,18 +1183,19 @@ function step(dt){
   D.vel.x*=dd;D.vel.z*=dd;D.av*=Math.exp(-1.0*dt);
   D.pos.x+=D.vel.x*dt;D.pos.z+=D.vel.z*dt;D.ang+=D.av*dt;
 
+  stepShip(dt);
   /* collisions */
   for(i=0;i<players.length;i++){
     p=players[i];if(p.respawn>0)continue;
     collideStatic(p,0,0,RR,0.15);
-    shipWalls(function(cx,cz,cr){collideStatic(p,cx,cz,cr,0.3);});
+    shipCollideBody(p,p.m*4,0.3);
     if(!D.falling)collide(p,D,0.35);
     for(var j=i+1;j<players.length;j++){
       if(players[j].respawn>0)continue;
       collide(p,players[j],0.5);
     }
   }
-  if(!D.falling){collideStatic(D,0,0,RR,0.15);shipWalls(function(cx,cz,cr){collideStatic(D,cx,cz,cr,0.2);});}
+  if(!D.falling){collideStatic(D,0,0,RR,0.15);shipCollideBody(D,D.m,0.2);}
   incHits();
 
   /* lost to space */
@@ -1230,6 +1302,7 @@ function sync(dt){
   D.mesh.scale.set(s0*fs,s0*1.25*fs,s0*fs);
   D.mesh.position.set(D.pos.x,D.r*1.25*fs,D.pos.z);
   D.mesh.rotation.y=-D.ang;
+  shipG.position.set(SH.x,0,SH.z);shipG.rotation.y=SH.ang;
   var h=ME().pos;
   var tx=h.x*0.4+D.pos.x*0.4+SH.x*0.2,tz=h.z*0.4+D.pos.z*0.4+SH.z*0.2;
   if(swoopT>0){tx=SH.x;tz=SH.z;}
