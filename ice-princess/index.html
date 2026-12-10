@@ -46,7 +46,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.10</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.10.1</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -1012,36 +1012,35 @@ resetSkater(); tick(1 / 60);
 requestAnimationFrame(frame);
 
 /* ---------- the start screen, and skating with a friend ---------- */
-// Two phones talk directly (WebRTC). A public meeting service (PeerJS) only introduces them; nothing is stored anywhere.
-const joinCode = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// Everyone with the same invitation code joins one room on a small relay (a Cloudflare Worker, ice-relay). It passes each
+// skater's position to the others and keeps nothing. An ordinary web socket, so it works on mobile data and office networks.
+const RELAY = 'wss://ice-relay.calhalla.workers.dev/room/';
+const joinCode = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const shareLink = async (url, text) => { try { if (navigator.share){ await navigator.share({ title: document.title, text, url }); return; } } catch (e){ if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); toast('Link copied: ' + url); } catch (e){ toast(url, 9000); } };
-function pickCoat(c){ MP.coat = c; document.querySelectorAll('#start .coat').forEach(b => b.classList.toggle('on', b.dataset.c === c)); setCoat(ME, c); setCoat(OT, c === 'red' ? 'orange' : 'red'); if (MP.conn && MP.conn.open) MP.conn.send({ t: 'h', c }); }
+const tell = o => { const w = MP.ws; if (w && w.readyState === 1) w.send(JSON.stringify(o)); };
+function pickCoat(c){ MP.coat = c; document.querySelectorAll('#start .coat').forEach(b => b.classList.toggle('on', b.dataset.c === c)); setCoat(ME, c); setCoat(OT, c === 'red' ? 'orange' : 'red'); tell({ t: 'h', c }); }
 document.querySelectorAll('#start .coat').forEach(b => { b.onclick = () => pickCoat(b.dataset.c); });
-const loadPeer = () => new Promise((ok, no) => { if (window.Peer) return ok(); const el = document.createElement('script'); el.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
-function wire(conn){ MP.conn = conn;
-  conn.on('open', () => { conn.send({ t: 'h', c: MP.coat }); });
-  conn.on('data', d => {
-    if (Array.isArray(d)){ if (!MP.on){ MP.on = true; ot.x = d[0]; ot.z = d[1]; ot.h = d[4]; OT.tr.has = false; toast('Your friend is on the ice'); $('stStat').textContent = 'Your friend is here.';
-        if (!MP.host){ for (const [dx, dz] of [[1.6, 1.2], [-1.6, 1.2], [0, 2], [0, -2]]) if (iceD(d[0] + dx, d[1] + dz) < -1){ sk.x = d[0] + dx; sk.z = d[1] + dz; sk.vx = sk.vz = 0; tr.has = false; pg.x = sk.x + 1; pg.z = sk.z + 1; camFocus.set(sk.x, 0, sk.z); break; } } } // a guest arrives beside the host
-      MP.last = d; MP.at = performance.now(); }
-    else if (d && d.t === 'h'){ if (!MP.host && d.c === MP.coat) pickCoat(d.c === 'red' ? 'orange' : 'red'); else setCoat(OT, d.c); } });
-  conn.on('close', () => { if (MP.on) toast('Your friend has left the ice'); MP.on = false; OT.g.visible = false; }); }
-setInterval(() => { const c = MP.conn; if (!c || !c.open) return; const r = v => Math.round((isFinite(v) ? v : 0) * 100) / 100; c.send([r(sk.x), r(sk.z), r(sk.vx), r(sk.vz), r(sk.h), r(sk.turnVel), (sk.pushing ? 1 : 0) | (sk.stop ? 2 : 0) | (sk.spin > 0 ? 4 : 0) | (sk.onSnow ? 8 : 0) | (sk.stopSide > 0 ? 16 : 0), r(sk.lat)]); }, 66);
+function heard(d){
+  if (Array.isArray(d)){ if (!MP.on){ MP.on = true; ot.x = d[0]; ot.z = d[1]; ot.h = d[4]; OT.tr.has = false; toast('Your friend is on the ice'); $('stStat').textContent = 'Your friend is here.';
+      if (!MP.host && !MP.met){ MP.met = true; for (const [dx, dz] of [[1.6, 1.2], [-1.6, 1.2], [0, 2], [0, -2]]) if (iceD(d[0] + dx, d[1] + dz) < -1){ sk.x = d[0] + dx; sk.z = d[1] + dz; sk.vx = sk.vz = 0; tr.has = false; pg.x = sk.x + 1; pg.z = sk.z + 1; camFocus.set(sk.x, 0, sk.z); break; } } } // a guest arrives beside the host
+    MP.last = d; MP.at = performance.now(); }
+  else if (d && d.t === 'h'){ if (!MP.host && d.c === MP.coat) pickCoat(d.c === 'red' ? 'orange' : 'red'); else setCoat(OT, d.c); } }
+function link(code, onOpen, onFail){ let ws, opened = false; try { ws = new WebSocket(RELAY + code); } catch (e){ onFail && onFail(); return; } MP.ws = ws;
+  ws.onopen = () => { opened = true; MP.tries = 0; tell({ t: 'h', c: MP.coat }); onOpen && onOpen(); };
+  ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e){ return; }
+    if (m.t === 'join'){ tell({ t: 'h', c: MP.coat }); return; }
+    if (m.t === 'leave'){ if (m.id === MP.friend){ MP.friend = null; if (MP.on) toast('Your friend has left the ice'); MP.on = false; OT.g.visible = false; } return; }
+    if (m.d === undefined) return; if (MP.friend && m.f !== MP.friend){ if (MP.on) return; } MP.friend = m.f; heard(m.d); };  // one friend is drawn; the room itself can hold more
+  ws.onclose = () => { if (MP.ws !== ws) return; if (!opened){ onFail && onFail(); return; } MP.tries = (MP.tries || 0) + 1; if (MP.tries <= 6) setTimeout(() => { if (MP.ws === ws) link(code); }, 1500 * MP.tries); }; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && MP.code && MP.ws && MP.ws.readyState > 1){ MP.tries = 0; link(MP.code); } }); // back from another app: rejoin the room
+setInterval(() => { const w = MP.ws; if (!w || w.readyState !== 1) return; const r = v => Math.round((isFinite(v) ? v : 0) * 100) / 100; w.send(JSON.stringify([r(sk.x), r(sk.z), r(sk.vx), r(sk.vz), r(sk.h), r(sk.turnVel), (sk.pushing ? 1 : 0) | (sk.stop ? 2 : 0) | (sk.spin > 0 ? 4 : 0) | (sk.onSnow ? 8 : 0) | (sk.stopSide > 0 ? 16 : 0), r(sk.lat)])); }, 80);
 $('bSolo').onclick = $('bGo').onclick = () => { $('start').hidden = true; };
-$('bCoop').onclick = async () => { $('stMain').hidden = true; $('stCoop').hidden = false; MP.host = true; const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 5; i++) code += A[Math.floor(Math.random() * A.length)]; MP.link = SHARE_URL + '?join=' + code;
-  try { await loadPeer(); const peer = MP.peer = new window.Peer('icep-' + code);
-    peer.on('open', () => { $('stLink').textContent = MP.link; $('stStat').textContent = 'Send the link, then start skating. Your friend appears when they open it.'; });
-    peer.on('connection', wire); peer.on('disconnected', () => { try { peer.reconnect(); } catch (e){} });
-    peer.on('error', e => { if (!MP.on) $('stStat').textContent = 'Could not set up the invitation (' + (e && e.type || 'network') + '). You can still skate alone.'; });
-  } catch (e){ $('stStat').textContent = 'Could not reach the meeting service. You can still skate alone.'; } };
+$('bCoop').onclick = () => { $('stMain').hidden = true; $('stCoop').hidden = false; MP.host = true; const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 5; i++) code += A[Math.floor(Math.random() * A.length)]; MP.code = code; MP.link = SHARE_URL + '?join=' + code;
+  link(code, () => { $('stLink').textContent = MP.link; $('stStat').textContent = 'Send the link, then start skating. Your friend appears when they open it.'; }, () => { $('stStat').textContent = 'Could not reach the meeting room. You can still skate alone.'; }); };
 $('bInvite').onclick = () => { if (MP.link) shareLink(MP.link, 'Come skating with me on the frozen canals.'); };
 if (joinCode){ $('stMain').hidden = true; $('stJoin').hidden = false; $('stSub').textContent = 'Your friend is waiting on the ice.'; pickCoat('orange'); }
-$('bJoin').onclick = async () => { const b = $('bJoin'); b.textContent = 'Joining…'; const back = msg => { b.textContent = 'Join your friend'; toast(msg, 7000); };
-  try { await loadPeer(); const peer = MP.peer = new window.Peer();
-    peer.on('open', () => { const conn = peer.connect('icep-' + joinCode, { serialization: 'json' }); wire(conn); conn.on('open', () => { $('start').hidden = true; }); });
-    peer.on('error', e => back(e && e.type === 'peer-unavailable' ? 'That invitation has ended. Ask your friend for a new link.' : 'Could not connect (' + (e && e.type || 'network') + ').'));
-  } catch (e){ back('Could not reach the meeting service.'); } };
+$('bJoin').onclick = () => { const b = $('bJoin'); b.textContent = 'Joining…'; MP.code = joinCode; link(joinCode, () => { $('start').hidden = true; }, () => { b.textContent = 'Join your friend'; toast('Could not reach the meeting room. Check your connection and try again.', 7000); }); };
 </script>
 </body>
 </html>
