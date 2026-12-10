@@ -40,7 +40,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <button id="bShare">Share ↗</button>
 <div id="toast" hidden></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.8</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.8.1</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -121,7 +121,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const SKY = 0x342c56;
 scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 90, 300);
+scene.fog = new THREE.Fog(0x5c4f86, 90, 300);
 const camera = new THREE.PerspectiveCamera(16, 1, 8, 700);
 const ZOOMS = [72, 100, 150]; let zoomI = 1, camD = ZOOMS[1];
 const camFocus = new V3(0, 0, -1.5);
@@ -137,7 +137,7 @@ const postMat = new THREE.ShaderMaterial({
   fragmentShader: `#include <packing>
     uniform sampler2D tD; uniform sampler2D tZ; uniform vec2 res; uniform float cn; uniform float cf; uniform float focus; uniform float amt; uniform float band; varying vec2 vUv;
     float dist(vec2 uv){ return -perspectiveDepthToViewZ(texture2D(tZ, uv).x, cn, cf); }
-    float coc(float d){ float x = d - focus; return x < 0.0 ? smoothstep(0.7 * band, 5.5 * band, -x) * 1.15 : smoothstep(1.0 * band, 8.0 * band, x); }
+    float coc(float d){ float x = d - focus; return x < 0.0 ? smoothstep(0.9 * band, 7.0 * band, -x) * 0.85 : smoothstep(1.0 * band, 8.0 * band, x); }
     void main(){
       float b = coc(dist(vUv));
       for (int i = 0; i < 6; i++){ float a = float(i) * 1.0472; float d = dist(vUv + vec2(cos(a), sin(a)) * amt * 0.8 / res); if (d < focus) b = max(b, coc(d) * 0.85); }
@@ -153,14 +153,14 @@ function resize(){ const w = window.innerWidth, h = window.innerHeight; renderer
 window.addEventListener('resize', resize); resize();
 
 /* ---------- light: dusk. A cold blue sky overhead, and the last low orange sun raking long shadows across the snow ---------- */
-scene.add(new THREE.HemisphereLight(0x9a90e4, 0x4c3658, 1.05));
-const sun = new THREE.DirectionalLight(0xffa468, 1.95);
+scene.add(new THREE.HemisphereLight(0xd0ccf6, 0x6c5c80, 1.28));
+const sun = new THREE.DirectionalLight(0xffb486, 1.6);
 const SUNOFF = new V3(-72, 13, -22); sun.position.copy(SUNOFF); sun.castShadow = true; scene.add(sun.target);
 sun.shadow.mapSize.set(2048, 2048);
 { const sc = sun.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 240; }
 sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03;
 scene.add(sun);
-{ const fill = new THREE.DirectionalLight(0xffcfae, 0.85); fill.position.set(18, 34, 60); scene.add(fill); } // a soft warm fill from the camera's side, so the faces turned towards you keep their colour
+{ const fill = new THREE.DirectionalLight(0xffe4d0, 0.6); fill.position.set(18, 34, 60); scene.add(fill); } // a soft warm fill from the camera's side, so the faces turned towards you keep their colour
 
 /* ---------- world layout ---------- */
 const LK = [srand() * 6, srand() * 6, srand() * 6, srand() * 6];
@@ -300,7 +300,7 @@ function onSnow(x, z){ for (const s of SHEETS){ if (Math.hypot(x - s.x, z - s.z)
     SHEETS.push({ x: cx, z: cz, r: r * el * 1.05, pts: pts.map(q => [q.x, -q.y]) });
     const sg = new THREE.ShapeGeometry(new THREE.Shape(pts)), pa = sg.attributes.position, base = Pn.length / 3; for (let k = 0; k < pa.count; k++) Pn.push(pa.getX(k), 0.03, -pa.getY(k)); for (let k = 0; k < sg.index.count; k++) In.push(base + sg.index.getX(k)); sg.dispose(); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(Pn, 3)); geo.setIndex(In); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xf6f3f8, emissive: 0x2a1e3c })); m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xfafafd, emissive: 0x1c1a32 })); m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
 }
 const blobMat = new THREE.MeshBasicMaterial({ map: softTex, color: 0x02101c, transparent: true, opacity: 0.5, depthWrite: false });
 const poolMat = new THREE.MeshBasicMaterial({ map: softTex, color: 0xffb04a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -313,13 +313,13 @@ function instancer(geo, mat, cast = true){ // instances are bucketed into 56-uni
     for (const list of B.values()){ const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((q, i) => { d.position.set(q[0], q[1], q[2]); d.rotation.set(q[3], q[4], q[5]); d.scale.set(q[6], q[7], q[8]); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c.set(q[9] ?? 0xffffff)); });
       m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = true; if (mat.transparent) m.renderOrder = 5; scene.add(m); } } }; }
 const up1 = g => { g.translate(0, 0.5, 0); return g; };
-const snowMat = new THREE.MeshLambertMaterial({ color: 0xf4f2f8, emissive: 0x271c3a });
+const snowMat = new THREE.MeshLambertMaterial({ color: 0xf8f8fc, emissive: 0x1a1830 });
 const wood = instancer(up1(new THREE.CylinderGeometry(0.45, 1, 1, 4, 1, true)), new THREE.MeshLambertMaterial({ color: 0xffffff }));
 const triGeo = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0, 0, 1, 0.5, 0, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); return g; })();
 const needles = instancer(triGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }));   // pine boughs, and the snow lying on them
 const leaves = instancer(triGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a1408, side: THREE.DoubleSide }));
 const grass = instancer(up1(new THREE.ConeGeometry(0.05, 1, 3)), new THREE.MeshLambertMaterial({ color: 0xffffff }), false);
-const lumps = instancer(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xf4f2f8, emissive: 0x271c3a, flatShading: true }));
+const lumps = instancer(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xf8f8fc, emissive: 0x1a1830, flatShading: true }));
 const spires = instancer(up1(new THREE.ConeGeometry(1, 1, 5)), new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x0e3a48, specular: 0xffffff, shininess: 90, flatShading: true }));
 const rocks = instancer(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
 const reeds = instancer(up1(new THREE.ConeGeometry(0.05, 1, 3)), new THREE.MeshLambertMaterial({ color: 0xffffff }), true);
@@ -396,7 +396,7 @@ function house(cx, cz, yaw, w, dep, h, y0, lit, canal){ // pastel plaster blocks
     if (round){ discs.add(x1, y, z1, 0, yaw, 0, ww + 0.2, ww + 0.2, 1, COPPER); discs.add(x2, y, z2, 0, yaw, 0, ww, ww, 1, on ? g : DARKW); }
     else { walls.add(x1, y - wh / 2 - 0.07, z1, 0, yaw, 0, ww + 0.16, wh + 0.14, 0.06, CREAM); panes.add(x2, y, z2, 0, yaw, 0, ww, wh, 1, on ? g : DARKW); if (on){ panes.add(x3, y, z3, 0, yaw, 0, 0.05, wh, 1, 0x8a5228); panes.add(x3, y + 0.05, z3, 0, yaw, 0, ww, 0.05, 1, 0x8a5228); } } };
   const door = (ox, oz, a, fd, bw) => { const [x1, z1] = at(a, fd + 0.02, ox, oz), [x2, z2] = at(a, fd + 0.05, ox, oz); arcs.add(x1, y0 + 0.78, z1, 0, yaw, 0, 0.95, 1.6, 1, CREAM); arcs.add(x2, y0 + 0.72, z2, 0, yaw, 0, 0.72, 1.4, 1, [0x6a4030, 0x4a5a6a, 0x7a3a44][Math.floor(srand() * 3)]);
-    if (srand() < 0.45){ const [ax, az] = at(a, fd + 0.5, ox, oz), aw = Math.max(1.3, bw * 0.55); walls.add(ax, y0 + 1.78, az, 0, yaw, 0, aw, 0.07, 1.0, [0xd86a7a, 0xe0a060, 0x7aa8a0][Math.floor(srand() * 3)]); walls.add(ax, y0 + 1.85, az, 0, yaw, 0, aw * 0.94, 0.07, 0.9, SNOWC); for (const e of [-1, 1]){ const [px, pz] = at(a + e * aw * 0.45, fd + 0.92, ox, oz); wood.add(px, y0, pz, 0, 0, 0, 0.04, 1.78, 0.04, 0x8a6a52); } } }; // an awning over some doors
+    if (srand() < 0.45){ const [ax, az] = at(a, fd + 0.5, ox, oz), aw = Math.max(1.3, bw * 0.55); const ac = [0xe0526a, 0xf0a040, 0x58b0a0, 0xd870b0][Math.floor(srand() * 4)]; walls.add(ax, y0 + 1.86, az, 0.34, yaw, 0, aw, 0.07, 1.05, ac); for (const k of [-0.3, 0, 0.3]) walls.add(...[at(a + k * aw, fd + 0.5, ox, oz)].map(q => [q[0], y0 + 1.875, q[1]])[0], 0.34, yaw, 0, aw * 0.12, 0.07, 1.06, CREAM); const [sx, sz] = at(a, fd + 0.1, ox, oz); walls.add(sx, y0 + 2.02, sz, 0, yaw, 0, aw * 1.02, 0.1, 0.3, SNOWC); for (const e of [-1, 1]){ const [px, pz] = at(a + e * aw * 0.46, fd + 0.95, ox, oz); wood.add(px, y0, pz, 0, 0, 0, 0.04, 1.7, 0.04, 0x8a6a52); } } }; // an awning over some doors
   const faces = (ox, oz, bw, bd, yb, bh, ground) => { if (!seen) return; const cols = bw > 2.6 ? 2 : 1, rows = Math.max(1, Math.floor(bh / 1.45)), ww = clamp(bw * 0.27, 0.5, 0.95);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++){ const a = (c - (cols - 1) / 2) * bw * 0.44, y = yb + 0.95 + r * 1.45; if (y + 0.5 > yb + bh) continue; if (ground && r === 0 && c === 0) door(ox, oz, a, bd / 2, bw); else win(ox, oz, a, y, bd / 2, ww, 0.82, false); } };
   const prop = (x, z, y) => { const k = srand(); // something on the roof
@@ -423,7 +423,7 @@ function fanTree(x, z, y0){ const az0 = r2() * TAU, lean = s2(.1, .28), th = s2(
   const n = 2 + Math.floor(r2() * 3); for (let i = 0; i < n; i++){ const az = az0 + i * TAU / n + s2(-.4, .4), tl = s2(.55, 1.0), len = s2(.9, 1.6), ex = bx + Math.sin(az) * Math.sin(tl) * len, ey = by + Math.cos(tl) * len, ez = bz + Math.cos(az) * Math.sin(tl) * len, cr = s2(.65, 1.0);
     wood.add(bx, by - 0.05, bz, tl, az, 0, 0.1, len, 0.1, 0x8a5a5c); cones.add(ex, ey - 0.02, ez, PI, r2() * 6, 0, cr, 0.3, cr, 0xb890c8); cones.add(ex, ey - 0.03, ez, 0, r2() * 6, 0, cr * 1.04, 0.16, cr * 1.04, SNOWC); }
   obstacles.push({ x, z, r: 0.3 }); }
-function lamp(x, z, y0, px, pz){ wood.add(x, y0, z, 0.03, 0, 0, 0.07, 2.5, 0.07, 0x26262c); wood.add(x, y0, z, 0, 0, 0, 0.14, 0.3, 0.14, 0x26262c); heads.add(x, y0 + 2.62, z, 0, 0, 0, 0.26, 0.34, 0.26, 0xffd98a); cones.add(x, y0 + 2.79, z, 0, 0, 0, 0.24, 0.2, 0.24, 0x26262c);
+function lamp(x, z, y0, px, pz){ wood.add(x, y0, z, 0.03, 0, 0, 0.07, 2.5, 0.07, 0x5a4048); wood.add(x, y0, z, 0, 0, 0, 0.14, 0.3, 0.14, 0x5a4048); heads.add(x, y0 + 2.62, z, 0, 0, 0, 0.32, 0.38, 0.32, 0xffd98a); cones.add(x, y0 + 2.81, z, 0, 0, 0, 0.2, 0.16, 0.2, 0xb8704a);
   halos.add(x, y0 + 2.62, z, FACE, 0, 0, 2.6, 2.6, 1, 0xffb04a); pools.add(x, y0 + 0.06, z, -PI / 2, 0, 0, 4.2, 4.2, 1, 0xffb04a); pools.add(px, 0.034, pz, -PI / 2, 0, 0, 4.6, 4.6, 1, 0xffa040); glint(x, z, 0.6, 3.6, 0xffb85a); }
 function boat(x, z, yaw, w, len, h, cabin){ const col = [0x9a6a5c, 0x7a8a84, 0xa87a62, 0x8a6a7e, 0xb08468, 0x6a7a8a][Math.floor(srand() * 6)], tilt = sr(-.08, .08), fx = Math.sin(yaw), fz = Math.cos(yaw);
   hulls.add(x, 0, z, 0, yaw, tilt, w, h, len, col); rims.add(x, h, z, 0, yaw, tilt, w * 1.04, 1, len * 1.02, shadeHex(col, 1.5)); lids.add(x, h * 0.8, z, 0, yaw, tilt, w * 0.92, 1, len * 0.95, 0xf4f8fc); // the hull, its gunwale, and the snow lying inside it
@@ -448,7 +448,7 @@ function buildTown(){
       if (far(posts, x, z, 3.4)){ posts.push([x, z]); wood.add(x - nx * 0.3, 0.55, z - nz * 0.3, 0, 0, 0, 0.1, 0.48, 0.1, 0x9a6248); lumps.add(x - nx * 0.3, 1.04, z - nz * 0.3, 0, r2() * 6, 0, 0.11, 0.06, 0.11); }
       if (r2() < 0.4) { const o = s2(.2, .5); lumps.add(x + nx * o, 0.0, z + nz * o, s2(-.2, .2), r2() * 6, s2(-.2, .2), s2(.25, .5), s2(.1, .2), s2(.2, .4)); }
       // canal houses: tall and narrow on the far bank; lower and set back on the near bank, so they never hide the ice from the camera
-      const near = nz < -0.3, w = sr(2.5, 3.5), dep = sr(3.4, 4.6), h = near ? sr(2.8, 4.4) : sr(5, 8.8), back = (near ? 4.4 : 1.3) + dep / 2, cx = x - nx * back, cz = z - nz * back;
+      const near = nz < -0.3, w = sr(2.5, 3.5), dep = sr(3.4, 4.6), h = near ? sr(2.1, 2.9) : sr(5, 8.8), back = (near ? 4.4 : 1.3) + dep / 2, cx = x - nx * back, cz = z - nz * back;
       if (far(HOUSES, cx, cz, w + 0.35) && fits(cx, cz, yaw, w, dep, 0.8)) house(cx, cz, yaw, w, dep, h, 0.5, 0.72, true);
       if (far(lamps, x, z, 10) && iceD(x - nx * 0.7, z - nz * 0.7) > 0.4){ lamps.push([x, z]); lamp(x - nx * 0.7, z - nz * 0.7, 0.5, x + nx * 1.6, z + nz * 1.6); }
       if (far(boats, x, z, 21) && srand() < 0.3 && iceD(x + nx * 2.4, z + nz * 2.4) < -2.2){ boats.push([x, z]); boat(x + nx * 1.25, z + nz * 1.25, yaw + PI / 2 + (srand() < .5 ? PI : 0), 1.9, sr(5, 7), 0.8, true); }
@@ -459,7 +459,7 @@ function buildTown(){
       if (river && far(lamps, x, z, 24) && iceD(x - nx * 1.5, z - nz * 1.5) > 1){ lamps.push([x, z]); lamp(x - nx * 1.5, z - nz * 1.5, 0.12, x + nx * 1.5, z + nz * 1.5); } // lanterns mark the way to the town
     }
   }
-  { const ft = []; for (const [x, z, nx, nz] of SHORE){ if (!(inTown(z) && z > -392 && Math.abs(x - 4) < 100)) continue; const tx = x - nx * 2.2, tz = z - nz * 2.2;
+  { const ft = []; for (const [x, z, nx, nz] of SHORE){ if (!(inTown(z) && z > -392 && Math.abs(x - 4) < 100) || nz < -0.3) continue; const tx = x - nx * 2.2, tz = z - nz * 2.2;
       if (far(ft, x, z, 13) && r2() < 0.5 && iceD(tx, tz) > 1.6 && far(HOUSES, tx, tz, 3.3) && far(lamps, x, z, 3)){ ft.push([x, z]); fanTree(tx, tz, 0.5); } } }
   // bridges: humpback stone arches, high enough at the crown to skate under, with a lamp on each parapet
   const span = (x, z, ax, az, half) => { const ry = Math.atan2(-az, ax), L = half / 0.37 + 0.8, H = 3.6, W = 2.7, stone = [0xe6cfae, 0xdcc4a6, 0xecd6b8][Math.floor(srand() * 3)], px = -az, pz = ax;
@@ -470,7 +470,7 @@ function buildTown(){
   // the harbour front: a church tower with a copper spire, and three big frozen ships
   walls.add(4, 0.5, -324, 0, 0.1, 0, 5, 15, 5, 0x7a4a3a); walls.add(4, 15.5, -324, 0, 0.1, 0, 5.6, 0.5, 5.6, 0xf2f6fb); cones.add(4, 16, -324, 0, 0.1, 0, 2.6, 8, 2.6, 0x3a8070); cones.add(4, 21.5, -324, 0, 0.1, 0, 1.0, 3, 1.0, 0xf2f6fb);
   walls.add(4, 0.5, -330, 0, 0.1, 0, 9, 6, 12, 0x8a3b2e); roofs.add(4, 6.5, -330, 0, 0.1, 0, 9.6, 3.2, 12.6, 0xf2f6fb); HOUSES.push([4, -326]);
-  for (const [bx, yaw] of [[-40, 1.4], [34, 1.75], [58, 1.5]]){ const fx = Math.sin(yaw), fz = Math.cos(yaw), bz = -305.5; hulls.add(bx, 0, bz, 0, yaw, 0.03, 3.4, 1.5, 13, 0x2a2a2e); rims.add(bx, 1.5, bz, 0, yaw, 0.03, 3.55, 1, 13.2, 0x8a6a48); lids.add(bx, 1.25, bz, 0, yaw, 0.03, 3.1, 1, 12.4, 0xf4f8fc); walls.add(bx - fx * 2.5, 1.25, bz - fz * 2.5, 0, yaw, 0, 1.9, 1.3, 3.2, 0x6a5240); roofs.add(bx - fx * 2.5, 2.55, bz - fz * 2.5, 0, yaw, 0, 2.2, 0.4, 3.5, 0xf4f8fc); halos.add(bx - fx * 2.5, 2.2, bz - fz * 2.5, FACE, 0, 0, 3.4, 3.4, 1, 0xffb04a);
+  for (const [bx, yaw] of [[-40, 1.4], [34, 1.75], [58, 1.5]]){ const fx = Math.sin(yaw), fz = Math.cos(yaw), bz = -305.5; hulls.add(bx, 0, bz, 0, yaw, 0.03, 3.4, 1.5, 13, 0x8a6a7e); rims.add(bx, 1.5, bz, 0, yaw, 0.03, 3.55, 1, 13.2, CREAM); lids.add(bx, 1.25, bz, 0, yaw, 0.03, 3.1, 1, 12.4, 0xf4f8fc); walls.add(bx - fx * 2.5, 1.25, bz - fz * 2.5, 0, yaw, 0, 1.9, 1.3, 3.2, 0x9cc8b8); roofs.add(bx - fx * 2.5, 2.55, bz - fz * 2.5, 0, yaw, 0, 2.2, 0.4, 3.5, 0xf4f8fc); halos.add(bx - fx * 2.5, 2.2, bz - fz * 2.5, FACE, 0, 0, 3.4, 3.4, 1, 0xffb04a);
     for (const e of [-0.22, 0.2]){ wood.add(bx + fx * 13 * e, 1.3, bz + fz * 13 * e, 0, 0, 0, 0.12, 7.5, 0.12, 0x4a3f3a); wood.add(bx + fx * 13 * e, 6.2, bz + fz * 13 * e, PI / 2, yaw + PI / 2, 0, 0.05, 2.4, 0.05, 0x4a3f3a); wood.add(bx + fx * 13 * e, 6.2, bz + fz * 13 * e, PI / 2, yaw - PI / 2, 0, 0.05, 2.4, 0.05, 0x4a3f3a); } for (const e of [-0.3, 0, 0.3]) obstacles.push({ x: bx + fx * 13 * e, z: bz + fz * 13 * e, r: 1.7 }); }
 }
 function reedClump(x, z, r, n){ for (let i = 0; i < n; i++){ const a = srand() * TAU, d = r * Math.sqrt(srand()), k = srand(), col = (srand() < .22 ? new THREE.Color(0xb9764f).lerp(new THREE.Color(0xe9c3a2), k) : new THREE.Color(0xa9c0cc).lerp(new THREE.Color(0xffffff), k)).getHex(); reeds.add(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, sr(.02, .22), srand() * TAU, 0, sr(.8, 1.6), sr(1.3, 3.1) * (1.15 - d / r * .4), sr(.8, 1.6), col); } }
