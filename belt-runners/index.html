@@ -19,12 +19,56 @@ canvas{display:block}
 #toast.on{opacity:1}
 #zone{position:fixed;left:0;right:0;top:48px;bottom:0;z-index:1}
 #stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.28);display:none;pointer-events:none;z-index:2}
+#share{position:fixed;top:8px;right:10px;z-index:30;padding:6px 14px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.3);border-radius:999px;background:rgba(5,6,13,.7);color:var(--ink);cursor:pointer}
+#hud{padding-right:92px!important}
+@media(max-width:480px){#hud{font-size:12px;gap:4px;padding-left:8px!important}#hud span{padding:3px 7px;white-space:nowrap}}
+#lobby{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,6,13,.78);padding:16px;box-sizing:border-box;z-index:12}
+#lobby .lc{width:100%;max-width:430px;background:var(--panel);border:1px solid #2a3150;border-radius:16px;padding:22px 22px 18px;box-sizing:border-box}
+#lobby h1{margin:0 0 6px;font-size:26px;line-height:1.15}
+#lobby p{margin:8px 0;font-size:14px;line-height:1.5;color:#c4cbe0}
+#lobby .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+#lobby button.mode{display:block;width:100%;margin:10px 0 0;padding:13px 14px;text-align:left;font-size:17px;font-weight:700;border:1px solid #2a3150;border-radius:12px;background:#12172b;color:var(--ink);cursor:pointer}
+#lobby button.mode small{display:block;margin-top:2px;font-size:12.5px;font-weight:500;color:#9aa4c4}
+#lobby button.mode:hover,#lobby button.mode:active{border-color:var(--accent)}
+#lobby button.big{margin-top:12px;width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--accent);color:#1a1400;cursor:pointer}
+#lobby button.ghost{margin-top:8px;width:100%;padding:11px;font-size:14px;font-weight:600;border:1px solid #2a3150;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
+#lobby input{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;font-size:13px;border:1px solid #2a3150;border-radius:10px;background:#0b0f1f;color:var(--ink)}
+#lbSlots div{padding:5px 0;font-size:14px}
+#lbSlots i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+[hidden]{display:none!important}
+#go:disabled{opacity:.5}
 #knob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.38);transform:translate(-50%,-50%)}
 </style>
 <div id="zone"></div>
 <div id="stick"><div id="knob"></div></div>
 <div id="hud"><span id="hTime">Lv 1</span><span id="hDist">To ship: --</span><span id="hRopes">On diamond 0/3</span></div>
 <div id="toast"></div>
+<button id="share" type="button">Share</button>
+<div id="lobby"><div class="lc">
+<div class="tag">Greybox prototype v4, co-op</div>
+<h1>Belt Runners</h1>
+<div id="lbMain">
+<p>Harpoon a giant diamond, tether it, and haul it into the ship's open port. Gravity is almost nothing, so the rope is everything.</p>
+<button class="mode" id="mSolo">Solo<small>You and two bot miners</small></button>
+<button class="mode" id="mDuo">2-player co-op<small>You, a friend and a bot</small></button>
+<button class="mode" id="mTrio">3-player co-op<small>Three real miners, no bots</small></button>
+</div>
+<div id="lbHost" hidden>
+<p>Send this link to your crew. Anyone who opens it joins your game.</p>
+<input id="lbLink" readonly>
+<button class="big" id="lbShare">Invite a friend</button>
+<div id="lbSlots"></div>
+<p id="lbStat"></p>
+<button class="big" id="lbStart">Start the shift</button>
+<button class="ghost" id="lbBack">Back</button>
+</div>
+<div id="lbJoin" hidden>
+<p>You have been invited to haul a diamond together.</p>
+<p id="lbJoinStat"></p>
+<button class="big" id="lbJoinGo">Join the crew</button>
+<button class="ghost" id="lbJoinSolo">Play solo instead</button>
+</div>
+</div></div>
 
 <style>
 #panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,6,13,.62);padding:16px;box-sizing:border-box;z-index:10}
@@ -37,7 +81,7 @@ canvas{display:block}
 #go{margin-top:12px;width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--accent);color:#1a1400}
 </style>
 <div id="panel"><div id="card">
-<div class="tag">Greybox prototype v3, no networking</div>
+<div class="tag">Greybox prototype v4, co-op</div>
 <h1 id="pTitle">Belt Runners</h1>
 <p id="pBody"></p>
 <p id="stars"></p>
@@ -54,6 +98,7 @@ canvas{display:block}
 var $=function(id){return document.getElementById(id)};
 var V=function(x,z){return {x:x,z:z}};
 var rnd=Math.random;
+var NET={role:'solo',me:0,ws:null,code:'',max:1,tag:'',hostId:null,joined:false,tries:0,rel:{}};
 var RR=6,RANGE=20,LOST=40,GRAV=1.6,DGRAV=0.5;
 
 /* ---------- levels and saved progress ---------- */
@@ -249,27 +294,43 @@ function scatterDebris(){
   for(var j=0;j<16;j++)spawnDebris(true);
 }
 
-/* ---------- incoming rocks: they cross your layer from above or below ---------- */
-var inc=[],incT=1e9,incWarned=false;
+/* ---------- incoming rocks: they cross your layer, and break into smaller rocks when they hit each other ---------- */
+/* lumps are a function of position, so vertices that share a corner move together: the rock stays solid, with no gaps between faces */
+function lump(g,amp,seed){
+  var pa=g.attributes.position;
+  for(var i=0;i<pa.count;i++){
+    var x=pa.getX(i),y=pa.getY(i),z=pa.getZ(i),l=Math.hypot(x,y,z)||1,nx=x/l,ny=y/l,nz=z/l;
+    var f=1+amp*(Math.sin(nx*3.1+seed)*Math.sin(ny*2.7+seed*1.7)+0.7*Math.sin(nz*3.7-seed)+0.4*Math.sin((nx+ny)*5.3+seed*0.6));
+    pa.setXYZ(i,x*f,y*f,z*f);
+  }
+  g.computeVertexNormals();
+}
+var inc=[],incT=1e9,incWarned=false,IMAX=14,gidN=0;
 (function(){
   var mat=new THREE.MeshStandardMaterial({color:0x7a6b60,flatShading:true,roughness:1});
-  for(var n=0;n<3;n++){
-    var g=new THREE.IcosahedronGeometry(1,1),pa=g.attributes.position;
-    for(var i=0;i<pa.count;i++){var f=0.82+rnd()*0.36,x=pa.getX(i),y=pa.getY(i),z=pa.getZ(i);pa.setXYZ(i,x*f,y*f,z*f);}
-    g.computeVertexNormals();
-    var m=new THREE.Mesh(g,mat);m.castShadow=true;m.receiveShadow=true;m.visible=false;W.add(m);
+  var geos=[];
+  for(var n=0;n<4;n++){var g0=new THREE.IcosahedronGeometry(1,2);lump(g0,0.13,n*2.3+0.5);geos.push(g0);}
+  for(n=0;n<IMAX;n++){
+    var m=new THREE.Mesh(geos[n%4],mat);m.castShadow=true;m.receiveShadow=true;m.visible=false;W.add(m);
     var ring=new THREE.Mesh(new THREE.RingGeometry(0.8,1,40),new THREE.MeshBasicMaterial({color:0xff5a3a,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
     ring.rotation.x=-Math.PI/2;ring.position.y=0.06;ring.visible=false;W.add(ring);
     var ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xff7a4a,transparent:true,opacity:0.35}));
     ln.frustumCulled=false;ln.visible=false;W.add(ln);
-    inc.push({m:m,ring:ring,ln:ln,on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,r:1,mass:10,sx:0,sy:0,sz:0,inPlane:false,lastFx:-9});
+    inc.push({m:m,ring:ring,ln:ln,on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,r:1,mass:10,sx:0,sy:0,sz:0,yf:1,inPlane:false,lastFx:-9,frag:false,age:0,imm:0,seen:0});
   }
 })();
+function killInc(e){e.on=false;e.m.visible=false;e.ring.visible=false;e.ln.visible=false;}
+function freeInc(){for(var i=0;i<inc.length;i++)if(!inc[i].on)return inc[i];return null;}
+function showInc(e){
+  e.sx=(rnd()-0.5)*0.9;e.sy=(rnd()-0.5)*0.9;e.sz=(rnd()-0.5)*0.9;e.yf=0.8+rnd()*0.3;
+  e.m.scale.set(e.r,e.r*e.yf,e.r);e.m.rotation.set(rnd()*6,rnd()*6,rnd()*6);
+  e.on=true;e.m.visible=true;e.inPlane=Math.abs(e.y)<e.r*0.85+0.5;e.lastFx=-9;
+}
 function spawnInc(){
-  var e=null,i;
-  for(i=0;i<inc.length;i++)if(!inc[i].on){e=inc[i];break;}
-  if(!e)return;
-  var r=1.3+rnd()*0.9+playLv*0.18,base=(rnd()<0.55||D.falling)?players[0].pos:D.pos;
+  var e=freeInc(),i,act=0;
+  for(i=0;i<inc.length;i++)if(inc[i].on)act++;
+  if(!e||act>6)return;
+  var r=1.3+rnd()*0.9+playLv*0.18,base=(rnd()<0.55||D.falling)?players[Math.floor(rnd()*players.length)].pos:D.pos;
   var ax=base.x+(rnd()-0.5)*12,az=base.z+(rnd()-0.5)*12;
   var d0=Math.hypot(ax,az),minR=RR+r+2.2;
   if(d0<minR){var q=minR/(d0||1);ax*=q;az*=q;if(d0<0.01){ax=minR;az=0;}}
@@ -278,21 +339,48 @@ function spawnInc(){
   var tc=4.2+rnd()*1.8,y0=(26+rnd()*18)*(rnd()<0.65?1:-1),sph=9+rnd()*6,a=rnd()*Math.PI*2;
   e.vx=Math.cos(a)*sph;e.vz=Math.sin(a)*sph;e.vy=-y0/tc;
   e.x=ax-e.vx*tc;e.z=az-e.vz*tc;e.y=y0;
-  e.r=r;e.mass=r*r*r*4;e.sx=(rnd()-0.5)*0.9;e.sy=(rnd()-0.5)*0.9;e.sz=(rnd()-0.5)*0.9;
-  e.m.scale.set(r,r*(0.8+rnd()*0.3),r);e.m.rotation.set(rnd()*6,rnd()*6,rnd()*6);
-  e.on=true;e.inPlane=false;e.m.visible=true;
+  e.r=r;e.mass=r*r*r*4;e.frag=false;e.age=0;e.imm=0;
+  showInc(e);
   if(!incWarned&&state==='play'){incWarned=true;toast('Incoming! Red ring = where it crosses');}
 }
+/* a rock breaks where it is: big ones into three, middling into two, small ones into dust */
+function splitInc(e){
+  var r=e.r,n=r>1.05?3:(r>0.62?2:0),k,f,a,el,sp,x=e.x,y=e.y,z=e.z,vx=e.vx,vy=e.vy,vz=e.vz;
+  doFx(1,x,y,z);killInc(e);gidN++;
+  for(k=0;k<n;k++){
+    f=freeInc();if(!f)break;
+    a=rnd()*6.283;el=(rnd()-0.5)*1.4;sp=4+rnd()*5;
+    f.x=x+Math.cos(a)*r*0.45;f.z=z+Math.sin(a)*r*0.45;f.y=y+Math.sin(el)*r*0.45;
+    f.vx=vx*0.45+Math.cos(a)*Math.cos(el)*sp;f.vz=vz*0.45+Math.sin(a)*Math.cos(el)*sp;f.vy=vy*0.45+Math.sin(el)*sp;
+    f.r=r*(0.46+rnd()*0.12);f.mass=f.r*f.r*f.r*4;f.frag=true;f.age=0;f.imm=0.9;
+    showInc(f);
+  }
+}
+function moveInc(dt){
+  for(var i=0;i<inc.length;i++){
+    var e=inc[i];if(!e.on)continue;
+    e.x+=e.vx*dt;e.y+=e.vy*dt;e.z+=e.vz*dt;e.age+=dt;if(e.imm>0)e.imm-=dt;
+    e.inPlane=Math.abs(e.y)<e.r*0.85+0.5;
+    if((e.y*e.vy>0&&Math.abs(e.y)>60)||Math.hypot(e.x,e.z)>110||(e.frag&&e.age>16))killInc(e);
+  }
+}
 function updateInc(dt){
+  var i,j,e,f;
   if(LV.inc>0){
     incT-=dt;
     if(incT<=0){spawnInc();incT=LV.inc*(0.7+rnd()*0.6);}
   }
-  for(var i=0;i<inc.length;i++){
-    var e=inc[i];if(!e.on)continue;
-    e.x+=e.vx*dt;e.y+=e.vy*dt;e.z+=e.vz*dt;
-    e.inPlane=Math.abs(e.y)<e.r*0.85+0.5;
-    if(e.y*e.vy>0&&Math.abs(e.y)>60){e.on=false;e.m.visible=false;e.ring.visible=false;e.ln.visible=false;}
+  moveInc(dt);
+  for(i=0;i<inc.length;i++){
+    e=inc[i];if(!e.on||e.imm>0)continue;
+    for(j=i+1;j<inc.length;j++){
+      f=inc[j];if(!f.on||f.imm>0)continue;
+      var dx=e.x-f.x,dy=e.y-f.y,dz=e.z-f.z,lim=(e.r+f.r)*0.92;
+      if(dx*dx+dy*dy+dz*dz<lim*lim){splitInc(e);splitInc(f);break;}
+    }
+    if(!e.on)continue;
+    var q=Math.sqrt(e.x*e.x/(RR*RR)+e.y*e.y/(RR*RR*0.384)+e.z*e.z/(RR*RR));
+    if(q<1+e.r*0.8/RR)splitInc(e);
   }
 }
 function ropeAnchor(p){
@@ -316,42 +404,71 @@ function incHits(){
     for(j=0;j<players.length;j++){
       p=players[j];if(p.respawn>0)continue;
       if(hitBy(e,p,p.r,p.m)&&t-e.lastFx>0.25){
-        e.lastFx=t;shake=Math.max(shake,p.human?1:0.5);if(p.human){slowT=0.16;toast('Hit by a rock!');}
-        burst(p.pos.x,0.8,p.pos.z,16,6,0.5,1,0.75,0.4);
+        e.lastFx=t;shake=Math.max(shake,p===ME()?1:0.5);tellP(p,'Hit by a rock!',1,0.16);
+        doFx(2,p.pos.x,0.8,p.pos.z);
       }
     }
     if(!D.falling&&hitBy(e,D,D.r,D.m)&&t-e.lastFx>0.25){
-      e.lastFx=t;shake=Math.max(shake,0.7);slowT=0.12;burst(D.pos.x,1,D.pos.z,18,7,0.55,0.5,0.95,1);
+      e.lastFx=t;shake=Math.max(shake,0.7);slowT=0.12;doFx(3,D.pos.x,1,D.pos.z);
     }
     for(j=0;j<players.length;j++){
       p=players[j];if(!p.rope||p.respawn>0)continue;
       var an=ropeAnchor(p),sx=p.pos.x,sz=p.pos.z,vx=an[0]-sx,vz=an[1]-sz,L2=vx*vx+vz*vz||1e-3;
       var u=Math.max(0,Math.min(1,((e.x-sx)*vx+(e.z-sz)*vz)/L2)),qx=sx+vx*u,qz=sz+vz*u;
       if(Math.hypot(qx-e.x,qz-e.z)<e.r*0.9){
-        release(p);burst(qx,1,qz,22,8,0.6,1,0.85,0.3);shake=Math.max(shake,0.35);
-        if(p.human)toast('Rope cut!');
+        release(p);doFx(4,qx,1,qz);shake=Math.max(shake,0.35);
+        tellP(p,'Rope cut!',0,0);
       }
     }
   }
 }
 
-/* the ship: dock by touching it with the diamond */
-var SH={x:0,z:-14,r:2.5};
-var shipG=new THREE.Group(),dockRing;
-(function(){
-  var hull=new THREE.Mesh(new THREE.CylinderGeometry(SH.r,SH.r,1.6,24),new THREE.MeshStandardMaterial({color:0xe6e8f2,flatShading:true}));
-  hull.position.y=0.8;
-  var cap=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.6,0.8,16),new THREE.MeshStandardMaterial({color:0xff7a3d,flatShading:true}));
-  cap.position.y=2.0;
-  var fin=new THREE.Mesh(new THREE.BoxGeometry(0.4,2.2,5.6),new THREE.MeshStandardMaterial({color:0xff7a3d,flatShading:true}));
-  fin.position.y=1.0;
-  [hull,cap,fin].forEach(function(o){o.castShadow=true;o.receiveShadow=true;});
-  var lamp=new THREE.Mesh(new THREE.SphereGeometry(0.28,10,8),new THREE.MeshBasicMaterial({color:0xffe2a8}));lamp.position.set(0,3.0,0);
-  var ll=new THREE.PointLight(0xffd9a0,1.4,18,2);ll.position.set(0,3.4,0);
-  shipG.add(hull,cap,fin,lamp,ll);W.add(shipG);
-  dockRing=new THREE.Mesh(new THREE.RingGeometry(SH.r+0.15,SH.r+0.55,40),new THREE.MeshBasicMaterial({color:0xffd54a,side:THREE.DoubleSide,transparent:true,opacity:0.7}));
-  dockRing.rotation.x=-Math.PI/2;dockRing.position.y=0.05;W.add(dockRing);
-})();
+/* the ship: a C-shaped cradle. Haul the diamond in through the open port, facing the rock, to dock */
+var SH={x:0,z:-14,r:4.6,ri:3.4,walls:[]};
+var shipG=new THREE.Group(),dockGlow,dockMat,portLights=[];
+W.add(shipG);
+function buildShip(){
+  var i;
+  while(shipG.children.length){var c=shipG.children[0];shipG.remove(c);if(c.geometry)c.geometry.dispose();}
+  var RI=D.r+0.9,WT=1.3,RO=RI+WT,Rm=RI+WT/2,ga=Math.asin(Math.min(0.93,(D.r+0.75)/RI));
+  SH.ri=RI;SH.r=RO;SH.walls=[];
+  var white=new THREE.MeshStandardMaterial({color:0xe6e8f2,flatShading:true}),orange=new THREE.MeshStandardMaterial({color:0xff7a3d,flatShading:true}),dark=new THREE.MeshStandardMaterial({color:0x2b2f38,flatShading:true});
+  /* the hull is a thick arc, open in front (angle measured from +z, towards the rock) */
+  var sh=new THREE.Shape(),p0=Math.PI/2-ga,p1=ga-Math.PI*1.5;
+  sh.moveTo(RO*Math.cos(p0),RO*Math.sin(p0));
+  sh.absarc(0,0,RO,p0,p1,true);
+  sh.lineTo(RI*Math.cos(p1),RI*Math.sin(p1));
+  sh.absarc(0,0,RI,p1,p0,false);
+  sh.closePath();
+  var hg=new THREE.ExtrudeGeometry(sh,{depth:1.8,bevelEnabled:true,bevelSize:0.12,bevelThickness:0.12,bevelSegments:1,curveSegments:28});
+  hg.rotateX(Math.PI/2);
+  var hull=new THREE.Mesh(hg,white);hull.position.y=1.92;hull.castShadow=true;hull.receiveShadow=true;shipG.add(hull);
+  /* the cabin and engines behind the cradle */
+  var cab=new THREE.Mesh(new THREE.CylinderGeometry(1.7,2.1,2.4,16),white);cab.position.set(0,1.2,-(RO+1.1));
+  var cap=new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.7,1.0,16),orange);cap.position.set(0,2.9,-(RO+1.1));
+  var fin=new THREE.Mesh(new THREE.BoxGeometry(5.2,0.4,2.2),orange);fin.position.set(0,0.9,-(RO+1.4));
+  var eng1=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.8,1.2,10),dark),eng2=eng1.clone();
+  eng1.rotation.x=eng2.rotation.x=Math.PI/2;eng1.position.set(-0.9,1.2,-(RO+3.0));eng2.position.set(0.9,1.2,-(RO+3.0));
+  [cab,cap,fin,eng1,eng2].forEach(function(o){o.castShadow=true;o.receiveShadow=true;shipG.add(o);});
+  var lamp=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),new THREE.MeshBasicMaterial({color:0xffe2a8}));lamp.position.set(0,3.6,-(RO+1.1));shipG.add(lamp);
+  var ll=new THREE.PointLight(0xffd9a0,1.4,22,2);ll.position.set(0,4.2,-(RO+1.1));shipG.add(ll);
+  /* orange trim on the lips of the port, and green guide lights */
+  portLights=[];
+  for(var sg=-1;sg<=1;sg+=2){
+    var th=sg*(ga+0.02),lx=Rm*Math.sin(th),lz=Rm*Math.cos(th);
+    var tip=new THREE.Mesh(new THREE.BoxGeometry(WT+0.2,2.0,0.5),orange);tip.position.set(lx,0.95,lz);tip.rotation.y=th;shipG.add(tip);
+    var gl=new THREE.Mesh(new THREE.SphereGeometry(0.34,10,8),new THREE.MeshBasicMaterial({color:0x7dff9a}));gl.position.set(lx,2.25,lz);shipG.add(gl);portLights.push(gl);
+  }
+  /* the floor of the port glows; it brightens as the diamond closes in */
+  dockMat=new THREE.MeshBasicMaterial({color:0x7dff9a,transparent:true,opacity:0.2,side:THREE.DoubleSide,depthWrite:false});
+  dockGlow=new THREE.Mesh(new THREE.CircleGeometry(RI-0.15,40),dockMat);dockGlow.rotation.x=-Math.PI/2;dockGlow.position.y=0.05;shipG.add(dockGlow);
+  var rim=new THREE.Mesh(new THREE.RingGeometry(RI-0.4,RI-0.15,48),new THREE.MeshBasicMaterial({color:0xffd54a,side:THREE.DoubleSide,transparent:true,opacity:0.8}));rim.rotation.x=-Math.PI/2;rim.position.y=0.07;shipG.add(rim);
+  /* colliders: a chain of small circles along the arc, and the cabin */
+  var arc=(Math.PI*2-2*ga)*Rm,n=Math.ceil(arc/0.8);
+  for(i=0;i<=n;i++){var t2=ga+(Math.PI*2-2*ga)*i/n;SH.walls.push([Rm*Math.sin(t2),Rm*Math.cos(t2),WT/2+0.2]);}
+  SH.walls.push([0,-(RO+1.1),2.0]);
+}
+function shipWalls(f){for(var i=0;i<SH.walls.length;i++){var w=SH.walls[i];f(SH.x+w[0],SH.z+w[1],w[2]);}}
 
 /* ---------- entities ---------- */
 var D={pos:V(0,-7),vel:V(0,0),r:1.7,m:20,ang:0.4,av:0,fall:0,falling:false,mesh:null};
@@ -386,7 +503,7 @@ function mkPlayer(color,th,human){
   var tip=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.6,8).rotateX(Math.PI/2),new THREE.MeshStandardMaterial({color:0xffd54a,emissive:0x6a4a00,flatShading:true}));tip.visible=false;W.add(tip);
   var sp=polar(th);
   return {pos:V(sp.x,sp.z),vel:V(0,0),r:0.6,m:1,g:g,fb:fb,color:color,flame:mkFlame(),mixer:null,idle:null,run:null,runW:0,thrusting:false,human:human,rope:null,line:line,tip:tip,sp:sp,
-          respawn:0,distract:0,dd:V(0,0),slot:1,face:V(0,1),input:V(0,0),fireCd:0,flash:0,fx:0,fz:0};
+          respawn:0,distract:0,dd:V(0,0),slot:1,face:V(0,1),input:V(0,0),fireCd:0,flash:0,fx:0,fz:0,rid:0,remote:false,netIn:{x:0,z:0,at:0},flail:0,limbs:null,nat:0,nx:0,nz:0,nvx:0,nvz:0};
 }
 var players=[
   mkPlayer(0xff7a3d,-0.6,true),
@@ -428,6 +545,12 @@ function buildRig(color){
     L.decompose(jet.position,jet.quaternion,jet.scale);
     bone.add(jet);
   }
+  /* limbs that flail while the astronaut drifts about: there is nothing to run on in space */
+  var limbs=[];
+  ['LeftArm','RightArm','LeftForeArm','RightForeArm','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg'].forEach(function(n,k){
+    var b=null;m.traverse(function(o){if(o.isBone&&o.name===n)b=o;});
+    if(b)limbs.push({b:b,rest:b.quaternion.clone(),k:k,driven:false});
+  });
   var rig=new THREE.Group();rig.add(m);
   rig.scale.setScalar(TARGET_H/MODEL_H);rig.rotation.y=-Math.PI/2;
   var mixer=new THREE.AnimationMixer(m);
@@ -435,7 +558,8 @@ function buildRig(color){
   var ai=ci?mixer.clipAction(ci):null,ar=cr?mixer.clipAction(cr):null;
   if(ai){ai.play();ai.setEffectiveWeight(1);}
   if(ar){ar.play();ar.setEffectiveWeight(0);}
-  return {rig:rig,mixer:mixer,idle:ai,run:ar};
+  if(ai)limbs.forEach(function(l){l.driven=ai.getClip().tracks.some(function(tr){return tr.name.indexOf(l.b.name+'.')===0;});});
+  return {rig:rig,mixer:mixer,idle:ai,run:ar,limbs:limbs};
 }
 (function(){
   if(!THREE.GLTFLoader||!THREE.SkeletonUtils)return;
@@ -456,7 +580,7 @@ function buildRig(color){
       });
       for(var i=0;i<players.length;i++){
         var p=players[i],r=buildRig(p.color);
-        p.g.add(r.rig);p.fb.visible=false;p.mixer=r.mixer;p.idle=r.idle;p.run=r.run;
+        p.g.add(r.rig);p.fb.visible=false;p.mixer=r.mixer;p.idle=r.idle;p.run=r.run;p.limbs=r.limbs;
       }
     },undefined,function(){/* keep the simple stand-in astronauts */});
   }catch(_){}
@@ -478,10 +602,11 @@ function fireAt(p,tx,tz){
     best=t0;type=ty;
   }
   if(!D.falling)test(D.pos.x,D.pos.z,D.r,'d');
-  test(SH.x,SH.z,SH.r,'s');
+  shipWalls(function(cx,cz,cr){test(cx,cz,cr,'s');});
   test(0,0,RR,'s');
   release(p);
   if(!type){p.flash=0.15;p.fx=p.pos.x+dx*RANGE;p.fz=p.pos.z+dz*RANGE;return false;}
+  p.rid=(p.rid||0)+1;
   var hx=p.pos.x+dx*best,hz=p.pos.z+dz*best;
   if(type==='d'){
     var rx=hx-D.pos.x,rz=hz-D.pos.z,c=Math.cos(-D.ang),s=Math.sin(-D.ang);
@@ -492,11 +617,12 @@ function fireAt(p,tx,tz){
 
 /* ---------- input: drag to thrust, tap to harpoon ---------- */
 var K={},stickV=V(0,0),toastT=0,hinted=false;
-function toast(s){var t=$('toast');t.textContent=s;t.classList.add('on');toastT=1.8;}
+function toast(s,secs){var t=$('toast');t.textContent=s;t.classList.add('on');toastT=secs||1.8;}
 var ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hitV=new THREE.Vector3(),ndc=new THREE.Vector2();
 function humanFire(cx,cz){
   if(state!=='play')return;
-  var p=players[0];if(p.respawn>0)return;
+  var p=ME();if(p.respawn>0)return;
+  if(NET.role==='client'){send({t:'f',x:r2(cx),z:r2(cz)});return;}
   var r=fireAt(p,cx,cz);
   if(r==='d'&&!hinted){hinted=true;toast('Hooked! Thrust away from it to haul');}
   else if(r==='s')toast('Anchored: reeling in');
@@ -509,7 +635,7 @@ function fireAtScreen(x,y){
   if(hits.length){
     for(var q=hits[0].object;q&&!tg;q=q.parent){
       if(q===D.mesh)tg=V(D.pos.x,D.pos.z);
-      else if(q===shipG)tg=V(SH.x,SH.z);
+      else if(q===shipG){var bw=null,bd=1e9;shipWalls(function(cx,cz){var dd=Math.hypot(cx-players[NET.me].pos.x,cz-players[NET.me].pos.z);if(dd<bd){bd=dd;bw=V(cx,cz);}});tg=bw;}
       else if(q===rock)tg=V(0,0);
     }
   }
@@ -521,14 +647,21 @@ function fireAtScreen(x,y){
 window.addEventListener('keydown',function(e){
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(e.code)>=0)e.preventDefault();
   if(e.code==='Space'&&!K.Space){
-    var p=players[0];
-    if(p.rope&&state==='play'){release(p);toast('Released');}
+    var p=ME();
+    if(p.rope&&state==='play'){if(NET.role==='client')send({t:'r'});else release(p);toast('Released');}
     else humanFire(D.pos.x,D.pos.z);
   }
   K[e.code]=true;
 });
 window.addEventListener('keyup',function(e){K[e.code]=false;});
 var zone=$('zone'),stick=$('stick'),knob=$('knob'),sid=null,so=V(0,0),st=0,moved=0;
+function readInput(){
+  var ix=((K.ArrowRight||K.KeyD)?1:0)-((K.ArrowLeft||K.KeyA)?1:0),iz=((K.ArrowDown||K.KeyS)?1:0)-((K.ArrowUp||K.KeyW)?1:0);
+  var sm=Math.hypot(stickV.x,stickV.z);
+  if(sm>0.25&&moved>14){var k=Math.min(1,(sm-0.25)/0.55)/sm;ix+=stickV.x*k;iz+=stickV.z*k;}
+  var cy=Math.cos(camYaw),sy=Math.sin(camYaw);
+  return {x:ix*cy+iz*sy,z:-ix*sy+iz*cy};
+}
 function updStick(e){
   if(e.pointerId!==sid)return;
   var mx=60,dx=e.clientX-so.x,dz=e.clientY-so.z,m=Math.hypot(dx,dz);
@@ -622,11 +755,228 @@ function botInput(p,dt){
   return V(dx/m,dz/m);
 }
 
+
+/* ---------- co-op ----------
+   One player hosts: their device runs the whole game. Friends send what they are doing (thrust, harpoon) and receive the state
+   back about fifteen times a second. Everyone with the same invitation code meets in a room on a small Cloudflare relay
+   (ice-relay, shared with Ice Princess). The relay only passes small messages on and keeps nothing. */
+var RELAY='wss://ice-relay.calhalla.workers.dev/room/';
+try{if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){var rq=new URLSearchParams(location.search).get('relay');if(rq)RELAY=rq;}}catch(_){}
+var SITE='https://khalifa.games/belt-runners/',CNAME=['orange','blue','green'],CHEX=['#ff7a3d','#4cc9f0','#7bd88f'];
+var evq=[],netSnapT=0,netRockT=0,netInT=0,lastIn='',hiTimer=null;
+function ME(){return players[NET.me]||players[0];}
+function num(v,lo,hi){v=+v;if(!isFinite(v))return 0;return v<lo?lo:(v>hi?hi:v);}
+function r2(v){return Math.round(v*100)/100;}
+function code5(){var A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',c='';for(var i=0;i<5;i++)c+=A[Math.floor(Math.random()*A.length)];return c;}
+function send(o){var w=NET.ws;if(w&&w.readyState===1){try{w.send(JSON.stringify(o));}catch(_){}}}
+function link(code,onOpen,onFail){
+  var ws,opened=false;
+  try{ws=new WebSocket(RELAY+code);}catch(e){if(onFail)onFail();return;}
+  NET.ws=ws;
+  ws.onopen=function(){opened=true;NET.tries=0;if(onOpen)onOpen();};
+  ws.onmessage=function(ev){var m;try{m=JSON.parse(ev.data);}catch(e){return;}onNet(m);};
+  ws.onclose=function(){
+    if(NET.ws!==ws)return;
+    if(!opened){if(onFail)onFail();return;}
+    NET.tries=(NET.tries||0)+1;
+    if(NET.tries<=6)setTimeout(function(){if(NET.ws===ws)link(code,function(){if(NET.role==='client')send({t:'hi',g:NET.tag});});},1500*NET.tries);
+    else netLost();
+  };
+}
+function netLost(){
+  toast('Lost the connection to the crew',3);
+  if(NET.role==='client'){NET.role='solo';NET.ws=null;state='menu';$('lbJoinStat').textContent='The connection dropped.';showLobby('lbJoin');}
+}
+function shareUrl(){return SITE+(NET.code?'?join='+NET.code:'');}
+function copyLink(url){try{navigator.clipboard.writeText(url).then(function(){toast('Link copied: '+url,3);},function(){toast(url,6);});}catch(_){toast(url,6);}}
+function shareGame(){
+  var url=shareUrl(),text=NET.code?'Come and haul a giant diamond with me in Belt Runners.':'Belt Runners: harpoon a giant diamond and haul it home in almost no gravity.';
+  if(navigator.share){navigator.share({title:'Belt Runners',text:text,url:url}).catch(function(e){if(!e||e.name!=='AbortError')copyLink(url);});return;}
+  copyLink(url);
+}
+$('share').onclick=shareGame;
+function tellP(p,text,sh,slow){
+  if(p===ME()){if(text)toast(text);if(sh)shake=Math.max(shake,sh);if(slow)slowT=Math.max(slowT,slow);}
+  else if(p.remote&&NET.role==='host')send({t:'m',s:players.indexOf(p),x:text,h:sh,w:slow});
+}
+function doFx(k,x,y,z){
+  if(k===1){burst(x,y,z,14,5,0.6,0.7,0.6,0.5);var me=ME();shake=Math.max(shake,0.25*Math.max(0,1-Math.hypot(x-me.pos.x,z-me.pos.z)/30));}
+  else if(k===2)burst(x,y,z,16,6,0.5,1,0.75,0.4);
+  else if(k===3)burst(x,y,z,18,7,0.55,0.5,0.95,1);
+  else if(k===4)burst(x,y,z,22,8,0.6,1,0.85,0.3);
+  if(NET.role==='host'&&evq.length<10)evq.push([k,r2(x),r2(y),r2(z)]);
+}
+function slotOf(rid){for(var i=1;i<players.length;i++)if(players[i].remote&&players[i].relayId===rid)return i;return -1;}
+/* ---- what everyone hears ---- */
+function onNet(m){
+  var d=m&&m.d,i,p;
+  if(m&&m.t==='join'){if(NET.role==='client'&&!NET.joined)send({t:'hi',g:NET.tag});return;}
+  if(m&&m.t==='leave'){
+    if(NET.role==='host'){i=slotOf(m.id);if(i>0){p=players[i];p.remote=false;p.relayId=null;release(p);toast('Player '+(i+1)+' left; a bot takes over',3);lobbyRefresh();}}
+    else if(NET.role==='client'&&m.id===NET.hostId){toast('The host has left',4);NET.role='solo';NET.ws=null;state='menu';$('lbJoinStat').textContent='The host has left the game.';showLobby('lbJoin');}
+    return;
+  }
+  if(!d||typeof d!=='object')return;
+  if(NET.role==='host'){
+    if(d.t==='hi'){
+      var tag=String(d.g||'').slice(0,12);i=slotOf(m.f);
+      if(i<0)for(var q=1;q<NET.max;q++)if(!players[q].remote){i=q;break;}
+      if(i<0){send({t:'full',g:tag});return;}
+      p=players[i];p.remote=true;p.relayId=m.f;p.netIn={x:0,z:0,at:0};
+      send({t:'as',g:tag,s:i,mx:NET.max});
+      if(state==='play')send({t:'go',l:lv});
+      toast('Player '+(i+1)+' ('+CNAME[i]+') joined',3);lobbyRefresh();
+    }else{
+      i=slotOf(m.f);if(i<1)return;p=players[i];
+      if(d.t==='i'){p.netIn={x:num(d.x,-1,1),z:num(d.z,-1,1),at:performance.now()};}
+      else if(d.t==='f'&&state==='play'&&p.respawn<=0)fireAt(p,num(d.x,-300,300),num(d.z,-300,300));
+      else if(d.t==='r')release(p);
+    }
+    return;
+  }
+  if(NET.role!=='client')return;
+  if(d.t==='as'){
+    if(d.g!==NET.tag)return;
+    NET.me=num(d.s,0,2)|0;NET.joined=true;NET.hostId=m.f;
+    if(hiTimer){clearInterval(hiTimer);hiTimer=null;}
+    $('lbJoinStat').innerHTML='You are the <b style="color:'+CHEX[NET.me]+'">'+CNAME[NET.me]+'</b> miner. Waiting for the host to start the shift.';
+    $('lbJoinGo').hidden=true;$('lbJoinSolo').hidden=true;
+    return;
+  }
+  if(d.t==='full'&&d.g===NET.tag){$('lbJoinStat').textContent='That game is full.';return;}
+  if(m.f!==NET.hostId)return;
+  if(d.t==='go'){lv=Math.max(0,Math.min(LEVELS.length-1,d.l|0));reset();}
+  else if(d.t==='end'){
+    if(d.w){
+      state='won';celebrate();var n=num(d.n,1,3)|0;
+      showMenu(d.l?'All five delivered!':'Delivered!','Docked in <b>'+num(d.tm,0,999).toFixed(1)+' seconds</b>. '+stars(n),'Waiting for the host');
+    }else{state='lost';showMenu('Lost to space',String(d.m||'').slice(0,160),'Waiting for the host',true);}
+  }
+  else if(d.t==='s'&&state==='play')applySnap(d);
+  else if(d.t==='k'&&state==='play')applyRocks(d);
+  else if(d.t==='v'&&d.e){for(i=0;i<d.e.length&&i<12;i++){var ev=d.e[i];doFx(ev[0]|0,num(ev[1],-300,300),num(ev[2],-300,300),num(ev[3],-300,300));}}
+  else if(d.t==='m'&&(d.s|0)===NET.me){if(d.x)toast(String(d.x).slice(0,60));shake=Math.max(shake,num(d.h,0,2));slowT=Math.max(slowT,num(d.w,0,0.5));}
+}
+/* ---- the host's side: what it says ---- */
+function hostTick(now){
+  if(!NET.ws)return;
+  if(now-netSnapT>=66){
+    netSnapT=now;
+    var P=[];
+    for(var i=0;i<players.length;i++){
+      var p=players[i],o=p.rope,rp=null;
+      if(o&&p.respawn<=0)rp=o.type==='d'?[p.rid,0,r2(o.ox),r2(o.oz),r2(o.rest)]:[p.rid,1,r2(o.ax),r2(o.az),r2(o.rest)];
+      P.push([r2(p.pos.x),r2(p.pos.z),r2(p.vel.x),r2(p.vel.z),Math.round(p.input.x*10)/10,Math.round(p.input.z*10)/10,(p.thrusting?1:0)|(p.respawn>0?2:0),rp]);
+    }
+    send({t:'s',ti:Math.round(t*10)/10,p:P,q:[r2(D.pos.x),r2(D.pos.z),r2(D.vel.x),r2(D.vel.z),r2(D.ang),r2(D.av),D.falling?1:0,r2(D.fall),D.onD||0]});
+  }
+  if(now-netRockT>=120){
+    netRockT=now;
+    var A=[];
+    for(var j=0;j<inc.length;j++){var e=inc[j];if(e.on)A.push([j,r2(e.x),r2(e.y),r2(e.z),r2(e.vx),r2(e.vy),r2(e.vz),r2(e.r)]);}
+    for(var c=0;c<A.length;c+=6)send({t:'k',a:A.slice(c,c+6)});
+  }
+  if(evq.length){send({t:'v',e:evq});evq=[];}
+}
+/* ---- a friend's side: what it does with it ---- */
+function applySnap(d){
+  var now=performance.now(),i,p,q,P=d.p;
+  if(!P||!d.q)return;
+  t=num(d.ti,0,9999);
+  for(i=0;i<players.length&&i<P.length;i++){
+    p=players[i];q=P[i];
+    var x=num(q[0],-500,500),z=num(q[1],-500,500);
+    if(!p.nat||Math.hypot(x-p.pos.x,z-p.pos.z)>6){p.pos.x=x;p.pos.z=z;}
+    p.nx=x;p.nz=z;p.nvx=num(q[2],-50,50);p.nvz=num(q[3],-50,50);p.nat=now;
+    p.input.x=num(q[4],-1,1);p.input.z=num(q[5],-1,1);
+    var fl=q[6]|0;p.thrusting=!!(fl&1);p.respawn=(fl&2)?1:0;p.g.visible=!(fl&2);
+    var rp=q[7];
+    if(!rp)p.rope=null;
+    else{
+      if(!p.rope||p.rope.rid!==rp[0]){
+        var ty=rp[1]?'s':'d',a=num(rp[2],-500,500),b=num(rp[3],-500,500);
+        p.rope=ty==='d'?{type:'d',ox:a,oz:b,rest:0,t0:t,dur:0.1,puffed:false,rid:rp[0]}:{type:'s',ax:a,az:b,rest:0,t0:t,dur:0.1,puffed:false,rid:rp[0]};
+      }
+      p.rope.rest=num(rp[4],0,60);
+    }
+  }
+  q=d.q;
+  var dx=num(q[0],-500,500),dz=num(q[1],-500,500);
+  if(!D.nat||Math.hypot(dx-D.pos.x,dz-D.pos.z)>6){D.pos.x=dx;D.pos.z=dz;D.ang=num(q[4],-1e4,1e4);}
+  D.nx=dx;D.nz=dz;D.nvx=num(q[2],-50,50);D.nvz=num(q[3],-50,50);D.nang=num(q[4],-1e4,1e4);D.av=num(q[5],-50,50);D.nat=now;
+  D.falling=!!q[6];D.fall=num(q[7],0,10);D.onD=num(q[8],0,3)|0;
+}
+function applyRocks(d){
+  var now=performance.now(),a=d.a,k,q,e;
+  if(!a)return;
+  for(k=0;k<a.length&&k<8;k++){
+    q=a[k];e=inc[q[0]|0];if(!e)continue;
+    var was=e.on;
+    e.x=num(q[1],-500,500);e.y=num(q[2],-500,500);e.z=num(q[3],-500,500);e.vx=num(q[4],-60,60);e.vy=num(q[5],-60,60);e.vz=num(q[6],-60,60);
+    e.r=num(q[7],0.1,6)||1;e.mass=e.r*e.r*e.r*4;e.frag=false;e.seen=now;
+    if(!was)showInc(e);else e.m.scale.set(e.r,e.r*e.yf,e.r);
+  }
+}
+function netSmooth(dt){
+  var now=performance.now(),i,p,k=Math.min(1,14*dt);
+  for(i=0;i<players.length;i++){
+    p=players[i];if(!p.nat)continue;
+    var a=Math.min(0.15,(now-p.nat)/1000);
+    p.pos.x+=(p.nx+p.nvx*a-p.pos.x)*k;p.pos.z+=(p.nz+p.nvz*a-p.pos.z)*k;p.vel.x=p.nvx;p.vel.z=p.nvz;
+  }
+  if(D.nat){
+    var a2=Math.min(0.15,(now-D.nat)/1000);
+    D.pos.x+=(D.nx+D.nvx*a2-D.pos.x)*k;D.pos.z+=(D.nz+D.nvz*a2-D.pos.z)*k;D.vel.x=D.nvx;D.vel.z=D.nvz;D.ang+=(D.nang+D.av*a2-D.ang)*k;
+  }
+  moveInc(dt);
+  for(i=0;i<inc.length;i++)if(inc[i].on&&now-inc[i].seen>450)killInc(inc[i]);
+}
+function clientTick(now){
+  if(now-netInT<50)return;
+  netInT=now;
+  var r=readInput(),s=r2(r.x)+','+r2(r.z);
+  if(s!==lastIn||now-(clientTick.last||0)>400){lastIn=s;clientTick.last=now;send({t:'i',x:r2(r.x),z:r2(r.z)});}
+}
+/* ---- the lobby ---- */
+var joinCode=(new URLSearchParams(location.search).get('join')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
+function showLobby(which){['lbMain','lbHost','lbJoin'].forEach(function(id){$(id).hidden=(id!==which);});$('lobby').style.display='flex';$('panel').style.display='none';}
+function lobbyRefresh(){
+  var h='';
+  for(var i=0;i<3;i++){
+    var who=i===0?'You':(i<NET.max?(players[i].remote?'Friend':'Waiting for a friend'):'Bot');
+    h+='<div><i style="background:'+CHEX[i]+(i<NET.max&&i>0&&!players[i].remote?';opacity:.35':'')+'"></i>Miner '+(i+1)+' ('+CNAME[i]+'): '+who+(i>0&&i<NET.max&&!players[i].remote?' (a bot until they join)':'')+'</div>';
+  }
+  $('lbSlots').innerHTML=h;
+}
+function hostRoom(n){
+  NET.role='host';NET.max=n;NET.me=0;NET.code=code5();
+  $('lbLink').value=shareUrl();$('lbStat').textContent='Connecting to the crew room…';
+  showLobby('lbHost');lobbyRefresh();
+  link(NET.code,function(){$('lbStat').textContent='Ready. Friends can join now, or after you start. Empty seats are filled by bots.';},function(){$('lbStat').textContent='Could not reach the co-op relay. Co-op works when the game is opened from khalifa.games. You can still start and play with bots.';});
+}
+function lobbyInit(){
+  $('mSolo').onclick=function(){NET.role='solo';$('lobby').style.display='none';$('panel').style.display='flex';};
+  $('mDuo').onclick=function(){hostRoom(2);};
+  $('mTrio').onclick=function(){hostRoom(3);};
+  $('lbShare').onclick=shareGame;
+  $('lbStart').onclick=function(){$('lobby').style.display='none';reset();};
+  $('lbBack').onclick=function(){var w=NET.ws;NET.ws=null;try{if(w)w.close();}catch(_){}NET.role='solo';NET.code='';NET.max=1;for(var i=1;i<3;i++){players[i].remote=false;}showLobby('lbMain');};
+  $('lbJoinSolo').onclick=function(){NET.role='solo';NET.code='';$('lobby').style.display='none';$('panel').style.display='flex';};
+  $('lbJoinGo').onclick=function(){
+    NET.role='client';NET.code=joinCode;NET.tag=code5()+code5();NET.joined=false;
+    $('lbJoinStat').textContent='Connecting…';$('lbJoinGo').disabled=true;
+    var giveUp=setTimeout(function(){if(!NET.joined){$('lbJoinStat').textContent='No answer from the host. Check the link, and ask them to keep the game open.';$('lbJoinGo').disabled=false;}},9000);
+    link(joinCode,function(){send({t:'hi',g:NET.tag});if(hiTimer)clearInterval(hiTimer);hiTimer=setInterval(function(){if(!NET.joined)send({t:'hi',g:NET.tag});},1500);},function(){clearTimeout(giveUp);$('lbJoinStat').textContent='Could not reach the co-op relay. Co-op works when the game is opened from khalifa.games.';$('lbJoinGo').disabled=false;});
+  };
+  if(joinCode)showLobby('lbJoin');else showLobby('lbMain');
+}
+
 /* ---------- game state ---------- */
 var state='menu',t=0;
 function stars(n){return n?'★★★'.slice(0,n)+'☆☆☆'.slice(0,3-n):'';}
-function showMenu(title,body,btn){
-  $('pTitle').textContent=title;$('pBody').innerHTML=body;
+function showMenu(title,body,btn,plain){
+  $('pTitle').textContent=title;if(plain)$('pBody').textContent=body;else $('pBody').innerHTML=body;
+  $('go').disabled=(NET.role==='client');
   $('stars').textContent=SAVE.unlocked>0?('Best: '+SAVE.stars.map(stars).slice(0,SAVE.unlocked).join('  ')):'';
   $('go').textContent=btn;
   $('panel').style.display='flex';
@@ -635,7 +985,7 @@ function setupLevel(){
   LV=LEVELS[lv];playLv=lv;
   D.r=LV.r;D.m=LV.m;D.pos=V(0,-(RR+D.r+0.05));D.vel=V(0,0);D.ang=0.4;D.av=0;D.fall=0;D.falling=false;
   var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
-  SH.z=-LV.sd;shipG.position.set(0,0,SH.z);dockRing.position.set(0,0.05,SH.z);
+  SH.z=-LV.sd;buildShip();shipG.position.set(0,0,SH.z);
   scatterDebris();
   for(var q=0;q<inc.length;q++){inc[q].on=false;inc[q].m.visible=false;inc[q].ring.visible=false;inc[q].ln.visible=false;}
   incT=LV.inc>0?LV.inc*0.9:1e9;
@@ -652,6 +1002,12 @@ function reset(){
     p.pos=V(p.sp.x,p.sp.z);p.vel=V(0,0);p.respawn=0;p.g.visible=true;p.distract=0;p.fireCd=0;
   }
   $('panel').style.display='none';
+  $('lobby').style.display='none';
+  if(NET.role==='host')send({t:'go',l:lv});
+}
+function celebrate(){
+  swoopT=2.8;
+  for(var cf=0;cf<70;cf++){var ca=rnd()*Math.PI*2,cs=3+rnd()*7,cc=[[1,0.84,0.29],[0.43,0.9,1],[1,0.48,0.24]][cf%3];emit(SH.x,2.5,SH.z,Math.cos(ca)*cs,2+rnd()*8,Math.sin(ca)*cs,1.6,cc[0],cc[1],cc[2]);}
 }
 function finish(win,msg){
   if(win){
@@ -663,11 +1019,12 @@ function finish(win,msg){
     var body='Docked in <b>'+t.toFixed(1)+' seconds</b>. '+stars(n);
     if(last){body+='<br>That was the last diamond for now.';}
     else{lv=lv+1;body+='<br>Next: '+LEVELS[lv].n+'.';}
-    state='won';swoopT=2.8;
-    for(var cf=0;cf<70;cf++){var ca=rnd()*Math.PI*2,cs=3+rnd()*7,cc=[[1,0.84,0.29],[0.43,0.9,1],[1,0.48,0.24]][cf%3];emit(SH.x,2.5,SH.z,Math.cos(ca)*cs,2+rnd()*8,Math.sin(ca)*cs,1.6,cc[0],cc[1],cc[2]);}
+    state='won';celebrate();
+    if(NET.role==='host')send({t:'end',w:1,tm:Math.round(t*10)/10,n:n,l:last?1:0});
     showMenu(last?'All five delivered!':'Delivered!',body,last?'Replay level '+(lv+1):'Next level');
   }else{
     state='lost';
+    if(NET.role==='host')send({t:'end',w:0,m:msg});
     showMenu('Lost to space',msg,'Try again');
   }
 }
@@ -687,12 +1044,10 @@ function step(dt){
       continue;
     }
     var ix=0,iz=0;
-    if(p.human){
-      ix=((K.ArrowRight||K.KeyD)?1:0)-((K.ArrowLeft||K.KeyA)?1:0);
-      iz=((K.ArrowDown||K.KeyS)?1:0)-((K.ArrowUp||K.KeyW)?1:0);
-      var sm=Math.hypot(stickV.x,stickV.z);
-      if(sm>0.25&&moved>14){var k=Math.min(1,(sm-0.25)/0.55)/sm;ix+=stickV.x*k;iz+=stickV.z*k;}
-      var cy=Math.cos(camYaw),sy=Math.sin(camYaw),rx=ix*cy+iz*sy,rz=-ix*sy+iz*cy;ix=rx;iz=rz;
+    if(p===ME()&&NET.role!=='client'){
+      var ri=readInput();ix=ri.x;iz=ri.z;
+    }else if(p.remote){
+      if(performance.now()-p.netIn.at<600){ix=p.netIn.x;iz=p.netIn.z;}
     }else if(t>1.5){
       var b=botInput(p,dt);ix=b.x;iz=b.z;
     }
@@ -722,8 +1077,8 @@ function step(dt){
     }
     var dx=axp-p.pos.x,dz=azp-p.pos.z,dist=Math.hypot(dx,dz)||1e-3;
     dx/=dist;dz/=dist;
-    if(o.type==='s'&&dist<1.5){release(p);if(p.human)toast('Landed');continue;}
-    if(dist>RANGE+4){release(p);if(p.human)toast('Tether snapped');continue;}
+    if(o.type==='s'&&dist<1.5){release(p);tellP(p,'Landed',0,0);continue;}
+    if(dist>RANGE+4){release(p);tellP(p,'Tether snapped',0,0);continue;}
     if(o.type==='d')onD++;
     if(dist>o.rest){
       var avx=o.type==='d'?D.vel.x:0,avz=o.type==='d'?D.vel.z:0;
@@ -761,24 +1116,24 @@ function step(dt){
   for(i=0;i<players.length;i++){
     p=players[i];if(p.respawn>0)continue;
     collideStatic(p,0,0,RR,0.15);
-    collideStatic(p,SH.x,SH.z,SH.r,0.3);
+    shipWalls(function(cx,cz,cr){collideStatic(p,cx,cz,cr,0.3);});
     if(!D.falling)collide(p,D,0.35);
     for(var j=i+1;j<players.length;j++){
       if(players[j].respawn>0)continue;
       collide(p,players[j],0.5);
     }
   }
-  if(!D.falling)collideStatic(D,0,0,RR,0.15);
+  if(!D.falling){collideStatic(D,0,0,RR,0.15);shipWalls(function(cx,cz,cr){collideStatic(D,cx,cz,cr,0.2);});}
   incHits();
 
   /* lost to space */
   for(i=0;i<players.length;i++){
     p=players[i];if(p.respawn>0)continue;
     var pr=Math.hypot(p.pos.x,p.pos.z);
-    if(p.human&&pr>26&&pr<=LOST&&!p.rope&&toastT<=0)toast('Drifting away! Harpoon the rock');
+    if(p===ME()&&pr>26&&pr<=LOST&&!p.rope&&toastT<=0)toast('Drifting away! Harpoon the rock');
     if(pr>LOST){
       release(p);p.respawn=2.0;p.g.visible=false;
-      if(p.human)toast('Lost in space! Respawning');
+      tellP(p,'Lost in space! Respawning',0,0);
     }
   }
   if(!D.falling&&Math.hypot(D.pos.x,D.pos.z)>LOST){
@@ -797,12 +1152,12 @@ function step(dt){
     if(D.fall>1.6){finish(false,'The diamond drifted off into deep space at '+Math.floor(t)+'s. Keep hold of it and brake before it clears the rock.');return;}
   }
   /* dock */
-  if(!D.falling&&Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z)<D.r+SH.r+0.35){finish(true);return;}
+  if(!D.falling&&Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z)<1.4){D.pos.x=SH.x;D.pos.z=SH.z;finish(true);return;}
   if(LV.limit>0&&t>=LV.limit)finish(false,'Time ran out with the diamond still out there.');
 }
 
 /* ---------- render sync ---------- */
-var camT=V(0,-8),clock=null,acc=0,FIXED=1/60,camYaw=0,camRoll=0,camH=16,camClock=0,camYawM=0,camPitchM=0,camZoom=1,camManual=0,tgtW=new THREE.Vector3(),fovK=0,lastSpark=0;
+var eul=new THREE.Euler(),qo=new THREE.Quaternion(),camT=V(0,-8),clock=null,acc=0,FIXED=1/60,camYaw=0,camRoll=0,camH=16,camClock=0,camYawM=0,camPitchM=0,camZoom=1,camManual=0,tgtW=new THREE.Vector3(),fovK=0,lastSpark=0;
 function sync(dt){
   var i,p;
   for(i=0;i<players.length;i++){
@@ -810,13 +1165,13 @@ function sync(dt){
     p.g.position.set(p.pos.x,0,p.pos.z);
     var sp=Math.hypot(p.vel.x,p.vel.z);
     if(sp>0.3)p.g.rotation.y=Math.atan2(p.vel.x,p.vel.z);
-    p.g.position.y=Math.abs(Math.sin(t*10+i))*0.06*Math.min(1,sp/3);
+    p.g.position.y=0;
     var arr=p.line.geometry.attributes.position.array,show=false,ex=0,ey=0.95,ez=0,gr=1,slack=0,sx0=p.pos.x,sy0=0.95,sz0=p.pos.z,whip=0,o=p.rope;
     if(o&&p.respawn<=0){
       var an=ropeAnchor(p);ex=an[0];ez=an[1];ey=o.type==='d'?1.1:0.5;
       slack=Math.max(0,o.rest-Math.hypot(ex-sx0,ez-sz0));
       gr=Math.min(1,(t-o.t0)/o.dur);whip=(1-gr)*0.5+Math.max(0,o.t0+0.8-t)*0.35;show=true;
-      if(gr>=1&&!o.puffed){o.puffed=true;burst(ex,ey,ez,12,4.5,0.45,o.type==='d'?0.5:1,o.type==='d'?0.95:0.7,o.type==='d'?1:0.35);if(p.human)shake=Math.max(shake,0.12);}
+      if(gr>=1&&!o.puffed){o.puffed=true;burst(ex,ey,ez,12,4.5,0.45,o.type==='d'?0.5:1,o.type==='d'?0.95:0.7,o.type==='d'?1:0.35);if(p===ME())shake=Math.max(shake,0.12);}
     }else if(p.flash>0){
       ex=p.fx;ez=p.fz;var fs2=(0.15-p.flash)/0.15;gr=fs2<0.5?fs2*2:2-2*fs2;whip=0.2;show=true;
     }
@@ -841,11 +1196,18 @@ function sync(dt){
     p.tip.visible=show;
     p.line.visible=show;
     if(p.mixer){
-      var sp01=Math.min(1,sp/6),target=(p.thrusting&&state==='play')?1:0;
-      p.runW+=(target-p.runW)*Math.min(1,8*dt);
-      if(p.idle)p.idle.setEffectiveWeight(1-p.runW);
-      if(p.run){p.run.setEffectiveWeight(p.runW);p.run.setEffectiveTimeScale(0.7+0.7*sp01);}
+      var ftar=(state==='play'&&p.respawn<=0)?Math.max(p.thrusting?1:0,Math.min(1,sp/5)):0.12;
+      p.flail+=(ftar-p.flail)*Math.min(1,6*dt);
       p.mixer.update(dt);
+      if(p.limbs){
+        for(var li=0;li<p.limbs.length;li++){
+          var lb=p.limbs[li],am=(lb.k<4?1:0.75)*p.flail,wq=6.5+lb.k*1.35,ph=lb.k*1.9+i*2.3;
+          eul.set(am*0.95*Math.sin(camClock*wq+ph),am*0.7*Math.sin(camClock*wq*0.8+ph*1.3),am*0.95*Math.sin(camClock*wq*1.2+ph*0.7));
+          qo.setFromEuler(eul);
+          if(lb.driven)lb.b.quaternion.multiply(qo);else lb.b.quaternion.copy(lb.rest).multiply(qo);
+        }
+        p.g.rotation.z=0.3*Math.sin(camClock*2.3+i*1.7)*p.flail;
+      }
     }
     var fl=p.flame;
     if(p.thrusting&&p.respawn<=0&&state==='play'){
@@ -862,7 +1224,7 @@ function sync(dt){
   D.mesh.scale.set(s0*fs,s0*1.25*fs,s0*fs);
   D.mesh.position.set(D.pos.x,D.r*1.25*fs,D.pos.z);
   D.mesh.rotation.y=-D.ang;
-  var h=players[0].pos;
+  var h=ME().pos;
   var tx=h.x*0.4+D.pos.x*0.4+SH.x*0.2,tz=h.z*0.4+D.pos.z*0.4+SH.z*0.2;
   if(swoopT>0){tx=SH.x;tz=SH.z;}
   var spread=Math.max(Math.hypot(h.x-D.pos.x,h.z-D.pos.z),Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z)*0.8);
@@ -875,7 +1237,7 @@ function sync(dt){
   W.rotation.y=0.18*Math.sin(camClock*0.05+0.6);
   rock.rotation.x+=dt*0.035;rock.rotation.z+=dt*0.022;
   W.updateMatrixWorld(true);
-  var hv=players[0].vel;
+  var hv=ME().vel;
   /* free camera: auto-orbit by default, fully steerable by hand, and it eases back to auto after a few idle seconds */
   camManual=Math.max(0,camManual-dt);
   if(K.KeyQ||K.KeyE){camYawM+=((K.KeyE?1:0)-(K.KeyQ?1:0))*1.4*dt;camManual=5;}
@@ -893,7 +1255,7 @@ function sync(dt){
   tgtW.set(camT.x,0.5,camT.z);W.localToWorld(tgtW);
   cam.position.set(tgtW.x+Math.sin(camYaw)*Math.cos(elev)*R,tgtW.y+Math.sin(elev)*R,tgtW.z+Math.cos(camYaw)*Math.cos(elev)*R);
   var hsp=Math.hypot(hv.x,hv.z);
-  for(i=0;i<inc.length;i++){var ie=inc[i];if(ie.on&&ie.inPlane){var dh=Math.hypot(ie.x-players[0].pos.x,ie.z-players[0].pos.z)-ie.r;if(dh<7)shake=Math.max(shake,0.22*(1-dh/7));}}
+  for(i=0;i<inc.length;i++){var ie=inc[i];if(ie.on&&ie.inPlane){var dh=Math.hypot(ie.x-ME().pos.x,ie.z-ME().pos.z)-ie.r;if(dh<7)shake=Math.max(shake,0.22*(1-dh/7));}}
   shake*=Math.exp(-4.5*dt);
   cam.position.x+=(Math.random()-0.5)*shake*1.3;cam.position.y+=(Math.random()-0.5)*shake*1.3;cam.position.z+=(Math.random()-0.5)*shake*1.3;
   cam.up.set(Math.sin(camRoll+(Math.random()-0.5)*shake*0.09),Math.cos(camRoll),0);
@@ -903,6 +1265,7 @@ function sync(dt){
   var sa=camClock*0.07;
   sun.position.set(tgtW.x+Math.cos(sa)*24,tgtW.y+26,tgtW.z+Math.sin(sa)*24);sun.target.position.copy(tgtW);
   rim.position.set(tgtW.x-Math.cos(sa)*20,tgtW.y+8,tgtW.z-Math.sin(sa)*20);rim.target.position.copy(tgtW);
+  if(dockMat){var dd2=Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z);dockMat.opacity=0.18+0.3*Math.max(0,1-dd2/12)+0.06*Math.sin(camClock*4);for(var pl2=0;pl2<portLights.length;pl2++)portLights[pl2].scale.setScalar(1+0.25*Math.sin(camClock*5+pl2*3));}
   updDust(dt,hsp);
   if(camClock-lastSpark>0.16){lastSpark=camClock;var sa2=rnd()*Math.PI*2;emit(D.pos.x+Math.cos(sa2)*D.r*0.8,D.r*1.2+(rnd()-0.5)*D.r,D.pos.z+Math.sin(sa2)*D.r*0.8,(rnd()-0.5)*0.6,0.8,(rnd()-0.5)*0.6,0.7,0.5,0.95,1);}
   updParticles(dt);
@@ -910,7 +1273,7 @@ function sync(dt){
     var ee=inc[i];if(!ee.on)continue;
     ee.m.position.set(ee.x,ee.y,ee.z);ee.m.rotation.x+=ee.sx*dt;ee.m.rotation.y+=ee.sy*dt;ee.m.rotation.z+=ee.sz*dt;
     var tcr=ee.vy?-ee.y/ee.vy:99,appr=tcr>-ee.r*0.85/Math.abs(ee.vy||1);
-    if(appr||ee.inPlane){
+    if(ee.inPlane||(tcr>0&&tcr<7)){
       var cxp=ee.x+ee.vx*Math.max(0,tcr),czp=ee.z+ee.vz*Math.max(0,tcr),warn=Math.max(0,Math.min(1,1-tcr/4.5));
       ee.ring.visible=true;ee.ring.position.set(cxp,0.06,czp);ee.ring.scale.set(ee.r*1.05,ee.r*1.05,1);
       ee.ring.material.opacity=ee.inPlane?0.9:(0.15+0.6*warn)*(0.65+0.35*Math.sin(camClock*(10+16*warn)));
@@ -920,7 +1283,7 @@ function sync(dt){
   }
   for(var di=0;di<deep.length;di++){var dm=deep[di];dm.rotation.x+=dm.userData.spin.x*dt;dm.rotation.y+=dm.userData.spin.z*dt;}
   $('hTime').textContent='Lv '+(playLv+1)+(LV.limit>0&&state==='play'?' · '+Math.max(0,Math.ceil(LV.limit-t))+'s':'');
-  $('hDist').textContent='To ship: '+Math.max(0,Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z)-D.r-SH.r).toFixed(0)+'m';
+  $('hDist').textContent='To ship: '+Math.max(0,Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z)-1.4).toFixed(0)+'m';
   $('hRopes').textContent='On diamond '+(D.onD||0)+'/3';
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('on');}
 }
@@ -931,14 +1294,18 @@ function frame(now){
   var dt=Math.min(0.05,(now-clock)/1000);clock=now;
   if(slowT>0){slowT-=dt;dt*=0.3;}
   if(state==='play'){
-    acc+=dt;
-    while(acc>=FIXED&&state==='play'){step(FIXED);acc-=FIXED;}
+    if(NET.role==='client'){t+=dt;netSmooth(dt);clientTick(now);}
+    else{acc+=dt;while(acc>=FIXED&&state==='play'){step(FIXED);acc-=FIXED;}}
+    if(NET.role==='host')hostTick(now);
   }
   sync(dt);
   renderer.render(scene,cam);
 }
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.__dbg=function(c){return eval(c);};
 intro();
+$('panel').style.display='none';
 camT.x=0;camT.z=-10;
+lobbyInit();
 requestAnimationFrame(frame);
 })();
 </script>
