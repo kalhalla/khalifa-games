@@ -13,13 +13,13 @@ canvas{display:block}
 </head>
 <body>
 <style>
-#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:8px;padding:10px 14px;font-size:14px;font-weight:600;pointer-events:none;text-shadow:0 1px 3px #000;z-index:3}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;font-size:14px;font-weight:600;pointer-events:none;text-shadow:0 1px 3px #000;z-index:3}
 #hud span{background:rgba(5,6,13,.55);padding:4px 10px;border-radius:999px}
 #toast{position:fixed;top:56px;left:0;right:0;text-align:center;font-size:18px;font-weight:700;color:var(--accent);text-shadow:0 2px 4px #000;pointer-events:none;opacity:0;transition:opacity .25s;z-index:3}
 #toast.on{opacity:1}
 #zone{position:fixed;left:0;right:0;top:48px;bottom:0;z-index:1}
 #stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.28);display:none;pointer-events:none;z-index:2}
-#share{position:fixed;top:8px;right:10px;z-index:30;padding:6px 14px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.3);border-radius:999px;background:rgba(5,6,13,.7);color:var(--ink);cursor:pointer}
+#share{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:30;padding:6px 14px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.3);border-radius:999px;background:rgba(5,6,13,.7);color:var(--ink);cursor:pointer}
 #hud{padding-right:92px!important}
 @media(max-width:480px){#hud{font-size:12px;gap:4px;padding-left:8px!important}#hud span{padding:3px 7px;white-space:nowrap}}
 #lobby{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,6,13,.78);padding:16px;box-sizing:border-box;z-index:12}
@@ -45,7 +45,7 @@ canvas{display:block}
 <div id="toast"></div>
 <button id="share" type="button">Share</button>
 <div id="lobby"><div class="lc">
-<div class="tag">Greybox prototype v4.3, co-op</div>
+<div class="tag">Greybox prototype v4.4, co-op</div>
 <h1>Belt Runners</h1>
 <div id="lbMain">
 <p>Harpoon a giant diamond, tether it, and haul it into the ship's open port. Gravity is almost nothing, so the rope is everything.</p>
@@ -81,7 +81,7 @@ canvas{display:block}
 #go{margin-top:12px;width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--accent);color:#1a1400}
 </style>
 <div id="panel"><div id="card">
-<div class="tag">Greybox prototype v4.3, co-op</div>
+<div class="tag">Greybox prototype v4.4, co-op</div>
 <h1 id="pTitle">Belt Runners</h1>
 <p id="pBody"></p>
 <p id="stars"></p>
@@ -89,9 +89,14 @@ canvas{display:block}
 <button id="go">Start</button>
 </div></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script>
+/* CrazyGames: only load their SDK when we are served from their domains (or on localhost with ?cg=1 for testing) */
+var CGHOST=/(^|\.)crazygames\.com$/.test(location.hostname)||(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]cg=1\b/.test(location.search));
+if(CGHOST)document.write('<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"><\/script>');
+</script>
+<script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
+<script src="SkeletonUtils.js"></script>
 <script>
 (function(){
 'use strict';
@@ -110,8 +115,35 @@ var LEVELS=[
   {n:'Absolute unit',r:2.5,m:28,sd:28,limit:90,inc:8,distract:0.18,par:80,hint:'The final diamond, and the longest drift.'}
 ];
 var SAVE={unlocked:0,stars:[0,0,0,0,0]};
-try{var sv=JSON.parse(localStorage.getItem('br3')||'null');if(sv&&typeof sv.unlocked==='number'&&sv.stars)SAVE=sv;}catch(_){}
-function persist(){try{localStorage.setItem('br3',JSON.stringify(SAVE));}catch(_){}}
+function readSave(raw){try{var sv=JSON.parse(raw||'null');if(sv&&typeof sv.unlocked==='number'&&sv.stars&&sv.stars.length===5)SAVE=sv;}catch(_){}}
+try{readSave(localStorage.getItem('br3'));}catch(_){}
+/* CrazyGames SDK wrapper. Every call is guarded: outside their portal the game behaves exactly as before. */
+var CG={on:false,inst:false,room:''};
+function cgS(){try{return CG.on&&window.CrazyGames&&window.CrazyGames.SDK;}catch(_){return null;}}
+function cgPlay(on){try{var S=cgS();if(S){if(on)S.game.gameplayStart();else S.game.gameplayStop();}}catch(_){}}
+function cgInit(done){
+  var fin=false;function end(){if(!fin){fin=true;done();}}
+  var S=null;try{S=CGHOST&&window.CrazyGames&&window.CrazyGames.SDK;}catch(_){}
+  if(!S){end();return;}
+  setTimeout(end,4000);
+  try{
+    Promise.resolve(S.init()).then(function(){
+      try{var env=S.environment;CG.on=(env==='crazygames'||env==='local');}catch(_){}
+      if(CG.on){
+        try{S.game.loadingStart();}catch(_){}
+        try{CG.room=String(S.game.getInviteParam('roomId')||'');}catch(_){}
+        try{CG.inst=!!S.game.isInstantMultiplayer;}catch(_){}
+        try{readSave(S.data.getItem('br3'));}catch(_){}
+      }
+      end();
+    }).catch(end);
+  }catch(_){end();}
+}
+function persist(){
+  var j=JSON.stringify(SAVE);
+  try{localStorage.setItem('br3',j);}catch(_){}
+  try{var S=cgS();if(S)S.data.setItem('br3',j);}catch(_){}
+}
 var lv=Math.min(SAVE.unlocked,LEVELS.length-1),LV=LEVELS[lv],playLv=lv;
 
 /* ---------- renderer, camera, lights ---------- */
@@ -814,8 +846,8 @@ function botInput(p,dt){
 /* ---------- co-op ----------
    One player hosts: their device runs the whole game. Friends send what they are doing (thrust, harpoon) and receive the state
    back about fifteen times a second. Everyone with the same invitation code meets in a room on a small Cloudflare relay
-   (ice-relay, shared with Ice Princess). The relay only passes small messages on and keeps nothing. */
-var RELAY='wss://ice-relay.calhalla.workers.dev/room/';
+   (belt-relay, a copy of the Ice Princess relay that also accepts CrazyGames). The relay only passes small messages on and keeps nothing. */
+var RELAY='wss://belt-relay.calhalla.workers.dev/room/';
 try{if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){var rq=new URLSearchParams(location.search).get('relay');if(rq)RELAY=rq;}}catch(_){}
 var SITE='https://khalifa.games/belt-runners/',CNAME=['orange','blue','green'],CHEX=['#ff7a3d','#4cc9f0','#7bd88f'];
 var evq=[],netSnapT=0,netRockT=0,netInT=0,lastIn='',hiTimer=null;
@@ -839,10 +871,14 @@ function link(code,onOpen,onFail){
   };
 }
 function netLost(){
+  cgPlay(false);
   toast('Lost the connection to the crew',3);
   if(NET.role==='client'){NET.role='solo';NET.ws=null;state='menu';$('lbJoinStat').textContent='The connection dropped.';showLobby('lbJoin');}
 }
-function shareUrl(){return SITE+(NET.code?'?join='+NET.code:'');}
+function shareUrl(){
+  if(CG.on&&NET.code){try{var l=cgS().game.inviteLink({roomId:NET.code});if(l)return String(l);}catch(_){}}
+  return SITE+(NET.code?'?join='+NET.code:'');
+}
 function copyLink(url){try{navigator.clipboard.writeText(url).then(function(){toast('Link copied: '+url,3);},function(){toast(url,6);});}catch(_){toast(url,6);}}
 function shareGame(){
   var url=shareUrl(),text=NET.code?'Come and haul a giant diamond with me in Belt Runners.':'Belt Runners: harpoon a giant diamond and haul it home in almost no gravity.';
@@ -850,6 +886,7 @@ function shareGame(){
   copyLink(url);
 }
 $('share').onclick=shareGame;
+setInterval(function(){$('share').style.display=(CG.on&&!NET.code)?'none':'';},500);
 function tellP(p,text,sh,slow){
   if(p===ME()){if(text)toast(text);if(sh)shake=Math.max(shake,sh);if(slow)slowT=Math.max(slowT,slow);}
   else if(p.remote&&NET.role==='host')send({t:'m',s:players.indexOf(p),x:text,h:sh,w:slow});
@@ -902,6 +939,7 @@ function onNet(m){
   if(m.f!==NET.hostId)return;
   if(d.t==='go'){lv=Math.max(0,Math.min(LEVELS.length-1,d.l|0));reset();}
   else if(d.t==='end'){
+    cgPlay(false);
     if(d.w){
       state='won';celebrate();var n=num(d.n,1,3)|0;
       showMenu(d.l?'All five delivered!':'Delivered!','Docked in <b>'+num(d.tm,0,999).toFixed(1)+' seconds</b>. '+stars(n),'Waiting for the host');
@@ -1070,6 +1108,7 @@ function reset(){
   }
   $('panel').style.display='none';
   $('lobby').style.display='none';
+  cgPlay(true);
   if(NET.role==='host')send({t:'go',l:lv});
 }
 function celebrate(){
@@ -1077,6 +1116,7 @@ function celebrate(){
   for(var cf=0;cf<70;cf++){var ca=rnd()*Math.PI*2,cs=3+rnd()*7,cc=[[1,0.84,0.29],[0.43,0.9,1],[1,0.48,0.24]][cf%3];emit(SH.x,2.5,SH.z,Math.cos(ca)*cs,2+rnd()*8,Math.sin(ca)*cs,1.6,cc[0],cc[1],cc[2]);}
 }
 function finish(win,msg){
+  cgPlay(false);
   if(win){
     var n=t<=LV.par?3:(t<=LV.par*1.8?2:1);
     if(n>SAVE.stars[lv])SAVE.stars[lv]=n;
@@ -1384,7 +1424,12 @@ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.__dbg=function(c)
 intro();
 $('panel').style.display='none';
 camT.x=0;camT.z=-10;
-lobbyInit();
+cgInit(function(){
+  if(CG.room){var rj=CG.room.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(rj.length>=4)joinCode=rj;}
+  lobbyInit();
+  try{var S=cgS();if(S)S.game.loadingStop();}catch(_){}
+  if(CG.on&&CG.inst&&!joinCode)hostRoom(3);
+});
 requestAnimationFrame(frame);
 })();
 </script>
