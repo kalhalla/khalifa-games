@@ -19,6 +19,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #hud h1{margin:0;font-size:12px;letter-spacing:.14em;font-weight:700}
 #hud p{margin:3px 0 0;font-size:11px;opacity:.8;font-variant-numeric:tabular-nums}
 #bShare{position:fixed;right:10px;top:34px;min-height:40px;padding:0 14px;border:0;border-radius:20px;background:rgba(14,18,60,.78);color:#fff;font:600 13px system-ui,sans-serif;touch-action:manipulation;z-index:2}
+#start{position:fixed;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:rgba(16,14,48,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}#start[hidden],#start [hidden]{display:none!important}#start .card{width:min(86%,340px);padding:22px 20px;border-radius:22px;background:rgba(18,18,58,.94);color:#fff;font:14px system-ui,sans-serif;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4)}#start h2{margin:0 0 6px;font:700 22px system-ui,sans-serif;letter-spacing:.14em}#start p{margin:0 0 14px;opacity:.85;line-height:1.4}#start .lab{font-size:12px;opacity:.7;margin:6px 0 8px}#start .row{display:flex;gap:10px;margin-bottom:16px}#start .coat{flex:1;min-height:52px;border:2px solid rgba(255,255,255,.18);border-radius:14px;background:rgba(255,255,255,.06);color:#fff;font:600 13px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;touch-action:manipulation}#start .coat.on{border-color:#f6b85a;background:rgba(246,184,90,.16)}#start .coat i{width:18px;height:18px;border-radius:50%;display:inline-block}#start .big{display:block;width:100%;min-height:50px;margin:0 0 10px;border:0;border-radius:14px;background:#f6b85a;color:#231a08;font:700 15px system-ui,sans-serif;touch-action:manipulation}#start .big.alt{background:rgba(255,255,255,.12);color:#fff}#start .link{font-size:12px;word-break:break-all;-webkit-user-select:text;user-select:text;opacity:.9;margin-bottom:8px}
 #toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);max-width:86%;padding:10px 14px;border-radius:12px;background:rgba(10,13,48,.94);font-size:13px;text-align:center;z-index:3;-webkit-user-select:text;user-select:text}
 #hint{position:fixed;left:0;right:0;bottom:84px;text-align:center;font-size:14px;font-weight:600;pointer-events:none;text-shadow:0 1px 4px rgba(5,8,40,.9);transition:opacity .8s}
 #stick{position:fixed;left:0;top:0;width:110px;height:110px;margin:-55px 0 0 -55px;border:2px solid rgba(255,255,255,.35);border-radius:50%;pointer-events:none;display:none}
@@ -40,7 +41,12 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <button id="bShare">Share ↗</button>
 <div id="toast" hidden></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.9.3</h1><p id="stat"></p></div>
+<div id="start"><div class="card"><h2>ICE PRINCESS</h2><p id="stSub">Skate a frozen lake, a river and a town of canals.</p>
+<p class="lab">Who will you be?</p><div class="row"><button class="coat on" data-c="red"><i style="background:#d0202a"></i>Red coat</button><button class="coat" data-c="orange"><i style="background:#f08a1c"></i>Orange coat</button></div>
+<div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
+<div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
+<div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.10</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -60,6 +66,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 const V3 = THREE.Vector3, PI = Math.PI, TAU = PI * 2;
 
 /* ---------- every tunable number lives here ---------- */
@@ -599,6 +606,11 @@ function spawnP(x, y, z, vx, vy, vz, col, size, life, grow = 0.3, grav = 6, alph
 var api; const sk = { onSnow: false, spin: 0, spinTotal: 0, spinH0: 0, spinDir: 1, tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
 const g = new THREE.Group(), body = new THREE.Group(); g.add(body); scene.add(g);
 const P = {};
+const COATS = { red: [0.78, 0.03, 0.045], orange: [0.95, 0.27, 0.012] }, MP = { coat: 'red', on: false, conn: null, peer: null, host: false, last: null, at: 0, link: '' }; // playing with a friend
+const ot = { x: 2, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, tv: 0, stop: false, stopSide: 1, spin: 0, stride: 0, pushing: false, onSnow: false }; // the friend, as last heard from
+const OT = { sk: ot, g: new THREE.Group(), body: new THREE.Group(), P: {}, N: null, tr: { has: false } }; for (const k of ['legL', 'legR', 'armL', 'armR', 'cape', 'braid']) OT.P[k] = new THREE.Object3D(); OT.g.add(OT.body); OT.g.visible = false; scene.add(OT.g);
+const setCoat = (rig, name) => { if (rig.N && rig.N.mat && rig.N.mat.userData.coat) rig.N.mat.userData.coat.set(COATS[name][0], COATS[name][1], COATS[name][2]); };
+let TW = null; // whose figure the bone twists are measured against
 {
   const M = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e });
   const tunic = M(0xffa41f, 0x6a3200), cape = M(0xe86a12, 0x5a2000), legM = M(0x2e3a78), boot = M(0xf2ead8, 0x30281c), steel = M(0xdfe8ff, 0x505870), skin = M(0xc98b62, 0x3a2010), hair = M(0x23162a), gold = M(0xffd35a, 0x7a5200);
@@ -624,7 +636,7 @@ function twist(bone, rx, ry, rz){ // turn a bone about the figure's own axes: x 
   if (!bone.userData.base){ bone.userData.base = new THREE.Quaternion(); bone.userData.out = new THREE.Quaternion(9, 9, 9, 9); }
   if (bone.quaternion.equals(bone.userData.out)) bone.quaternion.copy(bone.userData.base); else bone.userData.base.copy(bone.quaternion);
   if (!rx && !ry && !rz){ bone.userData.out.set(9, 9, 9, 9); return; }
-  bone.parent.getWorldQuaternion(_pq); N.holder.getWorldQuaternion(_hq); _pq.premultiply(_hq.invert()); _pi.copy(_pq).invert();
+  bone.parent.getWorldQuaternion(_pq); TW.getWorldQuaternion(_hq); _pq.premultiply(_hq.invert()); _pi.copy(_pq).invert();
   _rq.setFromEuler(_eu.set(rx, ry, rz, 'YXZ')); bone.quaternion.premultiply(_pq).premultiply(_rq).premultiply(_pi); bone.userData.out.copy(bone.quaternion);
 }
 function onModel(gltf){
@@ -648,23 +660,28 @@ function onModel(gltf){
     const geo = mesh.geometry, pos = geo.attributes.position; geo.computeBoundingBox(); const y0 = geo.boundingBox.min.y, yh = geo.boundingBox.max.y - y0, top = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) top[i] = (pos.getY(i) - y0) / yh > 0.69 ? 1 : 0;
     geo.setAttribute('aTop', new THREE.BufferAttribute(top, 1));
-    const mat = new THREE.MeshLambertMaterial({ map: mesh.material.map, side: THREE.DoubleSide, emissive: 0x241612 });
-    mat.onBeforeCompile = sh => {
+    const map0 = mesh.material.map, coatMat = rgb => { const mat = new THREE.MeshLambertMaterial({ map: map0, side: THREE.DoubleSide, emissive: 0x241612 }); mat.userData.coat = new V3(rgb[0], rgb[1], rgb[2]);
+    mat.onBeforeCompile = sh => { sh.uniforms.uCoat = { value: mat.userData.coat };
       sh.vertexShader = 'attribute float aTop; varying float vTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTop = aTop;');
-      sh.fragmentShader = 'varying float vTop;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11)); vec3 red = vec3(0.78, 0.03, 0.045);
+      sh.fragmentShader = 'uniform vec3 uCoat; varying float vTop;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.59, 0.11)); vec3 red = uCoat;
           float hat = step(c.r * 1.25, c.b) * step(c.r, c.g) * step(0.05, c.g) * step(0.5, vTop);
           float coat = step(c.g * 1.35, c.r) * step(c.r, c.g * 3.0) * step(c.b * 2.2, c.g) * step(0.12, c.r) * (1.0 - step(0.5, vTop));
-          c = mix(c, red * clamp(l / 0.12, 0.45, 1.35), hat); c = mix(c, red * clamp(l / 0.44, 0.45, 1.25), coat); diffuseColor.rgb = c; }`); };
-    mesh.material = mat; mesh.castShadow = true; mesh.frustumCulled = false;
+          c = mix(c, red * clamp(l / 0.12, 0.45, 1.35), hat); c = mix(c, red * clamp(l / 0.44, 0.45, 1.25), coat); diffuseColor.rgb = c; }`); }; return mat; };
+    mesh.material = coatMat(COATS[MP.coat]); mesh.castShadow = true; mesh.frustumCulled = false; onModel.coatMat = coatMat;
   }
   const holder = new THREE.Group(); holder.add(src); holder.position.y = 0.06;
   const mixer = new THREE.AnimationMixer(src), idle = gltf.animations.find(c => c.name === 'Idle'); if (idle) mixer.clipAction(idle).play(); mixer.update(0);
   holder.updateMatrixWorld(true);
   const steel = new THREE.MeshLambertMaterial({ color: 0xdfe8ff, emissive: 0x505870 });
   for (const [f, t] of [[B.footL, B.toeL], [B.footR, B.toeR]]){ const a = f.getWorldPosition(new V3()), bz = t ? t.getWorldPosition(new V3()).z : a.z + 0.1, bl = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.07, 0.38), steel); bl.position.set(a.x, 0.035, (a.z + bz) / 2 + 0.02); bl.castShadow = true; holder.add(bl); holder.updateMatrixWorld(true); f.attach(bl); }
+  try { // a second figure for a friend: the same girl, in the other coat
+    const src2 = skClone(src); let m2 = null; src2.traverse(o => { if (o.isSkinnedMesh) m2 = o; }); const b2 = n => { let f = null; src2.traverse(o => { if (o.isBone && o.name.replace(/^mixamorig:?/, '') === n) f = o; }); return f; };
+    m2.material = onModel.coatMat(COATS[MP.coat === 'red' ? 'orange' : 'red']); m2.castShadow = true; m2.frustumCulled = false; const h2 = new THREE.Group(); h2.add(src2); h2.position.y = 0.06; const mx2 = new THREE.AnimationMixer(src2); if (idle) mx2.clipAction(idle).play(); mx2.update(0);
+    OT.body.add(h2); OT.N = { mat: m2.material, holder: h2, mixer: mx2, B: { hips: b2('Hips'), spine: b2('Spine1'), head: b2('Head'), armL: b2('LeftArm'), armR: b2('RightArm'), upL: b2('LeftUpLeg'), upR: b2('RightUpLeg'), legL: b2('LeftLeg'), legR: b2('RightLeg'), footL: b2('LeftFoot'), footR: b2('RightFoot') }, t: { tLx: 0, tLz: 0, sL: 0, tRx: 0, tRz: 0, sR: 0, aLx: 0, aLz: 0, aRx: 0, aRz: 0, sp: 0, hy: 0, sw: 0 } };
+  } catch (e){ console.warn('no second figure', e); }
   body.children.forEach(ch => { ch.visible = false; }); body.add(holder);
-  N = { holder, mixer, B, t: { tLx: 0, tLz: 0, sL: 0, tRx: 0, tRz: 0, sR: 0, aLx: 0, aLz: 0, aRx: 0, aRz: 0, sp: 0, hy: 0, sw: 0 } }; api.model = true;
+  N = { mat: mesh.material, holder, mixer, B, t: { tLx: 0, tLz: 0, sL: 0, tRx: 0, tRz: 0, sR: 0, aLx: 0, aLz: 0, aRx: 0, aRz: 0, sp: 0, hy: 0, sw: 0 } }; api.model = true;
 }
 { // the model arrives embedded (the artifact host will not serve .glb) or as a plain nell.glb beside the page (khalifa.games)
   const fail = e => { body.visible = true; console.warn('model did not load; using the placeholder', e); }, use = buf => { try { new GLTFLoader().parse(buf, '', g2 => { try { onModel(g2); } catch (e){ console.warn('model not used', e); } body.visible = true; }, fail); } catch (e){ fail(e); } };
@@ -709,7 +726,7 @@ function audioInit(){
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC || AU.ctx) return; const c = AU.ctx = new AC();
   AU.master = c.createGain(); AU.master.gain.value = CONFIG.musicVol; AU.master.connect(c.destination);
   AU.lp = c.createBiquadFilter(); AU.lp.type = 'lowpass'; AU.lp.frequency.value = 2400; AU.lp.connect(AU.master);
-  AU.music = c.createGain(); AU.music.connect(AU.lp);
+  AU.music = c.createGain(); AU.music.gain.value = 0.8; AU.music.connect(AU.lp);
   const len = Math.floor(c.sampleRate * 2.6), ir = c.createBuffer(2, len, c.sampleRate); // a little hall, made from decaying noise
   for (let chn = 0; chn < 2; chn++){ const d = ir.getChannelData(chn); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
   const rev = c.createConvolver(); rev.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.32; AU.music.connect(rev); rev.connect(wet); wet.connect(AU.lp);
@@ -891,7 +908,8 @@ function physics(dt){
   for (const o of obstacles){ const dx = S.x - o.x, dz = S.z - o.z, d = Math.hypot(dx, dz), m = o.r + 0.3; if (d < m && d > 0.0001){ const nx = dx / d, nz = dz / d; S.x = o.x + nx * m; S.z = o.z + nz * m; bump(-nx, -nz); } }
   S.speed = Math.hypot(S.vx, S.vz);
 }
-function trails(){
+const SK0 = sk, TR0 = tr;
+function trails(S = SK0, T = TR0){ const sk = S, tr = T;
   const fx = Math.sin(sk.h), fz = Math.cos(sk.h), lx = fz, lz = -fx; let oL = 0.11, oR = 0.11, bL = 0.05, bR = -0.05;
   if (sk.pushing){ const s = Math.abs(Math.sin(sk.stride)); const z = Math.min(1.8, CONFIG.strideSize); if ((sk.stride % TAU) < PI){ oL += 0.26 * z * s; bL -= 0.22 * z * s; } else { oR += 0.26 * z * s; bR -= 0.22 * z * s; } }
   const Lx = sk.x + lx * oL + fx * bL, Lz = sk.z + lz * oL + fz * bL, Rx = sk.x - lx * oR + fx * bR, Rz = sk.z - lz * oR + fz * bR;
@@ -901,7 +919,8 @@ function trails(){
   tr.has = true; tr.x = sk.x; tr.z = sk.z; tr.lx = Lx; tr.lz = Lz; tr.rx = Rx; tr.rz = Rz;
 }
 let idleT = 0;
-function pose(dt){
+const ME = { sk, g, body, P, get N(){ return N; } };
+function pose(dt, R = ME){ const { sk, g, body, P } = R, N = R.N; if (N) TW = N.holder;
   const sp = sk.speed, k = Math.min(1, dt * 10), ease = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * k; };
   g.position.set(sk.x, 0, sk.z); g.rotation.y = sk.h; idleT += dt; sk.tv += (sk.turnVel - sk.tv) * Math.min(1, dt * 8); if (!isFinite(sk.tv)) sk.tv = 0; if (!isFinite(body.rotation.z + body.rotation.x + body.position.y)){ body.rotation.set(0, 0, 0); body.position.y = 0; }
   let roll = -clamp(CONFIG.lean * sk.tv * sp, -CONFIG.maxLean, CONFIG.maxLean), pitch = Math.min(0.42, CONFIG.tilt * sp) + (sk.pushing ? 0.1 : 0), crouch = 0;
@@ -940,6 +959,11 @@ function tick(dt){
   companion(dt);
   for (const p of parts){ if (!p.on) continue; p.life -= dt; if (p.life <= 0){ p.on = false; p.m.visible = false; continue; } const u = 1 - p.life / p.max; p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt); if (p.m.position.y < 0.04){ p.m.position.y = 0.04; p.v.set(0, 0, 0); } p.m.scale.setScalar(p.s * 2.4 * (1 + p.grow * u)); p.m.material.opacity = p.a * Math.min(1, (1 - u) * 2.5); }
   pose(dt);
+  if (MP.on && MP.last){ const p = MP.last, now = performance.now(), age = Math.min(0.3, (now - MP.at) / 1000), k = Math.min(1, dt * 12), f = p[6] | 0; let dh = p[4] - ot.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    ot.vx = p[2]; ot.vz = p[3]; ot.x += (p[0] + p[2] * age - ot.x) * k; ot.z += (p[1] + p[3] * age - ot.z) * k; ot.h += dh * k; ot.turnVel = p[5] || 0; ot.lat = p[7] || 0; ot.speed = Math.hypot(ot.vx, ot.vz);
+    ot.pushing = !!(f & 1); ot.stop = !!(f & 2); ot.spin = f & 4 ? 1 : 0; ot.onSnow = !!(f & 8); ot.stopSide = f & 16 ? 1 : -1; if (ot.pushing) ot.stride += dt * CONFIG.strideHz * PI;
+    OT.g.visible = true; trails(ot, OT.tr); pose(dt, OT);
+    if (now - MP.at > 7000){ MP.on = false; OT.g.visible = false; toast('Lost touch with your friend'); } }
   _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5); camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
   camD += (ZOOMS[zoomI] - camD) * Math.min(1, dt * 7);
   if (AU.ctx && AU.glide){ const t = AU.ctx.currentTime, on = AU.on ? 1 : 0, v = Math.min(1, sk.speed / CONFIG.maxSpeed), lat = Math.min(1, Math.abs(sk.lat || 0) / 2.5), sn = sk.onSnow ? 1 : 0;
@@ -957,13 +981,13 @@ function render(){
   if (lens){ postMat.uniforms.band.value = CONFIG.focusBand; camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
 }
-api = window.__ip = { CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
+api = window.__ip = { MP, ot, OT, CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
   step(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); render(); } };
 let last = performance.now(), fAcc = 0, fN = 0, fps = 0;
 function frame(now){
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.05, raw); if (api.manual) return; if (!(dt > 0.0005)) return; last = now; // a zero-length frame must never reach the physics
   tick(dt); render();
-  fAcc += raw; fN++; if (fAcc > 0.5){ fps = Math.round(fN / fAcc); fAcc = 0; fN = 0; $('stat').textContent = `${sk.speed.toFixed(1)} m/s · ${fps} fps · ${sk.z < TOWN.edge ? 'in the town' : 'town ' + Math.round(Math.hypot(sk.x - 4, sk.z + 240)) + ' m north'}`; }
+  fAcc += raw; fN++; if (fAcc > 0.5){ fps = Math.round(fN / fAcc); fAcc = 0; fN = 0; $('stat').textContent = `${sk.speed.toFixed(1)} m/s · ${fps} fps · ${sk.z < TOWN.edge ? 'in the town' : 'town ' + Math.round(Math.hypot(sk.x - 4, sk.z + 240)) + ' m north'}${MP.on ? ' · friend ' + Math.round(Math.hypot(sk.x - ot.x, sk.z - ot.z)) + ' m' : ''}`; }
 }
 
 /* ---------- buttons and the tuning panel ---------- */
@@ -986,6 +1010,38 @@ $('bDef').onclick = () => { Object.assign(CONFIG, DEFAULTS); saveCfg(); buildTun
 $('bCopy').onclick = async () => { const txt = TUNE.map(q => `${q[0]}: ${CONFIG[q[0]]}`).join(', '), out = $('cfgOut'); out.value = txt; out.hidden = false; try { await navigator.clipboard.writeText(txt); $('bCopy').textContent = 'Copied'; } catch (e) { out.select(); $('bCopy').textContent = 'Select and copy below'; } };
 resetSkater(); tick(1 / 60);
 requestAnimationFrame(frame);
+
+/* ---------- the start screen, and skating with a friend ---------- */
+// Two phones talk directly (WebRTC). A public meeting service (PeerJS) only introduces them; nothing is stored anywhere.
+const joinCode = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const shareLink = async (url, text) => { try { if (navigator.share){ await navigator.share({ title: document.title, text, url }); return; } } catch (e){ if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Link copied: ' + url); } catch (e){ toast(url, 9000); } };
+function pickCoat(c){ MP.coat = c; document.querySelectorAll('#start .coat').forEach(b => b.classList.toggle('on', b.dataset.c === c)); setCoat(ME, c); setCoat(OT, c === 'red' ? 'orange' : 'red'); if (MP.conn && MP.conn.open) MP.conn.send({ t: 'h', c }); }
+document.querySelectorAll('#start .coat').forEach(b => { b.onclick = () => pickCoat(b.dataset.c); });
+const loadPeer = () => new Promise((ok, no) => { if (window.Peer) return ok(); const el = document.createElement('script'); el.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+function wire(conn){ MP.conn = conn;
+  conn.on('open', () => { conn.send({ t: 'h', c: MP.coat }); });
+  conn.on('data', d => {
+    if (Array.isArray(d)){ if (!MP.on){ MP.on = true; ot.x = d[0]; ot.z = d[1]; ot.h = d[4]; OT.tr.has = false; toast('Your friend is on the ice'); $('stStat').textContent = 'Your friend is here.';
+        if (!MP.host){ for (const [dx, dz] of [[1.6, 1.2], [-1.6, 1.2], [0, 2], [0, -2]]) if (iceD(d[0] + dx, d[1] + dz) < -1){ sk.x = d[0] + dx; sk.z = d[1] + dz; sk.vx = sk.vz = 0; tr.has = false; pg.x = sk.x + 1; pg.z = sk.z + 1; camFocus.set(sk.x, 0, sk.z); break; } } } // a guest arrives beside the host
+      MP.last = d; MP.at = performance.now(); }
+    else if (d && d.t === 'h'){ if (!MP.host && d.c === MP.coat) pickCoat(d.c === 'red' ? 'orange' : 'red'); else setCoat(OT, d.c); } });
+  conn.on('close', () => { if (MP.on) toast('Your friend has left the ice'); MP.on = false; OT.g.visible = false; }); }
+setInterval(() => { const c = MP.conn; if (!c || !c.open) return; const r = v => Math.round((isFinite(v) ? v : 0) * 100) / 100; c.send([r(sk.x), r(sk.z), r(sk.vx), r(sk.vz), r(sk.h), r(sk.turnVel), (sk.pushing ? 1 : 0) | (sk.stop ? 2 : 0) | (sk.spin > 0 ? 4 : 0) | (sk.onSnow ? 8 : 0) | (sk.stopSide > 0 ? 16 : 0), r(sk.lat)]); }, 66);
+$('bSolo').onclick = $('bGo').onclick = () => { $('start').hidden = true; };
+$('bCoop').onclick = async () => { $('stMain').hidden = true; $('stCoop').hidden = false; MP.host = true; const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 5; i++) code += A[Math.floor(Math.random() * A.length)]; MP.link = SHARE_URL + '?join=' + code;
+  try { await loadPeer(); const peer = MP.peer = new window.Peer('icep-' + code);
+    peer.on('open', () => { $('stLink').textContent = MP.link; $('stStat').textContent = 'Send the link, then start skating. Your friend appears when they open it.'; });
+    peer.on('connection', wire); peer.on('disconnected', () => { try { peer.reconnect(); } catch (e){} });
+    peer.on('error', e => { if (!MP.on) $('stStat').textContent = 'Could not set up the invitation (' + (e && e.type || 'network') + '). You can still skate alone.'; });
+  } catch (e){ $('stStat').textContent = 'Could not reach the meeting service. You can still skate alone.'; } };
+$('bInvite').onclick = () => { if (MP.link) shareLink(MP.link, 'Come skating with me on the frozen canals.'); };
+if (joinCode){ $('stMain').hidden = true; $('stJoin').hidden = false; $('stSub').textContent = 'Your friend is waiting on the ice.'; pickCoat('orange'); }
+$('bJoin').onclick = async () => { const b = $('bJoin'); b.textContent = 'Joining…'; const back = msg => { b.textContent = 'Join your friend'; toast(msg, 7000); };
+  try { await loadPeer(); const peer = MP.peer = new window.Peer();
+    peer.on('open', () => { const conn = peer.connect('icep-' + joinCode, { serialization: 'json' }); wire(conn); conn.on('open', () => { $('start').hidden = true; }); });
+    peer.on('error', e => back(e && e.type === 'peer-unavailable' ? 'That invitation has ended. Ask your friend for a new link.' : 'Could not connect (' + (e && e.type || 'network') + ').'));
+  } catch (e){ back('Could not reach the meeting service.'); } };
 </script>
 </body>
 </html>
