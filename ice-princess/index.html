@@ -40,7 +40,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <button id="bShare">Share ↗</button>
 <div id="toast" hidden></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.9.1</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.9.2</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -392,6 +392,15 @@ const arcs = instancer(arcGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, si
 const plaster = () => stony(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1c1418 }));
 const drums = instancer(up1(new THREE.CylinderGeometry(0.5, 0.5, 1, 16)), plaster()), tapers = instancer(up1(new THREE.CylinderGeometry(0.36, 0.5, 1, 18)), plaster()), domes = instancer(new THREE.SphereGeometry(0.5, 14, 7, 0, TAU, 0, PI / 2), plaster());
 const balls = instancer(new THREE.SphereGeometry(0.5, 14, 10), plaster()), bands = instancer(up1(new THREE.CylinderGeometry(0.5, 0.5, 1, 16)), new THREE.MeshBasicMaterial({ color: 0xffffff }), false);
+const portalGeo = (() => { const N = 28, R = 0.34, CY = 0.55, t = [], q = (...v) => t.push(...v), C = [], S = []; // a block with a great round hole in its face, and the room behind it
+  for (let i = 0; i < N; i++){ const a = i / N * TAU, c = Math.cos(a), n = Math.sin(a), k = Math.min(Math.abs(c) > 1e-6 ? 0.5 / Math.abs(c) : 99, n > 1e-6 ? (1 - CY) / n : n < -1e-6 ? CY / -n : 99); C.push([c * R, CY + n * R]); S.push([c * k, CY + n * k]); }
+  for (let i = 0; i < N; i++){ const j = (i + 1) % N, c0 = C[i], c1 = C[j], s0 = S[i], s1 = S[j]; q(c0[0], c0[1], .5, s0[0], s0[1], .5, s1[0], s1[1], .5, c0[0], c0[1], .5, s1[0], s1[1], .5, c1[0], c1[1], .5);
+    if (Math.abs(s0[0] - s1[0]) > 1e-4 && Math.abs(s0[1] - s1[1]) > 1e-4){ const kx = Math.abs(Math.abs(s0[0]) - 0.5) < 1e-4 ? s0[0] : s1[0], ky = (Math.abs(s0[1]) < 1e-4 || Math.abs(s0[1] - 1) < 1e-4) ? s0[1] : s1[1]; q(s0[0], s0[1], .5, kx, ky, .5, s1[0], s1[1], .5); }
+    q(c0[0], c0[1], .5, c1[0], c1[1], .5, c1[0], c1[1], .27, c0[0], c0[1], .5, c1[0], c1[1], .27, c0[0], c0[1], .27); }
+  const quad = (a, b, c, d) => q(...a, ...b, ...c, ...a, ...c, ...d); quad([-.5, 0, -.5], [-.5, 1, -.5], [.5, 1, -.5], [.5, 0, -.5]); quad([-.5, 0, .5], [-.5, 1, .5], [-.5, 1, -.5], [-.5, 0, -.5]); quad([.5, 0, -.5], [.5, 1, -.5], [.5, 1, .5], [.5, 0, .5]); quad([-.5, 1, .5], [.5, 1, .5], [.5, 1, -.5], [-.5, 1, -.5]);
+  return flatGeo(t); })();
+const portals = instancer(portalGeo, stony(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1c1418, side: THREE.DoubleSide })));
+const vaults = instancer((() => { const M = 12, P = [], I = []; for (let i = 0; i <= M; i++){ const a = PI * (1 / 6 + i / M * 4 / 6), x = Math.cos(a) * 0.5774, y = (Math.sin(a) - 0.5) * 0.5774; P.push(x, y, -.5, x, y, .5); } for (let i = 0; i < M; i++){ const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; })(), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x1c1418, side: THREE.DoubleSide })); // a shallow barrel canopy
 const PASTEL = [0xe8a0a8, 0x9cc8b8, 0xead2a8, 0xc4a4dc, 0xe0b090, 0xa8b8d8, 0xd88a8a, 0xb8d0a8, 0xe6c0d0], CREAM = 0xf0dcc0, SNOWC = 0xf4f0fa, COPPER = 0xb8704a, GLASS = [0xffc050, 0xffb040, 0xffd070], DARKW = 0x2a2a48;
 const BRICK = [0x8a3b2e, 0x6e2f28, 0xa0522d, 0x4a3a36, 0xb5763c, 0x5a4638, 0x7a4a3a, 0x9c6b4a, 0x3d3a44, 0xc9b79a];
 const shadeHex = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex(), TRIM = 0xe6e0d4, FACE = -1.012; // FACE tilts a flat glow towards the camera
@@ -415,6 +424,20 @@ function house(cx, cz, yaw, w, dep, h, y0, lit, canal){ // pastel plaster blocks
     else if (k < 0.5){ drums.add(x, y, z, 0, 0, 0, 1.0, 0.16, 1.0, COPPER); balls.add(x, y + 0.7, z, 0, yaw, 0, 1.45, 1.45, 1.45, CREAM); if (seen){ const [dx, dz] = at(0, 0.72, x, z), [ex, ez] = at(0, 0.75, x, z); discs.add(dx, y + 0.7, dz, 0, yaw, 0, 0.78, 0.78, 1, COPPER); discs.add(ex, y + 0.7, ez, 0, yaw, 0, 0.54, 0.54, 1, 0xffb040); }
       for (const e of [-1, 1]){ const ah = sr(1.0, 1.6); wood.add(x + e * 0.95, y, z - 0.2, 0, 0, 0, 0.035, ah, 0.035, COPPER); drums.add(x + e * 0.95, y + ah, z - 0.2, 0, 0, 0, 0.36, 0.05, 0.36, SNOWC); } } // an observatory ball and its aerials
     else if (k < 0.85){ const n = 1 + Math.floor(srand() * 2); for (let i = 0; i < n; i++){ const ch = sr(.7, 1.3); blocks.add(x + i * 0.34, y, z + i * 0.1, 0, 0, 0, 0.13, ch, 0.13, COPPER); blocks.add(x + i * 0.34, y + ch, z + i * 0.1, 0, 0, 0, 0.17, 0.08, 0.17, SNOWC); } } };
+  if (canal && fz > 0.55 && r2() < 0.16){ // the round room: a cream block on a stout foot, a great round window open to a lit room of books, a stair curling up its side
+    const S = Math.max(w, 3.1) * 1.12, D = Math.min(dep, 3.6), bh = 1.5, yb = y0 + bh, fd = D / 2, hy = yb + S * 0.55, R = S * 0.34;
+    tapers.add(cx, y0, cz, 0, yaw, 0, S * 0.98, bh + 0.05, D * 0.98, CREAM); drums.add(cx, y0, cz, 0, yaw, 0, S * 1.04, 0.45, D * 1.04, 0xd88a8a); door(cx, cz, -S * 0.2, D * 0.47, S);
+    portals.add(cx, yb, cz, 0, yaw, 0, S, S, D, CREAM); walls.add(cx, yb + S - 0.17, cz, 0, yaw, 0, S + 0.13, 0.17, D + 0.13, 0xe6d0b4); slab(cx, cz, yb + S, S, D);
+    { const [bx, bz] = at(0, D * 0.27 + 0.02), [gx, gz] = at(0, D * 0.27 + 0.04); discs.add(bx, hy, bz, 0, yaw, 0, R * 2.02, R * 2.02, 1, 0xf0a850); discs.add(gx, hy + R * 0.3, gz, 0, yaw, 0, R * 1.2, R * 1.0, 1, 0xffc878); lights++; }               // the far wall, warm with lamplight
+    for (const [a, yy, ww, hh, c] of [[-0.5, 0.1, 0.6, 0.95, 0x8a5a3a], [0.42, -0.1, 0.5, 0.7, 0x7a4a34]]){ const [bx, bz] = at(a * R, D * 0.27 + 0.13); walls.add(bx, hy + yy * R - hh * R * 0.5, bz, 0, yaw, 0, ww * R, hh * R, 0.2, c); for (let r = 0; r < 3; r++){ const [px, pz] = at(a * R, D * 0.27 + 0.245); panes.add(px, hy + yy * R - hh * R * 0.5 + (r + 0.6) * hh * R / 3.4, pz, 0, yaw, 0, ww * R * 0.84, hh * R * 0.16, 1, [0xd86a5a, 0x6a9ab0, 0xe0b050, 0x8ab070][(r + (a > 0 ? 1 : 0)) % 4]); } } // shelves of books
+    { const [rx, rz] = at(0, D * 0.39); walls.add(rx, hy - R * 0.9, rz, 0, yaw, 0, R * 0.8, 0.05, D * 0.2, 0x9a5a8a); const [lx, lz] = at(0, D * 0.41); heads.add(lx, hy + R * 0.5, lz, 0, yaw, 0, 0.16, 0.24, 0.16, 0xffd070); halos.add(lx, hy + R * 0.5, lz, FACE, 0, 0, 1.6, 1.6, 1, 0xffa040); }   // a rug, a hanging lamp
+    { const [vx, vz] = at(0, fd + 0.03); walls.add(vx, hy - R - 0.95, vz, 0, yaw, 0, 0.8, 0.95, 0.04, 0xc8404a); const [ex, ez] = at(0, fd + 0.06); discs.add(ex, hy - R - 0.45, ez, 0, yaw, 0, 0.36, 0.36, 1, 0xf0c8a0); }                                                     // a red banner hung beneath
+    for (let i = 0; i < 7; i++){ const a = PI * (0.25 + i / 6 * 0.5), [vx, vz] = at(Math.cos(a) * R * 0.97, fd - 0.04); grass.add(vx, hy + Math.sin(a) * R * 0.97, vz, PI + s2(-.2, .2), r2() * 6, 0, 2.2, s2(.3, .7), 2.2, i % 2 ? 0x5f8a58 : 0x7aa068); }                                     // a creeper along the top of the opening
+    { const n = 9, dir = r2() < .5 ? 1 : -1; for (let i = 0; i < n; i++){ const a = yaw + dir * (0.75 + i * 0.2), sy = (i + 1) * 0.17, r = S * 0.5 + 0.36; walls.add(cx + Math.sin(a) * r, y0, cz + Math.cos(a) * r, 0, a, 0, r * 0.2 + 0.14, sy, 0.84, i % 2 ? CREAM : 0xe6d0b4); } }
+    for (const k of [-0.46, -0.15, 0.15, 0.46]){ const [rx, rz] = at(k * S, fd - 0.08); blocks.add(rx, yb + S + 0.15, rz, 0, 0, 0, 0.05, 0.42, 0.05, COPPER); } { const [rx, rz] = at(0, fd - 0.08); walls.add(rx, yb + S + 0.51, rz, 0, yaw, 0, S * 0.94, 0.045, 0.045, COPPER); const [px, pz] = at(-S * 0.3, 0.2); planter(px, pz, yb + S + 0.15); const [qx, qz] = at(S * 0.25, -D * 0.2); walls.add(qx, yb + S + 0.15, qz, 0, yaw, 0, 0.5, 0.5, 0.5, 0xe6d0b4); walls.add(qx, yb + S + 0.65, qz, 0, yaw, 0, 0.6, 0.1, 0.6, SNOWC); }
+    { const [lx, lz] = at(0, fd + 1.7); pools.add(lx, y0 + 0.06, lz, -PI / 2, yaw, 0, S * 1.6, 3.2, 1, 0xffb860); for (const e of [-0.2, 0.2]){ const [gx, gz] = at(e * S, fd); glint(gx, gz, 0.9, 5, 0xffae52); } }
+    HOUSES.push([cx, cz]); (window.__hero = window.__hero || []).push([cx, cz]); return;
+  }
   if (canal && srand() < 0.2){ // a round tower, tapering, under a snowy saucer
     const d = Math.min(w, dep) * 1.08, col = pick(); tapers.add(cx, y0, cz, 0, yaw, 0, d, h, d, col); bands.add(cx, y0 + h - 0.04, cz, 0, 0, 0, d * 0.8, 0.34, d * 0.8, 0xffb040); for (let i = 0; i < 8; i++){ const a = i / 8 * TAU; blocks.add(cx + Math.cos(a) * d * 0.4, y0 + h - 0.04, cz + Math.sin(a) * d * 0.4, 0, 0, 0, 0.07, 0.34, 0.07, col); } drums.add(cx, y0 + h + 0.3, cz, 0, 0, 0, d * 1.3, 0.2, d * 1.3, col); domes.add(cx, y0 + h + 0.5, cz, 0, 0, 0, d * 1.2, 0.7, d * 1.2, SNOWC); blocks.add(cx + d * 0.3, y0 + h + 0.6, cz, 0, 0, 0, 0.07, 0.6, 0.07, COPPER);
     drums.add(cx, y0, cz, 0, 0, 0, d * 1.06, 0.3, d * 1.06, shadeHex(col, 0.78));
@@ -447,12 +470,18 @@ function boat(x, z, yaw, w, len, h, cabin){ // a pastel hull under a cream gunwa
   const col = [0xd08a8a, 0x8ab0a8, 0xb89ac8, 0xc89a80, 0x9aa8c8, 0xd8a0a8][Math.floor(srand() * 6)], tilt = sr(-.06, .06), fx = Math.sin(yaw), fz = Math.cos(yaw), F = (k, a = 0) => [x + fx * len * k + fz * a, z + fz * len * k - fx * a];
   hulls.add(x, 0, z, 0, yaw, tilt, w, h, len, col); hulls.add(x, h * 0.62, z, 0, yaw, tilt, w * 1.05, h * 0.4, len * 1.03, CREAM); rims.add(x, h * 1.02, z, 0, yaw, tilt, w * 1.1, 1, len * 1.06, CREAM); lids.add(x, h * 0.8, z, 0, yaw, tilt, w * 0.92, 1, len * 0.95, cabin ? 0xcdb0a0 : 0xb89078);
   for (const k of [0.41, -0.43]){ const [qx, qz] = F(k); lumps.add(qx, h * 0.95, qz, 0, r2() * 6, 0, w * 0.3, 0.14, w * 0.26); } // snow heaped in the bow and stern
-  if (cabin){ const kind = Math.floor(r2() * 4), cw = w * 0.62, pc = PASTEL[Math.floor(r2() * PASTEL.length)], yb = h * 0.8, amber = () => r2() < 0.75 ? 0xffb23c : DARKW; let bx, bz;
+  if (cabin){ const kind = Math.floor(r2() * 5), cw = w * 0.62, pc = PASTEL[Math.floor(r2() * PASTEL.length)], yb = h * 0.8, amber = () => r2() < 0.75 ? 0xffb23c : DARKW; let bx, bz;
     const port = (k, a, y, d, rx = 0) => { for (const e of [-1, 1]){ const [px, pz] = F(k, e * a), [qx, qz] = F(k, e * (a + 0.02)); discs.add(px, y, pz, rx, yaw + e * PI / 2, 0, d + 0.14, d + 0.14, 1, COPPER); discs.add(qx, y, qz, rx, yaw + e * PI / 2, 0, d, d, 1, amber()); } };
     if (kind === 0){ [bx, bz] = F(-0.05); domes.add(bx, yb, bz, 0, yaw, tilt, cw * 1.4, 1.8, len * 0.56, pc); domes.add(bx, yb + 0.55, bz, 0, yaw, tilt, cw * 1.05, 0.8, len * 0.4, SNOWC); for (const k of [-0.17, -0.05, 0.07]) port(k, cw * 0.6, yb + 0.36, 0.34, -0.5); }
     else if (kind === 1){ [bx, bz] = F(-0.3); walls.add(bx, yb, bz, 0, yaw, tilt, cw, 1.05, len * 0.2, pc); walls.add(bx, yb + 1.05, bz, 0, yaw, tilt, cw + 0.2, 0.15, len * 0.2 + 0.2, SNOWC); for (const e of [-1, 1]){ const [px, pz] = F(-0.3, e * (cw / 2 + 0.02)); panes.add(px, yb + 0.6, pz, 0, yaw + e * PI / 2, 0, len * 0.1, 0.36, 1, amber()); }
       for (const k of [-0.08, 0.08, 0.24]){ const [kx, kz] = F(k); walls.add(kx, yb, kz, 0, yaw + s2(-.06, .06), 0, cw * 0.95, s2(.42, .56), len * 0.12, 0xe0cca8); } } // crates under tarpaulins
     else if (kind === 2){ [bx, bz] = F(-0.02); walls.add(bx, yb, bz, 0, yaw, tilt, cw * 1.08, 0.95, len * 0.5, pc); roofs.add(bx, yb + 0.95, bz, 0, yaw, tilt, cw * 1.25, 0.32, len * 0.54, SNOWC); for (const e of [-1, 1]) for (const k of [-0.17, -0.02, 0.13]){ const [px, pz] = F(k, e * (cw * 0.54 + 0.02)); panes.add(px, yb + 0.52, pz, 0, yaw + e * PI / 2, 0, len * 0.1, 0.4, 1, amber()); } const [cx2, cz2] = F(-0.2); blocks.add(cx2, yb + 1.0, cz2, 0, 0, 0, 0.1, 0.6, 0.1, COPPER); }
+    else if (kind === 4){ [bx, bz] = F(0); const top = yb + 1.25, cl = len * 0.56, n = 6; // the ferry: a striped barrel canopy on two arches, benches beneath, a lantern at each end
+      for (const k of [-0.28, 0.28]){ const [ax, az] = F(k); arches.add(ax, yb - 0.1, az, 0, yaw, 0, w * 1.12, 1.62, 0.24, CREAM); const [lx, lz] = F(k * 0.72); heads.add(lx, yb + 0.95, lz, 0, yaw, 0, 0.13, 0.2, 0.13, 0xffd070); halos.add(lx, yb + 0.95, lz, FACE, 0, 0, 1.3, 1.3, 1, 0xffa040); }
+      for (let i = 0; i < n; i++){ const [vx, vz] = F((i - (n - 1) / 2) * cl / n / len); vaults.add(vx, top, vz, 0, yaw, 0, w * 1.02, w * 1.0, cl / n * 1.02, i % 2 ? CREAM : 0xd88a8a); }
+      vaults.add(bx, top + 0.07, bz, 0, yaw, 0, w * 0.62, w * 0.86, cl * 0.9, SNOWC);
+      for (const k of [-0.1, 0.1]){ const [qx, qz] = F(k); walls.add(qx, yb, qz, 0, yaw, 0, w * 0.6, 0.26, 0.3, 0x9a6a44); walls.add(qx + fx * 0.14 * Math.sign(k), yb + 0.26, qz + fz * 0.14 * Math.sign(k), 0, yaw, 0, w * 0.6, 0.3, 0.07, 0x9a6a44); }
+      (window.__ferry = window.__ferry || []).push([x, z]); }
     else { [bx, bz] = F(0.04); const d = cw * 1.15; tapers.add(bx, yb, bz, 0, yaw, 0, d, 1.4, d, 0xe8b060); drums.add(bx, yb + 1.4, bz, 0, 0, 0, d * 1.15, 0.14, d * 1.15, CREAM); domes.add(bx, yb + 1.54, bz, 0, 0, 0, d * 1.05, 0.5, d * 1.05, SNOWC); port(0.04, d * 0.42, yb + 0.85, 0.3); const [ux, uz] = F(-0.2); blocks.add(ux, yb, uz, 0.15, yaw, 0, 0.17, 1.1, 0.17, COPPER); const [kx, kz] = F(0.27); walls.add(kx, yb, kz, 0, yaw + 0.2, 0, 0.55, 0.4, 0.5, 0x9a6a44); }
     halos.add(bx, h + 0.9, bz, FACE, 0, 0, 2.4, 2.4, 1, 0xffb04a); pools.add(bx, 0.036, bz, -PI / 2, yaw, 0, w * 2.4, len * 0.9, 1, 0xffa040);
     for (const e of [-0.25, 0.25]) obstacles.push({ x: x - fx * len * e, z: z - fz * len * e, r: w * 0.52 }); }
@@ -546,7 +575,7 @@ ISLANDS.forEach(([x, z, r]) => { for (let k = 0; k < 5; k++){ const a = srand() 
   for (const dx of [-0.8, 0.8]){ const w = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.1), glow); w.position.set(hx + dx * Math.cos(.35) + 1.31 * Math.sin(.35), 2.2, hz - dx * Math.sin(.35) + 1.31 * Math.cos(.35)); w.rotation.y = 0.35; scene.add(w); }
   flat(scene, poolMat, hx + 1.2, hz + 4.2, 9, 1.1, 5);
 }
-[wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass, walls, roofs, panes, hulls, lids, rims, arches, rails, roads, arcs, discs, drums, tapers, domes, balls, bands, heads, pools, glints, halos].forEach(q => q.build());
+[wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass, walls, roofs, panes, hulls, lids, rims, arches, rails, roads, arcs, discs, drums, tapers, domes, balls, bands, portals, vaults, heads, pools, glints, halos].forEach(q => q.build());
 
 /* ---------- blade lines: instanced marks in a ring buffer, as the Mars footprints were ---------- */
 const TR_N = 16000, trMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.62, depthWrite: false }), TR_N), trD = new THREE.Object3D();
