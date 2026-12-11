@@ -20,6 +20,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #hud p{margin:3px 0 0;font-size:11px;opacity:.8;font-variant-numeric:tabular-nums}
 #bShare{position:fixed;right:10px;top:34px;min-height:40px;padding:0 14px;border:0;border-radius:20px;background:rgba(14,18,60,.78);color:#fff;font:600 13px system-ui,sans-serif;touch-action:manipulation;z-index:2}
 #start{position:fixed;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:rgba(16,14,48,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}#start[hidden],#start [hidden]{display:none!important}#start .card{width:min(86%,340px);padding:22px 20px;border-radius:22px;background:rgba(18,18,58,.94);color:#fff;font:14px system-ui,sans-serif;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4)}#start h2{margin:0 0 6px;font:700 22px system-ui,sans-serif;letter-spacing:.14em}#start p{margin:0 0 14px;opacity:.85;line-height:1.4}#start .lab{font-size:12px;opacity:.7;margin:6px 0 8px}#start .row{display:flex;gap:10px;margin-bottom:16px}#start .coat{flex:1;min-height:52px;border:2px solid rgba(255,255,255,.18);border-radius:14px;background:rgba(255,255,255,.06);color:#fff;font:600 13px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;touch-action:manipulation}#start .coat.on{border-color:#f6b85a;background:rgba(246,184,90,.16)}#start .coat i{width:18px;height:18px;border-radius:50%;display:inline-block}#start .big{display:block;width:100%;min-height:50px;margin:0 0 10px;border:0;border-radius:14px;background:#f6b85a;color:#231a08;font:700 15px system-ui,sans-serif;touch-action:manipulation}#start .big.alt{background:rgba(255,255,255,.12);color:#fff}#start .link{font-size:12px;word-break:break-all;-webkit-user-select:text;user-select:text;opacity:.9;margin-bottom:8px}
+#quest{position:fixed;left:12px;top:62px;z-index:2;font:600 13px system-ui,sans-serif;color:#ffe2ae;text-shadow:0 1px 4px rgba(5,8,40,.9);pointer-events:none;line-height:1.5}
 #toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);max-width:86%;padding:10px 14px;border-radius:12px;background:rgba(10,13,48,.94);font-size:13px;text-align:center;z-index:3;-webkit-user-select:text;user-select:text}
 #hint{position:fixed;left:0;right:0;bottom:84px;text-align:center;font-size:14px;font-weight:600;pointer-events:none;text-shadow:0 1px 4px rgba(5,8,40,.9);transition:opacity .8s}
 #stick{position:fixed;left:0;top:0;width:110px;height:110px;margin:-55px 0 0 -55px;border:2px solid rgba(255,255,255,.35);border-radius:50%;pointer-events:none;display:none}
@@ -41,13 +42,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <canvas id="c"></canvas>
 <button id="bShare">Share ↗</button>
 <div id="toast" hidden></div>
+<div id="quest"></div>
 <div id="start"><div class="card"><h2>ICE PRINCESS</h2><p id="stSub">Skate a frozen lake, a river and a town of canals.</p>
 <p class="lab">Who will you be?</p><div class="row"><button class="coat on" data-c="red"><i style="background:#d0202a"></i>Red coat</button><button class="coat" data-c="orange"><i style="background:#f08a1c"></i>Orange coat</button></div>
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.10.1</h1><p id="stat"></p></div>
-<div id="hint">Hold to skate · double-tap her to spin · the river north leads to the town</div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.11</h1><p id="stat"></p></div>
+<div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
   <button id="bSteer">Steer: thumb</button>
@@ -195,7 +197,8 @@ const ISLANDS = [[-16, -26, 7], [22, -14, 5], [-30, 10, 6], [14, 24, 8], [26, -3
 const SPIRES = [[7, -10, 1.3], [-9, 6, 1.1], [-24, -8, 1.4], [4, -34, 1.5], [26, 6, 1.2], [-2, 18, 1.0], [-38, -14, 1.3], [12, -44, 1.2]];
 const ROCKS = [[16, -2, 1.0], [-14, 20, 1.2], [-20, -40, 1.3], [30, 30, 1.1]];
 const landY = (x, z) => { for (const [ix, iz, r] of ISLANDS){ const f = Math.hypot(x - ix, z - iz) / r; if (f < 1) return (0.5 + r * 0.12) * Math.sqrt(1 - f * f) - 0.05; } return 0; };
-const LANTERNS = [[-11.5, -22.5], [-27, 13.5], [10, 19.5], [-6, 36]].concat([0.6, 2.2, 3.9, 5.3].map(th => [Math.cos(th) * (lakeR(th) + 2.6), Math.sin(th) * (lakeR(th) + 2.6)])); // on land only: four on islands, four on the banks
+const LANTERNS = [[-11.5, -22.5], [-27, 13.5], [10, 19.5], [-6, 36]].concat([0.6, 2.2, 3.9, 5.3].map(th => [Math.cos(th) * (lakeR(th) + 2.6), Math.sin(th) * (lakeR(th) + 2.6)])); // four on islands, four on the banks
+const ICE_POSTS = [[-2, -14], [30, 2], [-18, 26], [10, 44]].filter(([x, z]) => iceD(x, z) < -4 && ISLANDS.every(([ix, iz, r]) => Math.hypot(x - ix, z - iz) > r + 5)); ICE_POSTS.forEach(q => LANTERNS.push(q)); const QL = []; // and four on posts frozen into the open ice
 const THIN = []; // places on the banks where the snow lies thin and grass pokes through: [x, z, radius]
 { let a = 7741; const g = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   for (let i = 0, k = 0; i < 115 && k < 3000; k++){ const x = -112 + 224 * g(), z = -222 + 334 * g(), d = iceD(x, z), r = 1.8 + 3.2 * g(); if (d > 2.5 && d < 27){ THIN.push([x, z, r]); i++; } } }
@@ -571,10 +574,10 @@ ISLANDS.forEach(([x, z, r]) => { for (let k = 0; k < 5; k++){ const a = srand() 
   const glowS = new THREE.SpriteMaterial({ map: softTex, color: 0xffb04a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
   for (const [x, z] of LANTERNS){ const y = landY(x, z);
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 2.3, 6), post); p.position.set(x, y + 1.15, z); p.rotation.z = 0.05; p.castShadow = true; scene.add(p);
-    const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.3), glow); l.position.set(x, y + 2.4, z); scene.add(l);
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.3), glow.clone()); l.position.set(x, y + 2.4, z); scene.add(l);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.22, 4), post); cap.position.set(x, y + 2.7, z); cap.rotation.y = PI / 4; scene.add(cap);
-    const sp = new THREE.Sprite(glowS); sp.position.set(x, y + 2.4, z); sp.scale.setScalar(2.4); sp.renderOrder = 9; scene.add(sp);
-    flat(scene, poolMat, x, z, 6, y + 0.25, 5);
+    const sp = new THREE.Sprite(glowS.clone()); sp.position.set(x, y + 2.4, z); sp.scale.setScalar(2.4); sp.renderOrder = 9; scene.add(sp);
+    const pl = flat(scene, poolMat.clone(), x, z, 6, y + 0.25, 5); { const i = LANTERNS.findIndex(q => q[0] === x && q[1] === z); if (i < 4 || i >= 8){ QL.push({ x, z, l, sp, pl }); if (i >= 8) obstacles.push({ x, z, r: 0.25 }); } }
   }
   const [hx, hz] = [ISLANDS[0][0] + 0.5, ISLANDS[0][1] + 1], wall = new THREE.MeshLambertMaterial({ color: 0x6b5446 });
   const h = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 2.6), wall); h.position.set(hx, 2.1, hz); h.rotation.y = 0.35; h.castShadow = h.receiveShadow = true; scene.add(h);
@@ -951,6 +954,52 @@ function pose(dt, R = ME){ const { sk, g, body, P } = R, N = R.N; if (N) TW = N.
     N.holder.position.y = 0.06 - (0.57 - ext); N.holder.position.x = T.sw; }
 }
 
+/* ---------- the lake level: light the lanterns, trace the sign, and the sluice gate to the river opens ---------- */
+// Everything here is done by skating. A dark lantern lights when she skates a full ring round it (round its island, if it
+// stands on one). The sign under the ice lights where her blades pass over it. Both done, the frozen gate at the river mouth sinks.
+const Q = { lit: [], sign: false, gate: false, n: 0, acc: [], lastA: [], pts: [], hit: [], hits: 0, open: 0, act: -1 };
+{ let saved = {}; try { if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem('ip_quest_v1'); saved = JSON.parse(localStorage.getItem('ip_quest_v1') || '{}'); } catch (e){}
+  const save = () => { try { localStorage.setItem('ip_quest_v1', JSON.stringify({ lit: Q.lit, sign: Q.sign, gate: Q.gate })); } catch (e){} };
+  const bell = (f, at = 0, g0 = 0.12) => { const c = AU.ctx; if (!c || !AU.on || c.state !== 'running' || !AU.sfx) return; const t = c.currentTime + at; for (const [m, k] of [[1, 1], [2.01, 0.4], [3.02, 0.16]]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f * m; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(g0 * k, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0003, t + 1.6); o.connect(g); g.connect(AU.sfx); o.start(t); o.stop(t + 1.7); } };
+  // lanterns
+  QL.forEach((L, i) => { let c = [L.x, L.z, 0]; for (const [ix, iz, r] of ISLANDS) if (Math.hypot(L.x - ix, L.z - iz) < r + 1.5) c = [ix, iz, r]; L.cx = c[0]; L.cz = c[1]; L.rr = c[2] ? c[2] + 3.2 : 3.4; L.max = c[2] ? c[2] + 11 : 9; L.o0 = L.sp.material.opacity; L.p0 = L.pl.material.opacity;
+    L.ring = new THREE.Mesh(new THREE.RingGeometry(L.rr - 0.09, L.rr + 0.09, 72), new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })); L.ring.rotation.x = -PI / 2; L.ring.position.set(L.cx, 0.03, L.cz); L.ring.renderOrder = 5; scene.add(L.ring);
+    Q.lit[i] = !!(saved.lit && saved.lit[i]); Q.acc[i] = 0; Q.lastA[i] = null; });
+  const show = (L, on) => { L.l.material.color.setHex(on ? 0xffcf7a : 0x39425e); L.sp.material.opacity = on ? L.o0 : 0; L.pl.material.opacity = on ? L.p0 : 0; L.ring.visible = !on; };
+  QL.forEach((L, i) => show(L, Q.lit[i]));
+  const arc = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); arc.rotation.x = -PI / 2; arc.renderOrder = 6; arc.visible = false; scene.add(arc); let arcK = -9, arcA0 = 0;
+  // the sign: a figure of eight under the ice, where she starts
+  { const N = 56, A = 11; let c0 = null; for (const [cx, cz] of [[0, 3], [-12, -4], [4, -34], [-34, -8]]){ let ok = true; for (let i = 0; i < N && ok; i++){ const t = i / N * TAU, d = 1 + Math.sin(t) ** 2, x = cx + A * Math.cos(t) / d, z = cz + A * Math.sin(t) * Math.cos(t) / d; if (iceD(x, z) > -2.5 || ISLANDS.some(([ix, iz, r]) => Math.hypot(x - ix, z - iz) < r + 2) || QL.some(L => Math.hypot(x - L.x, z - L.z) < 2.5)) ok = false; } if (ok){ c0 = [cx, cz]; break; } }
+    if (c0) for (let i = 0; i < N; i++){ const t = i / N * TAU, d = 1 + Math.sin(t) ** 2; Q.pts.push([c0[0] + A * Math.cos(t) / d, c0[1] + A * Math.sin(t) * Math.cos(t) / d]); Q.hit.push(false); } }
+  Q.sign = !!saved.sign || !Q.pts.length;
+  const sgn = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: softTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), Math.max(1, Q.pts.length)), sD = new THREE.Object3D(), DIM = new THREE.Color(0x2f6f9c), LIT = new THREE.Color(0xffc24a);
+  const dot = (i, on) => { const p = Q.pts[i]; sD.position.set(p[0], 0.028, p[1]); sD.rotation.set(-PI / 2, 0, 0); sD.scale.setScalar(on ? 1.5 : 0.9); sD.updateMatrix(); sgn.setMatrixAt(i, sD.matrix); sgn.setColorAt(i, on ? LIT : DIM); sgn.instanceMatrix.needsUpdate = true; if (sgn.instanceColor) sgn.instanceColor.needsUpdate = true; };
+  sgn.count = Q.pts.length; sgn.frustumCulled = false; sgn.renderOrder = 5; scene.add(sgn); Q.pts.forEach((p, i) => { Q.hit[i] = Q.sign; dot(i, Q.sign); });
+  // the sluice gate, across the river mouth
+  const G = { x: 7.75, z: -54.4, px: 0.979, pz: 0.204, a: 0, b: 0, obs: [] }; for (let d = 1; d < 16; d += 0.25){ if (!G.a && iceD(G.x - G.px * d, G.z - G.pz * d) > 0) G.a = d; if (!G.b && iceD(G.x + G.px * d, G.z + G.pz * d) > 0) G.b = d; } G.a = G.a || 9; G.b = G.b || 9;
+  const span = G.a + G.b + 0.6, mx = G.x + G.px * (G.b - G.a) / 2, mz = G.z + G.pz * (G.b - G.a) / 2, ry = Math.atan2(-G.pz, G.px), gg = new THREE.Group(); gg.position.set(mx, 0, mz); gg.rotation.y = ry; scene.add(gg);
+  const stone = new THREE.MeshLambertMaterial({ color: 0xe6cfae, emissive: 0x1c1418 }), iceM = new THREE.MeshPhongMaterial({ color: 0xbfe6f2, emissive: 0x1c4a5c, specular: 0xffffff, shininess: 60, transparent: true, opacity: 0.88, flatShading: true }), snowM = new THREE.MeshLambertMaterial({ color: 0xf8f8fc, emissive: 0x1a1830 }), box = (par, w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; par.add(o); return o; };
+  for (const e of [-1, 1]){ box(gg, 1.5, 3.4, 1.7, stone, e * span / 2, 1.7, 0); box(gg, 1.8, 0.24, 2.0, snowM, e * span / 2, 3.5, 0); const lf = box(gg, 0.3, 0.4, 0.3, new THREE.MeshBasicMaterial({ color: 0xffcf7a }), e * (span / 2 - 0.2), 2.6, 0.95); lf.castShadow = false; }
+  box(gg, span, 0.34, 0.5, stone, 0, 3.2, 0); const door = new THREE.Group(); gg.add(door); box(door, span - 1.4, 2.5, 0.45, iceM, 0, 1.3, 0); for (let i = 0; i < 9; i++) box(door, 0.22, 2.7, 0.6, stone, (i - 4) * (span - 2) / 8, 1.35, 0); box(door, span - 1.4, 0.2, 0.7, snowM, 0, 2.65, 0);
+  for (let d = -G.a; d <= G.b; d += 1.2){ const o = { x: G.x + G.px * d, z: G.z + G.pz * d, r: 0.75 }; obstacles.push(o); G.obs.push(o); }
+  const openGate = quiet => { Q.gate = true; for (const o of G.obs) o.x = 1e6; if (quiet){ door.position.y = -3.2; Q.open = 1; } else { toast('The sluice gate is opening. The river leads north.', 6000); for (const [f, t] of [[392, 0], [494, 0.35], [587, 0.7], [784, 1.1]]) bell(f, t, 0.14); chirp(true); } save(); if (Q.hud) Q.hud(); };
+  Q.gate = !!saved.gate; if (Q.gate) openGate(true);
+  const qEl = document.getElementById('quest'), hud = () => { Q.n = Q.lit.filter(Boolean).length; qEl.textContent = Q.gate ? 'The river is open' : `Lanterns ${Q.n}/${QL.length} · Sign ${Q.sign ? 'woken' : Math.round(Q.hits / Math.max(1, Q.pts.length) * 100) + '%'}`; }; Q.hud = hud; hud();
+  const check = () => { hud(); if (!Q.gate && Q.sign && Q.n === QL.length) openGate(false); };
+  Q.tick = dt => {
+    if (Q.gate && Q.open < 1){ Q.open = Math.min(1, Q.open + dt / 3); const e = Q.open * Q.open * (3 - 2 * Q.open); door.position.y = -3.2 * e; }
+    let best = -1, bestV = 0.25;
+    QL.forEach((L, i) => { if (Q.lit[i]) return; const dx = sk.x - L.cx, dz = sk.z - L.cz, d = Math.hypot(dx, dz);
+      if (d > L.max || d < 0.6){ Q.acc[i] *= Math.max(0, 1 - dt * 1.5); Q.lastA[i] = null; } else { const a = Math.atan2(dz, dx); if (Q.lastA[i] != null){ let da = a - Q.lastA[i]; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Q.acc[i] === 0 || Math.abs(Q.acc[i]) < 0.05) L.a0 = Q.lastA[i]; Q.acc[i] += da; } Q.lastA[i] = a; }
+      const pr = Math.abs(Q.acc[i]) / (TAU * 0.96); L.ring.material.opacity = 0.14 + 0.1 * Math.sin(idleT * 2 + i);
+      if (pr >= 1){ Q.lit[i] = true; Q.acc[i] = 0; show(L, true); bell([523, 587, 659, 784, 880, 988, 1047, 1175][Q.lit.filter(Boolean).length - 1] || 880); chirp(true); for (let k = 0; k < 14; k++) spawnP(L.x, 2.3, L.z, rnd(-1.5, 1.5), rnd(.5, 2.5), rnd(-1.5, 1.5)); save(); check(); }
+      else if (Math.abs(Q.acc[i]) > bestV){ bestV = Math.abs(Q.acc[i]); best = i; } });
+    if (best < 0){ arc.visible = false; arcK = -9; } else { const L = QL[best], ac = Q.acc[best]; if (Q.act !== best || Math.abs(ac - arcK) > 0.06){ Q.act = best; arcK = ac; arc.geometry.dispose(); const st = Math.min(-L.a0, -L.a0 - ac); arc.geometry = new THREE.RingGeometry(L.rr - 0.16, L.rr + 0.16, 48, 1, st, Math.min(TAU, Math.abs(ac))); arc.position.set(L.cx, 0.034, L.cz); } arc.visible = true; }
+    if (!Q.sign && sk.speed > 0.5){ let ch = false; for (let i = 0; i < Q.pts.length; i++){ if (Q.hit[i]) continue; const p = Q.pts[i]; if (Math.abs(sk.x - p[0]) < 1.7 && Math.hypot(sk.x - p[0], sk.z - p[1]) < 1.7){ Q.hit[i] = true; Q.hits++; dot(i, true); ch = true; } }
+      if (ch){ if (Q.hits % 8 === 0) bell(660 + Q.hits * 6, 0, 0.05); if (Q.hits >= Q.pts.length * 0.93){ Q.sign = true; Q.pts.forEach((p, i) => { Q.hit[i] = true; dot(i, true); }); toast('The sign under the ice is awake'); bell(659); bell(988, 0.25); chirp(true); save(); } check(); } }
+  };
+}
+
 /* ---------- loop ---------- */
 function tick(dt){
   if (!(dt > 0)) return;
@@ -958,7 +1007,7 @@ function tick(dt){
   const n = dt > 0.012 ? 2 : 1; for (let i = 0; i < n; i++){ physics(dt / n); trails(); }
   companion(dt);
   for (const p of parts){ if (!p.on) continue; p.life -= dt; if (p.life <= 0){ p.on = false; p.m.visible = false; continue; } const u = 1 - p.life / p.max; p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt); if (p.m.position.y < 0.04){ p.m.position.y = 0.04; p.v.set(0, 0, 0); } p.m.scale.setScalar(p.s * 2.4 * (1 + p.grow * u)); p.m.material.opacity = p.a * Math.min(1, (1 - u) * 2.5); }
-  pose(dt);
+  pose(dt); Q.tick(dt);
   if (MP.on && MP.last){ const p = MP.last, now = performance.now(), age = Math.min(0.3, (now - MP.at) / 1000), k = Math.min(1, dt * 12), f = p[6] | 0; let dh = p[4] - ot.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     ot.vx = p[2]; ot.vz = p[3]; ot.x += (p[0] + p[2] * age - ot.x) * k; ot.z += (p[1] + p[3] * age - ot.z) * k; ot.h += dh * k; ot.turnVel = p[5] || 0; ot.lat = p[7] || 0; ot.speed = Math.hypot(ot.vx, ot.vz);
     ot.pushing = !!(f & 1); ot.stop = !!(f & 2); ot.spin = f & 4 ? 1 : 0; ot.onSnow = !!(f & 8); ot.stopSide = f & 16 ? 1 : -1; if (ot.pushing) ot.stride += dt * CONFIG.strideHz * PI;
@@ -981,7 +1030,8 @@ function render(){
   if (lens){ postMat.uniforms.band.value = CONFIG.focusBand; camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
 }
-api = window.__ip = { MP, ot, OT, CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
+api = window.__ip = { Q, QL, MP, ot, OT, CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = ZOOMS[i]; }, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
+  sim(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); },
   step(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); render(); } };
 let last = performance.now(), fAcc = 0, fN = 0, fps = 0;
 function frame(now){
