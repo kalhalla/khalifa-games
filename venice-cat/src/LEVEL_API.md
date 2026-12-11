@@ -156,3 +156,11 @@ The printed log shows where the cat ended after each step. Use it to debug. The 
 
 ## decorate(api)
 Optional. Called once after everything else is built. `api` has `THREE`, `group` (add meshes to it), `M(color, opts)` material, `lookMat(look)`, `box(x0, x1, y0, y1, z0, z1, material, { cast })` (visual only), `cyl(x, y0, z, rTop, rBot, h, segments, material)`, `blob(sx, sy, sz, material, detail)` (returns a mesh; add it to `api.group` and set its position), `rod(vecA, vecB, radius, material)`, `stripeTex(colA, colB)`, `makeSolid(def)`, `makeHuman(look)` (returns `{ root }`; a static extra person), `R(a, b)` seeded random. Use it for statues, flags, flower boxes, lanterns, signs. Keep it small.
+
+## Optional looks added in v0.5
+The engine's look parts accept extra optional fields, all with sensible defaults, documented in the comment block at the top of each file in `engine/`:
+- buildings (`engine/buildings.js`): `style`, `seed`, `trim`, `tiles`, `ridge`, `arches`, `balcony`, `auto`, `sign`, `chimneys`, `extras`, `lit`.
+- solids, decor, movers and the level (`engine/decor.js`): level `quaySteps`, `drains`; solid `batch`, `valance`; stall `cloth`; lamp `arms`, `lit`; well `arch`; barrel `color`; post `rope`; boat `style`, `color`; bridge `look`; cafe `color`; tree `pit`; chimney `color`, `h`; mover `wake`.
+- people `look` (`engine/people_rig.js`): `build`, `age`, `hairStyle`, `beard`, `stripes`, `sash`, `ribbon`, `coat`, `cloak`, `ruff`, `maskStyle`, `dress`, `shawl`, `sleeves`; dogs `patch`, `collar`, `ears`.
+- people behaviour looks (`engine/people_life.js`): sleeper `seated: false`, `chair: false`; walker `gait`.
+A solid that a trigger removes or slides must keep its own mesh: the engine does this by name automatically; set `batch: false` on any other solid that must stay separate.

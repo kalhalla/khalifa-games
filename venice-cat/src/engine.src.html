@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Venice Cat v0.4</title>
-<meta name="claude:search" content="Venice Cat (working title), prototype v0.4. A 3D browser game for a portrait phone: you are a stray cat pulling small heists across the districts of Venice. Drag to walk, tap to pounce, knock things over to distract shopkeepers, hop gondolas, bridges and rooftops, and carry the loot to the getaway spot. Miniature long-lens look, cosy mischief and puzzle game.">
+<title>Venice Cat v0.5</title>
+<meta name="claude:search" content="Venice Cat (working title), prototype v0.5. A 3D browser game for a portrait phone: you are a stray cat pulling small heists across the districts of Venice. Drag to walk, tap to pounce, knock things over to distract shopkeepers, hop gondolas, bridges and rooftops, and carry the loot to the getaway spot. Miniature long-lens look, cosy mischief and puzzle game.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#2a2622;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -54,11 +54,11 @@ window.addEventListener('error',function(e){var el=document.getElementById('err'
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 /* ============================================================
-   VENICE CAT (working title) v0.4
+   VENICE CAT (working title) v0.5
    Every tunable number lives here.
    ============================================================ */
 const CONFIG = {
-  version: '0.4',
+  version: '0.5',
   maxPixelRatio: 2,
   audio: { volume: 0.5 },
   cam: {
@@ -256,33 +256,6 @@ const woodTex = canvasTex(128, 128, (g, w, h) => {
 function stripeTex(a, b) {
   return canvasTex(128, 32, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? a : b; g.fillRect(i * 16, 0, 16, h); } });
 }
-function facadeTex(wu, hu, base, o = {}) {
-  const px = 64;
-  return canvasTex(Math.round(wu * px), Math.round(hu * px), (g, w, h) => {
-    g.fillStyle = base; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) {
-      g.fillStyle = `rgba(${rng() < .5 ? '255,240,215' : '90,50,30'},${R(.03, .09)})`;
-      g.fillRect(R(0, w), R(0, h), R(20, 120), R(10, 70));
-    }
-    const gr = g.createLinearGradient(0, h - 46, 0, h);
-    gr.addColorStop(0, 'rgba(70,60,50,0)'); gr.addColorStop(1, 'rgba(70,60,50,.45)');
-    g.fillStyle = gr; g.fillRect(0, h - 46, w, 46);
-    for (const win of (o.windows || [])) {
-      const cx = win.x * px, top = h - (win.y + win.h) * px, ww = win.w * px, wh = win.h * px;
-      g.fillStyle = '#efe7d6'; g.fillRect(cx - ww / 2 - 5, top - 5, ww + 10, wh + 10);
-      g.fillStyle = '#2c2b33'; g.fillRect(cx - ww / 2, top, ww, wh);
-      g.fillStyle = o.shutter || '#3f6b52';
-      g.fillRect(cx - ww / 2 - ww * 0.48, top, ww * 0.45, wh); g.fillRect(cx + ww / 2 + ww * 0.03, top, ww * 0.45, wh);
-      g.fillStyle = '#efe7d6'; g.fillRect(cx - ww / 2 - 10, top + wh + 3, ww + 20, 7);
-    }
-    for (const d of (o.doors || [])) {
-      const cx = d.x * px, dw = d.w * px, dh = d.h * px;
-      g.fillStyle = '#efe7d6'; g.fillRect(cx - dw / 2 - 6, h - dh - 6, dw + 12, dh + 6);
-      g.fillStyle = '#4a3324'; g.fillRect(cx - dw / 2, h - dh, dw, dh);
-      g.fillStyle = '#d8b24a'; g.fillRect(cx + dw / 2 - 12, h - dh / 2, 5, 5);
-    }
-  });
-}
 const dotTex = canvasTex(64, 64, (g) => {
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.6, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -292,38 +265,11 @@ const dotTex = canvasTex(64, 64, (g) => {
 /* ---------------- districts: building a level from data ---------------- */
 const LEVELS = window.VENICE_LEVELS || [];
 let L = null, levelIndex = 0;
+const riders = [];
 let waters = [], zones = {}, flags = {}, triggers = [], pending = [], movers = [], slides = [], washing = [], trees = [], goal = null, floorS = null;
 const shared = m => { m.userData.shared = true; return m; };
 const stone = shared(M('#d9d2c2')), wood = shared(M('#ffffff', { map: woodTex })), iron = shared(M('#3a3a40'));
-const paveTile = canvasTex(512, 512, (g, w, h) => {
-  g.fillStyle = '#b5a691'; g.fillRect(0, 0, w, h);
-  for (let y = 0, row = 0; y < h; y += 32, row++) {
-    let x = (row % 2) * -40;
-    while (x < w) { const sw = [64, 96, 128][(row * 7 + (x >> 5)) % 3]; g.fillStyle = `hsl(${R(28, 38)},${R(10, 18)}%,${R(58, 68)}%)`; g.fillRect(x + 1, y + 1, sw - 2, 30); x += sw; }
-  }
-  for (let i = 0; i < 26; i++) { const x = R(0, w), y = R(0, h), r = R(20, 70); const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rng() < .5 ? '60,45,30' : '255,245,225'},${R(.03, .08)})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
-}, [1, 1]);
-const plankTile = canvasTex(256, 256, (g, w, h) => { for (let x = 0; x < w; x += 32) { g.fillStyle = `hsl(30,${R(28, 38)}%,${R(42, 54)}%)`; g.fillRect(x + 1, 0, 30, h); } }, [1, 1]);
-const waterTex = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#4f927e'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${rng() < .6 ? '190,235,215' : '25,70,60'},${R(.08, .22)})`; g.fillRect(R(0, w), R(0, h), R(14, 60), R(2, 5)); }
-}, [40, 40]);
-const waterMat = shared(new THREE.MeshPhongMaterial({ color: '#ffffff', map: waterTex, shininess: 40, specular: '#55776a' }));
-const groundMat = shared(M('#ffffff', { map: paveTile, flatShading: false }));
-const MATS = {};
-function lookMat(look) {
-  look = look || 'stone';
-  if (MATS[look]) return MATS[look];
-  const aw = { red: '#c2452f', green: '#2f6b55', blue: '#3b6a9a', yellow: '#d9a93a', purple: '#6d4a8a', black: '#2b2a2e' };
-  let m;
-  if (look === 'wood' || look === 'crate') m = M('#ffffff', { map: woodTex });
-  else if (look === 'plank') m = M('#ffffff', { map: plankTile, flatShading: false });
-  else if (look === 'tile') { const t = roofTex.clone(); t.needsUpdate = true; t.repeat.set(2, 2); m = M('#ffffff', { map: t, flatShading: false }); }
-  else if (look.startsWith('awning')) m = M('#ffffff', { map: stripeTex(aw[look.split(':')[1]] || aw.red, '#f4ecd8'), flatShading: false });
-  else if (look[0] === '#') m = M(look);
-  else m = M({ stone: '#d9d2c2', marble: '#efeae0', brick: '#b5654a', iron: '#3a3a40', hedge: '#4e7a48', gold: '#e2b93b', rope: '#c9b48a', glass: '#9fc9d4', dark: '#3a3028' }[look] || '#d9d2c2', look === 'gold' ? { emissive: '#6b4e00' } : {});
-  return MATS[look] = shared(m);
-}
+/*PART:decor*/
 function inWater(x, z) { for (const w of waters) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) return true; return false; }
 // a solid box the cat can stand on; def: {x0,x1,y0,y1,z0,z1,look,name,tap,bouncy,npcPass}
 function makeSolid(d) {
@@ -331,8 +277,8 @@ function makeSolid(d) {
   const s = addSolid(d.x0, d.x1, y0, d.y1, d.z0, d.z1, d.name, d.tap);
   s.bouncy = d.bouncy || 0; s.npcPass = !!d.npcPass; s.mesh = null;
   if (d.look !== 'none') {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(d.x1 - d.x0, d.y1 - y0, d.z1 - d.z0), lookMat(d.look));
-    m.position.set((d.x0 + d.x1) / 2, (y0 + d.y1) / 2, (d.z0 + d.z1) / 2); m.castShadow = d.cast !== false; m.receiveShadow = true;
+    const m = solidLook(d, y0);                       // decor part: an object centred on the box centre
+    m.position.set((d.x0 + d.x1) / 2, (y0 + d.y1) / 2, (d.z0 + d.z1) / 2);
     levelGroup.add(m); s.mesh = m;
   }
   return s;
@@ -352,136 +298,12 @@ function removeSolid(s) {
   const i = solids.indexOf(s); if (i < 0) return; solids.splice(i, 1);
   if (s.mesh) { s.mesh.visible = false; v3.set((s.x0 + s.x1) / 2, s.y1, (s.z0 + s.z1) / 2); emit(v3, 6, '#efe6d2', { speed: 1.2, up: 0.8, life: 0.4, size: 0.25, grow: 1.5 }); }
 }
+// a building is a solid block (collision, fixed here) plus its look (buildings part)
 function building(d) {
-  const { x0, x1, z0, z1, h } = d, wall = d.wall || '#d9b98c';
-  const wm = M(wall);
-  const top = roofTex.clone(); top.needsUpdate = true; top.repeat.set((x1 - x0) / 2, (z1 - z0) / 2);
-  const fo = (d.windows || d.doors) ? d : null;
-  const front = fo ? M('#ffffff', { map: facadeTex(x1 - x0, h, wall, fo), flatShading: false }) : wm;
-  const roof = d.roof === 'flat' ? M('#b9ab98') : M('#ffffff', { map: top, flatShading: false });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), [wm, wm, roof, wm, front, wm]);
-  m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); m.castShadow = true; m.receiveShadow = true; levelGroup.add(m);
-  const s = addSolid(x0, x1, 0, h, z0, z1, d.name); s.mesh = null; s.bouncy = 0; s.npcPass = false;
-  if (d.roof !== 'flat' && d.ridge !== false) box(x0 + 0.15, x1 - 0.15, h, h + 0.1, (z0 + z1) / 2 - 0.12, (z0 + z1) / 2 + 0.12, lookMat('#9c4a30'), { cast: false });
+  const s = addSolid(d.x0, d.x1, 0, d.h, d.z0, d.z1, d.name); s.mesh = null; s.bouncy = 0; s.npcPass = false;
+  buildingLook(d);
 }
-function washLine(a, b, n) {
-  const pts = [];
-  for (let i = 0; i <= 6; i++) { const k = i / 6; const p = a.clone().lerp(b, k); p.y -= Math.sin(k * Math.PI) * 0.25; pts.push(p); }
-  for (let i = 0; i < 6; i++) rod(pts[i], pts[i + 1], 0.012, lookMat('#f2ead8'));
-  const dir = b.clone().sub(a); const yaw = Math.atan2(dir.x, dir.z) + Math.PI / 2;
-  const cols = ['#f4efe6', '#d9604a', '#e9c46a', '#5c8fb3', '#f4efe6', '#8fb38a', '#e7a0a0'];
-  for (let i = 0; i < n; i++) {
-    const k = (i + 0.7 + R(-.2, .2)) / (n + 0.6); const p = a.clone().lerp(b, k); p.y -= Math.sin(k * Math.PI) * 0.25;
-    const w = R(.35, .6), h = R(.4, .7);
-    const geo = new THREE.PlaneGeometry(w, h); geo.translate(0, -h / 2, 0);
-    const m = new THREE.Mesh(geo, lookMat(cols[i % cols.length])); m.material.side = THREE.DoubleSide;
-    m.position.copy(p); m.rotation.y = yaw; m.castShadow = true; levelGroup.add(m);
-    washing.push({ m, ph: R(0, 6) });
-  }
-}
-function boatHull(len, parent, col) {
-  const g = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.3, len, 5), lookMat(col || '#22201f'));
-  hull.rotation.x = Math.PI / 2; hull.scale.set(1, 1, 0.45); hull.position.y = -0.22; hull.castShadow = true; g.add(hull);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, len * 0.22), lookMat('#8b2f2a')); seat.position.y = -0.02; g.add(seat);
-  (parent || levelGroup).add(g); return g;
-}
-// ready-made street furniture. Each kind may add solids.
-function buildDecor(d) {
-  const k = d.kind, x = d.x, z = d.z;
-  if (k === 'well') {
-    cyl(x, 0, z, 0.92, 0.95, 0.12, 8, stone); cyl(x, 0.12, z, 0.5, 0.56, 0.73, 8, stone); cyl(x, 0.8, z, 0.44, 0.44, 0.06, 8, iron);
-    makeSolid({ x0: x - 0.9, x1: x + 0.9, y1: 0.12, z0: z - 0.9, z1: z + 0.9, look: 'none', name: 'step' });
-    makeSolid({ x0: x - 0.5, x1: x + 0.5, y1: 0.85, z0: z - 0.5, z1: z + 0.5, look: 'none', name: d.name || 'well' });
-  } else if (k === 'barrel') {
-    cyl(x, 0, z, 0.3, 0.26, 0.8, 8, lookMat('#8a5d3a'));
-    makeSolid({ x0: x - 0.3, x1: x + 0.3, y1: 0.8, z0: z - 0.3, z1: z + 0.3, look: 'none', name: d.name || 'barrel' });
-  } else if (k === 'stall') {
-    const w = d.w || 2, st = 'awning:' + (d.stripe || 'red'), tw = lookMat('#8a5d3a');
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.84, 0.9), [tw, tw, lookMat('#dcecf0'), tw, lookMat(st), tw]);
-    m.position.set(x, 0.42, z); m.castShadow = true; m.receiveShadow = true; levelGroup.add(m);
-    const s = addSolid(x - w / 2, x + w / 2, 0, 0.84, z - 0.45, z + 0.45, d.name || 'table'); s.mesh = null; s.bouncy = 0; s.npcPass = false;
-    if (d.canopy !== false) {
-      makeSolid({ x0: x - w / 2 - 0.3, x1: x + w / 2 + 0.3, y0: 2.02, y1: 2.1, z0: z - 1.85, z1: z - 0.85, look: st, name: (d.name || 'table') + 'Canopy', bouncy: d.bouncy || 0 });
-      for (const [px, pz] of [[-1, -1.8], [1, -1.8], [-1, -0.9], [1, -0.9]]) cyl(x + px * (w / 2 + 0.25), 0, z + pz, 0.035, 0.035, 2.02, 5, lookMat('#6b4a30'));
-    }
-    const wc = { fish: '#b9a7a2', fruit: '#e0903a', bread: '#d9b070', masks: '#f2efe8', cheese: '#f0d060', veg: '#6f9a4a' }[d.wares];
-    if (wc) for (const [ox, oz] of [[-0.7, -0.15], [-0.5, 0.15], [0.6, -0.2], [0.75, 0.12]]) { const b = blob(0.1, 0.06, 0.16, lookMat(wc), 0); b.position.set(x + ox * w / 2, 0.9, z + oz); b.rotation.y = ox * 3; levelGroup.add(b); }
-  } else if (k === 'lamp') {
-    const h = d.h || 3.2; cyl(x, 0, z, 0.05, 0.08, h, 6, iron);
-    makeSolid({ x0: x - 0.15, x1: x + 0.15, y1: h + 0.1, z0: z - 0.15, z1: z + 0.15, look: 'none', name: 'lamp', tap: false });
-    const lan = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.28), lookMat('lantern')); lan.material = MATS.lanternLit || (MATS.lanternLit = shared(M('#ffd98a', { emissive: '#ffb347', emissiveIntensity: 0.9 })));
-    lan.position.set(x, h + 0.18, z); lan.castShadow = true; levelGroup.add(lan);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.18, 4), iron); cap.position.set(x, h + 0.45, z); cap.rotation.y = Math.PI / 4; levelGroup.add(cap);
-  } else if (k === 'post') {            // mooring post: a perch only a cat can use
-    const h = d.h === undefined ? 0.9 : d.h, t = stripeTex(d.color || '#c2452f', '#f4ecd8'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); t.rotation = 0.6;
-    cyl(x, W.waterY - 0.4, z, 0.2, 0.2, h - W.waterY + 0.4, 8, M('#ffffff', { map: t, flatShading: false }));
-    makeSolid({ x0: x - 0.22, x1: x + 0.22, y0: W.waterY - 0.4, y1: h, z0: z - 0.22, z1: z + 0.22, look: 'none', name: d.name || 'post', npcPass: true });
-  } else if (k === 'pole') {            // tall thin mooring pole, decoration only
-    const h = d.h || 2.6, t = stripeTex(d.color || '#c2452f', '#f4ecd8'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); t.rotation = 0.6;
-    cyl(x, W.waterY - 0.4, z, 0.09, 0.11, h + 1, 7, M('#ffffff', { map: t, flatShading: false }));
-    const knob = blob(0.13, 0.13, 0.13, lookMat('gold'), 0); knob.position.set(x, W.waterY + 0.6 + h + 0.05, z); levelGroup.add(knob);
-  } else if (k === 'boat') {            // moored boat: a floating step
-    const len = d.len || 4.2, ax = d.axis === 'x', g = boatHull(len, null, d.color); g.position.set(x, W.waterY + 0.38, z); if (ax) g.rotation.y = Math.PI / 2;
-    makeSolid({ x0: x - (ax ? len * 0.42 : 0.42), x1: x + (ax ? len * 0.42 : 0.42), y0: W.waterY - 0.2, y1: W.waterY + 0.38, z0: z - (ax ? 0.42 : len * 0.42), z1: z + (ax ? 0.42 : len * 0.42), look: 'none', name: d.name || 'boat', npcPass: true });
-  } else if (k === 'bridge') {          // stepped bridge. axis 'x': you cross walking east-west. Must overlap each bank by about 1 unit.
-    const h = d.h || 1.0, ax = d.axis !== 'z', n = Math.ceil(h / 0.25), sd = 0.3, a0 = ax ? d.x0 : d.z0, a1 = ax ? d.x1 : d.z1, look = d.look || 'stone', name = d.name || 'bridge';
-    const mk = (p0, p1, y0, y1) => makeSolid(ax ? { x0: p0, x1: p1, y0, y1, z0: d.z0, z1: d.z1, look, name, npcPass: false } : { x0: d.x0, x1: d.x1, y0, y1, z0: p0, z1: p1, look, name });
-    for (let i = 0; i < n - 1; i++) { const y = (i + 1) * h / n; mk(a0 + i * sd, a0 + (i + 1) * sd, 0, y); mk(a1 - (i + 1) * sd, a1 - i * sd, 0, y); }
-    mk(a0 + (n - 1) * sd, a1 - (n - 1) * sd, h - 0.24, h);
-    const pm = lookMat('marble');
-    if (ax) { box(a0, a1, h, h + 0.14, d.z0 - 0.08, d.z0 + 0.06, pm, { cast: false }); box(a0, a1, h, h + 0.14, d.z1 - 0.06, d.z1 + 0.08, pm, { cast: false }); }
-    else { box(d.x0 - 0.08, d.x0 + 0.06, h, h + 0.14, a0, a1, pm, { cast: false }); box(d.x1 - 0.06, d.x1 + 0.08, h, h + 0.14, a0, a1, pm, { cast: false }); }
-  } else if (k === 'tree') {
-    const th = d.h || 3.6; cyl(x, 0, z, 0.1, 0.14, th * 0.4, 5, lookMat('#5d4630'));
-    const crown = blob(th * 0.26, th * 0.42, th * 0.26, lookMat('hedge'), 1); crown.position.set(x, th * 0.68, z); levelGroup.add(crown); trees.push(crown);
-    makeSolid({ x0: x - 0.15, x1: x + 0.15, y1: th * 0.4, z0: z - 0.15, z1: z + 0.15, look: 'none', name: 'tree', tap: false });
-  } else if (k === 'washline') {
-    if (CONFIG.look.washing) washLine(new THREE.Vector3(...d.a), new THREE.Vector3(...d.b), d.n || 5);
-  } else if (k === 'chimney') {
-    cyl(x, d.y || 0, z, 0.22, 0.26, 0.8, 6, lookMat('#b06a4c'));
-  } else if (k === 'cafe') {            // round café table with two chairs
-    cyl(x, 0, z, 0.06, 0.2, 0.7, 6, iron); cyl(x, 0.7, z, 0.42, 0.42, 0.05, 10, lookMat('marble'));
-    makeSolid({ x0: x - 0.38, x1: x + 0.38, y1: 0.75, z0: z - 0.38, z1: z + 0.38, look: 'none', name: d.name || 'cafe' });
-    for (const sx of [-1, 1]) { box(x + sx * 0.75 - 0.2, x + sx * 0.75 + 0.2, 0, 0.42, z - 0.2, z + 0.2, lookMat('#7a5a3c')); box(x + sx * 0.95 - 0.03, x + sx * 0.95 + 0.03, 0.42, 0.9, z - 0.2, z + 0.2, lookMat('#7a5a3c')); makeSolid({ x0: x + sx * 0.75 - 0.2, x1: x + sx * 0.75 + 0.2, y1: 0.42, z0: z - 0.2, z1: z + 0.2, look: 'none', name: 'chair' }); }
-  } else if (k === 'bench') {
-    const ax = d.axis === 'z'; makeSolid({ x0: x - (ax ? 0.25 : 0.9), x1: x + (ax ? 0.25 : 0.9), y1: 0.45, z0: z - (ax ? 0.9 : 0.25), z1: z + (ax ? 0.9 : 0.25), look: d.look || 'stone', name: d.name || 'bench' });
-  } else if (k === 'fountain') {
-    cyl(x, 0, z, 1.2, 1.25, 0.5, 8, stone); cyl(x, 0.5, z, 1.0, 1.0, 0.02, 8, waterMat); cyl(x, 0, z, 0.2, 0.26, 1.5, 6, stone); cyl(x, 1.5, z, 0.5, 0.3, 0.14, 8, stone);
-    makeSolid({ x0: x - 1.1, x1: x + 1.1, y1: 0.5, z0: z - 1.1, z1: z + 1.1, look: 'none', name: d.name || 'fountain' });
-    makeSolid({ x0: x - 0.4, x1: x + 0.4, y1: 1.64, z0: z - 0.4, z1: z + 0.4, look: 'none', name: (d.name || 'fountain') + 'Top' });
-  }
-}
-function buildGround() {
-  const B = L.bounds, xs = new Set([B.x0, B.x1]), zs = new Set([B.z0, B.z1]);
-  for (const w of waters) { xs.add(clamp(w.x0, B.x0, B.x1)); xs.add(clamp(w.x1, B.x0, B.x1)); zs.add(clamp(w.z0, B.z0, B.z1)); zs.add(clamp(w.z1, B.z0, B.z1)); }
-  const X = [...xs].sort((a, b) => a - b), Z = [...zs].sort((a, b) => a - b), pos = [], uv = [], nrm = [], idx = [];
-  const wet = (i, j) => i >= 0 && j >= 0 && i < X.length - 1 && j < Z.length - 1 && inWater((X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2);
-  const quay = lookMat('#8f8676'), edge = lookMat('#ece5d6');
-  for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) {
-    if (wet(i, j)) continue;
-    const x0 = X[i], x1 = X[i + 1], z0 = Z[j], z1 = Z[j + 1], o = pos.length / 3;
-    pos.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x1, 0, z0); for (let q = 0; q < 4; q++) nrm.push(0, 1, 0);
-    uv.push(x0 / 8, z0 / 8, x0 / 8, z1 / 8, x1 / 8, z1 / 8, x1 / 8, z0 / 8); idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    if (wet(i - 1, j)) { box(x0 - 0.1, x0, -1.4, -0.001, z0, z1, quay, { cast: false }); box(x0, x0 + 0.22, 0, 0.012, z0, z1, edge, { cast: false }); }
-    if (wet(i + 1, j)) { box(x1, x1 + 0.1, -1.4, -0.001, z0, z1, quay, { cast: false }); box(x1 - 0.22, x1, 0, 0.012, z0, z1, edge, { cast: false }); }
-    if (wet(i, j - 1)) { box(x0, x1, -1.4, -0.001, z0 - 0.1, z0, quay, { cast: false }); box(x0, x1, 0, 0.012, z0, z0 + 0.22, edge, { cast: false }); }
-    if (wet(i, j + 1)) { box(x0, x1, -1.4, -0.001, z1, z1 + 0.1, quay, { cast: false }); box(x0, x1, 0, 0.012, z1 - 0.22, z1, edge, { cast: false }); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  const land = new THREE.Mesh(g, groundMat); land.receiveShadow = true; levelGroup.add(land);
-  const big = new THREE.Mesh(new THREE.PlaneGeometry(B.x1 - B.x0 + 80, B.z1 - B.z0 + 80), waterMat); big.rotation.x = -Math.PI / 2; big.position.set((B.x0 + B.x1) / 2, W.waterY, (B.z0 + B.z1) / 2); big.receiveShadow = true; levelGroup.add(big);
-  if (L.outside !== 'water') {
-    const um = lookMat('#a59682'), mk = (x0, x1, z0, z1) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), um); p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); p.receiveShadow = true; levelGroup.add(p); };
-    mk(B.x0 - 40, B.x0, B.z0 - 40, B.z1 + 40); mk(B.x1, B.x1 + 40, B.z0 - 40, B.z1 + 40); mk(B.x0, B.x1, B.z0 - 40, B.z0); mk(B.x0, B.x1, B.z1, B.z1 + 40);
-  }
-  const gm = { grass: '#7d9a5a', stone: '#d8d0bf', terracotta: '#b9785a', sand: '#d9c79a', dark: '#8d8274', carpet: '#8b2f3a' };
-  for (const p of (L.ground || [])) {
-    const mat = p.type === 'wood' ? lookMat('plank') : lookMat(p.color || gm[p.type] || '#d8d0bf');
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.x1 - p.x0, p.z1 - p.z0), mat); m.rotation.x = -Math.PI / 2; m.position.set((p.x0 + p.x1) / 2, 0.008, (p.z0 + p.z1) / 2); m.receiveShadow = true; levelGroup.add(m);
-  }
-}
+/*PART:buildings*/
 const SKIES = {
   day:   { bg: '#bfae93', sun: '#ffdcae', sunI: 3.0, sky: '#fff3dc', gnd: '#8a7460', skyI: 1.5, dir: [-9, 15, 8] },
   gold:  { bg: '#c9a878', sun: '#ffc27a', sunI: 3.2, sky: '#ffe2b8', gnd: '#8a6a50', skyI: 1.2, dir: [-12, 9, 7] },
@@ -553,15 +375,8 @@ function makeMover(d) {
   const pts = d.path.map(P3), c = pts[0], sx = (d.size ? d.size[0] : 0.84) / 2, sz = (d.size ? d.size[1] : 3.4) / 2, look = d.look || 'gondola';
   const s = makeSolid({ x0: c.x - sx, x1: c.x + sx, y0: c.y - 0.3, y1: c.y, z0: c.z - sz, z1: c.z + sz, look: 'none', name: d.id, npcPass: true });
   const g = new THREE.Group(); g.position.set(c.x, c.y, c.z); levelGroup.add(g); s.mesh = g;
-  if (look === 'gondola' || look === 'barge') {
-    const h = boatHull(Math.max(sx, sz) * 2.4, g, look === 'barge' ? '#5a4632' : d.color); if (sx > sz) h.rotation.y = Math.PI / 2;
-    if (look === 'barge') h.scale.set(sx > sz ? 1 : 1.6, 1, sx > sz ? 1.6 : 1);
-  } else {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sx * 2, look === 'basket' ? 0.5 : 0.14, sz * 2), lookMat(look === 'basket' ? '#b58a55' : look === 'crate' ? 'crate' : look === 'plank' ? 'plank' : look));
-    m.position.y = look === 'basket' ? -0.25 : -0.07; m.castShadow = true; m.receiveShadow = true; g.add(m);
-    if (look === 'basket' || d.rope) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 8, 4), lookMat('rope')); r.position.y = 4; g.add(r); }
-  }
-  if (d.rider) { const hRig = makeHuman({ shirt: '#f4efe6', apron: '#22201f', hat: 'straw', tool: 'oar', ...(d.riderLook || {}) }); hRig.root.position.set(sx > sz ? -sx * 0.8 : 0, 0.02, sx > sz ? 0 : sz * 0.8); hRig.root.scale.setScalar(0.9); hRig.tool.visible = true; hRig.arms[1].rotation.x = -0.9; g.add(hRig.root); }
+  moverLook(d, g, sx, sz, look);                    // decor part
+  if (d.rider) { const hRig = makeHuman({ shirt: '#f4efe6', apron: '#22201f', hat: 'straw', tool: 'oar', ...(d.riderLook || {}) }); hRig.root.position.set(sx > sz ? -sx * 0.8 : 0, 0.02, sx > sz ? 0 : sz * 0.8); hRig.root.scale.setScalar(0.9); hRig.tool.visible = true; hRig.arms[1].rotation.x = -0.9; g.add(hRig.root); riders.push(hRig); }
   const m = { id: d.id, s, pts, i: 0, dir: 1, wait: d.startPause || 0, speed: d.speed || 1.2, pause: d.pause === undefined ? 1.5 : d.pause, loop: d.loop || 'pingpong', active: d.active !== false, pos: c.clone() };
   movers.push(m); return m;
 }
@@ -1157,59 +972,8 @@ function animateCat(dt) {
 /* ---------------- people, dogs and pigeons ---------------- */
 const npcs = [];
 const watch = { x: 0, z: 0, d: 1e9, shooD: 1e9 };   // what the cat's head and ears react to
-function makeHuman(look = {}) {
-  const g = new THREE.Group(), k = look.scale || 1;
-  const shirt = M(look.shirt || '#3d6f9a'), apron = M(look.apron || '#f2eee4'), skin = M(look.skin || '#e0aa88'), dark = M(look.hatColor || look.hair || '#3a2c24');
-  const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.3, look.skirt ? 0.5 : 0.4, 0.8, 7), apron); lower.position.y = 0.4; g.add(lower);
-  const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.31, 0.6, 7), shirt); upper.position.y = 1.1; g.add(upper);
-  if (look.bib !== false) { const bib = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.45, 0.05), apron); bib.position.set(0, 1.05, 0.28); g.add(bib); }
-  const head = new THREE.Group(); head.position.y = 1.62; g.add(head);
-  head.add(blob(0.2, 0.21, 0.2, skin));
-  const hat = look.hat || 'cap';
-  if (hat === 'cap') { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.09, 8), dark); cap.position.y = 0.17; head.add(cap); const brim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.16), dark); brim.position.set(0, 0.14, 0.2); head.add(brim); }
-  else if (hat === 'straw') { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 10), M(look.hatColor || '#e8d08a')); b.position.y = 0.16; head.add(b); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.12, 8), M(look.hatColor || '#e8d08a')); c.position.y = 0.22; head.add(c); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.04, 8), M('#c2452f')); r.position.y = 0.19; head.add(r); }
-  else if (hat === 'chef') { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.3, 8), M('#f6f3ec')); c.position.y = 0.3; head.add(c); }
-  else if (hat === 'bicorne') { const c = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.2, 3), M(look.hatColor || '#22222a')); c.position.y = 0.24; c.scale.z = 0.45; head.add(c); }
-  else if (hat === 'scarf') { const c = blob(0.215, 0.17, 0.215, M(look.hatColor || '#c2452f'), 1); c.position.set(0, 0.07, -0.03); head.add(c); }
-  else if (hat === 'hair') { const c = blob(0.215, 0.18, 0.22, dark, 1); c.position.set(0, 0.07, -0.04); head.add(c); }
-  else if (hat === 'veil') { const c = blob(0.23, 0.24, 0.24, M(look.hatColor || '#22222a'), 1); c.position.set(0, 0.03, -0.06); head.add(c); }
-  if (look.tash) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.05), M(look.hair || '#3a2c24')); t.position.set(0, -0.06, 0.19); head.add(t); }
-  if (look.mask) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.06), M(look.mask)); t.position.set(0, 0.04, 0.18); head.add(t); }
-  const nose = blob(0.04, 0.04, 0.05, skin, 0); nose.position.set(0, 0, 0.2); head.add(nose);
-  const arms = [];
-  for (const sx of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(sx * 0.34, 1.34, 0); g.add(piv);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.55, 6), shirt); arm.position.y = -0.27; piv.add(arm);
-    const hand = blob(0.08, 0.08, 0.08, skin, 0); hand.position.y = -0.58; piv.add(hand);
-    arms.push(piv);
-  }
-  const tool = new THREE.Group(); tool.position.y = -0.58; arms[1].add(tool);
-  const tk = look.tool || 'broom';
-  if (tk !== 'none') {
-    const len = tk === 'oar' ? 2.2 : tk === 'baguette' ? 0.7 : tk === 'pan' ? 0.5 : 1.3;
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(tk === 'baguette' ? 0.06 : 0.025, tk === 'baguette' ? 0.06 : 0.025, len, 5), M(tk === 'baguette' ? '#d9a860' : tk === 'pan' ? '#333' : '#b58a55')); stick.position.y = -len * 0.35; tool.add(stick);
-    if (tk === 'broom') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.1), M('#d9b04e')); b.position.y = -1.2; tool.add(b); }
-    if (tk === 'pan') { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 10), M('#333')); b.position.y = -0.62; b.rotation.x = Math.PI / 2; tool.add(b); }
-    if (tk === 'oar') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.03), M('#b58a55')); b.position.y = -1.7; tool.add(b); }
-    if (tk === 'brush') { const b = blob(0.07, 0.1, 0.07, M('#c2452f'), 0); b.position.y = -1.15; tool.add(b); }
-  }
-  tool.visible = false; g.scale.setScalar(k);
-  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
-  return { root: g, head, arms, tool };
-}
-function makeDog(look = {}) {
-  const g = new THREE.Group(), fur = M(look.color || '#b07a45'), dark = M('#3a2c24');
-  const body = blob(0.2, 0.2, 0.36, fur, 1); body.position.y = 0.42; g.add(body);
-  const head = new THREE.Group(); head.position.set(0, 0.62, 0.38); g.add(head);
-  head.add(blob(0.17, 0.16, 0.18, fur, 1)); const sn = blob(0.09, 0.08, 0.12, fur, 0); sn.position.set(0, -0.04, 0.17); head.add(sn); const no = blob(0.04, 0.035, 0.035, dark, 0); no.position.set(0, -0.02, 0.29); head.add(no);
-  for (const s of [-1, 1]) { const e = blob(0.06, 0.11, 0.04, dark, 0); e.position.set(s * 0.15, -0.02, -0.02); head.add(e); }
-  const legs = [];
-  for (const [lx, lz] of [[-0.12, 0.24], [0.12, 0.24], [-0.12, -0.24], [0.12, -0.24]]) { const p = new THREE.Group(); p.position.set(lx, 0.34, lz); const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.34, 5), fur); l.position.y = -0.17; p.add(l); g.add(p); legs.push(p); }
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.3, 5), fur); tail.geometry.translate(0, 0.15, 0); tail.position.set(0, 0.5, -0.34); tail.rotation.x = -0.7; g.add(tail);
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 8), M('#c2452f')); collar.position.set(0, 0.55, 0.26); collar.rotation.x = 1.1; g.add(collar);
-  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
-  return { root: g, head, legs, tail };
-}
+/*PART:people_rig*/
+/*PART:people_life*/
 // def: see LEVEL_API.md. kinds: keeper, walker, sleeper, dog, pigeons
 function spawnNpc(d) {
   if (d.x === undefined && d.path) d = { ...d, x: d.path[0][0], z: d.path[0][1] };
@@ -1219,7 +983,7 @@ function spawnNpc(d) {
     lookTime: d.lookTime || D.lookTime, chaseTime: d.chaseTime || D.chaseTime, giveUp: d.giveUp || D.giveUp, hear: d.hear === undefined ? D.hear : d.hear, lines: Object.assign({ shoo: 'Oi!', loot: 'Thief!', whack: 'Shoo!', hm: 'Hm.', up: 'Come down!', gone: 'Hmph.' }, d.lines || {}) };
   if (d.kind === 'pigeons') {
     n.r = d.r || 0.9; n.state = 'peck'; n.birds = []; n.root = new THREE.Group(); n.root.position.copy(n.pos); n.pos.y = d.y || 0; n.root.position.y = n.pos.y; levelGroup.add(n.root);
-    for (let i = 0; i < (d.n || 5); i++) { const b = new THREE.Group(), a = i * 2.4, rr = 0.2 + (i % 3) * 0.2; b.add(blob(0.07, 0.07, 0.11, M(i % 2 ? '#8a8f98' : '#b9bcc4'), 0)); const h = blob(0.04, 0.045, 0.045, M('#6f7480'), 0); h.position.set(0, 0.07, 0.08); b.add(h); b.position.set(Math.cos(a) * rr, 0.07, Math.sin(a) * rr); b.userData = { a, rr, ph: i * 1.7 }; b.traverse(m => { if (m.isMesh) m.castShadow = true; }); n.root.add(b); n.birds.push(b); }
+    for (let i = 0; i < (d.n || 5); i++) { const b = makeBird(i), a = i * 2.4, rr = 0.2 + (i % 3) * 0.2; b.position.set(Math.cos(a) * rr, 0.07, Math.sin(a) * rr); b.userData.a = a; b.userData.rr = rr; b.userData.ph = i * 1.7; n.root.add(b); n.birds.push(b); }
   } else if (d.kind === 'dog') {
     n.rig = makeDog(d.look); n.root = n.rig.root; levelGroup.add(n.root); n.state = 'rest'; n.leash = d.leash || 2.6; n.speed = d.speed || 4.0; n.likes = d.likes || ['ball', 'melon']; n.busy = 0;
     n.bubble = makeBubble('fm');
@@ -1232,7 +996,7 @@ function spawnNpc(d) {
     if (d.kind === 'walker') { n.path = (d.path || [[d.x, d.z]]).map(p => new THREE.Vector3(p[0], 0, p[1])); n.pi = 0; n.pdir = 1; n.state = 'walk'; n.pause = d.pause || 0.8; n.wait = 0; n.loop = d.loop || 'loop'; n.guardsLoot = d.guards === 'loot'; if (d.sight === undefined) n.sight = 4; if (d.noticeRadius === undefined) n.noticeRadius = 1.1; }
     if (d.kind === 'sleeper') { n.asleep = true; n.state = 'sleep'; n.wakeRadius = d.wakeRadius || 5; n.touchRadius = d.touchRadius || 0.9; n.awakeTime = d.awakeTime || 6; n.awake = 0; }
   }
-  npcs.push(n); return n;
+  npcs.push(n); dressNpc(n); return n;
 }
 function nSay(n, text, s = 1.6) { if (n.bubble) say(n.bubble, text, s); }
 function npcHear(n, x, z, loud, forced) {
@@ -1306,9 +1070,9 @@ function updateNpcs(dt) {
     n.moving = false; n.t += dt;
     const dCat = Math.hypot(c.pos.x - n.pos.x, c.pos.z - n.pos.z);
     if (n.kind === 'pigeons') {
-      if (n.state === 'fly') { for (const b of n.birds) { const u = b.userData; b.position.x += Math.cos(u.a) * 3.2 * dt; b.position.z += Math.sin(u.a) * 3.2 * dt; b.position.y += 3.6 * dt; b.scale.y = 1 + Math.sin(T * 40 + u.ph) * 0.5; } if (n.t > 1.3) { n.state = 'away'; n.t = 0; n.root.visible = false; } }
-      else if (n.state === 'away') { if (n.t > (n.def.returnAfter || 9) && dCat > 2.5) { n.state = 'peck'; n.root.visible = true; for (const b of n.birds) { const u = b.userData; b.position.set(Math.cos(u.a) * u.rr, 0.07, Math.sin(u.a) * u.rr); b.scale.y = 1; } } }
-      else for (const b of n.birds) { const u = b.userData; b.rotation.x = Math.max(0, Math.sin(T * 5 + u.ph)) * 0.7; b.rotation.y = u.a + Math.sin(T * 0.6 + u.ph) * 0.8; }
+      if (n.state === 'fly') { if (n.t > 1.3) { n.state = 'away'; n.t = 0; n.root.visible = false; } }
+      else if (n.state === 'away') { if (n.t > (n.def.returnAfter || 9) && dCat > 2.5) { n.state = 'peck'; n.root.visible = true; n.landed = true; } }
+      if (!headless) poseBirds(n, dt);                 // life part
       continue;
     }
     if (n.kind === 'dog') {
@@ -1330,10 +1094,7 @@ function updateNpcs(dt) {
       const lx = n.pos.x - n.home.x, lz = n.pos.z - n.home.z, ld = Math.hypot(lx, lz), lim = n.state === 'fetch' ? n.leash * 1.8 : n.leash;
       if (ld > lim) { n.pos.x = n.home.x + lx / ld * lim; n.pos.z = n.home.z + lz / ld * lim; }
       if (n.state === 'shoo' && dCat < watch.shooD) watch.shooD = dCat;
-      const g = n.root, run = n.moving;
-      g.position.set(n.pos.x, run ? Math.abs(Math.sin(n.phase * 1.4)) * 0.1 : 0, n.pos.z); g.rotation.y = n.yaw;
-      for (let i = 0; i < 4; i++) n.rig.legs[i].rotation.x = run ? Math.sin(n.phase * 1.4 + (i % 3 ? 0 : Math.PI)) * 0.9 : 0;
-      n.rig.tail.rotation.z = Math.sin(T * (n.busy > 0 || n.state === 'fetch' ? 18 : 5)) * 0.5; n.rig.head.rotation.x = n.busy > 0 && !run ? 0.5 : 0;
+      if (!headless) poseDog(n, dt);                   // life part
       continue;
     }
     // ---- people ----
@@ -1388,20 +1149,7 @@ function updateNpcs(dt) {
         break;
     }
     if (n.state === 'shoo' && dCat < watch.shooD) watch.shooD = dCat;
-    // pose
-    const g = n.root, Lh = n.rig.arms[0], Rh = n.rig.arms[1];
-    g.position.set(n.pos.x, n.moving ? Math.abs(Math.sin(n.phase)) * 0.05 : 0, n.pos.z);
-    g.rotation.set(n.state === 'sleep' ? 0.12 : 0, n.yaw, n.moving ? Math.sin(n.phase) * 0.07 : 0);
-    let lx = 0, lz = -0.25, rx = 0, rz = 0.25, hy = 0, hx = n.state === 'sleep' ? 0.55 + Math.sin(T * 1.2 + n.pos.x) * 0.06 : 0;
-    if (n.moving) { lx = Math.sin(n.phase) * 0.5; rx = -lx; }
-    if (n.state === 'look') { hy = Math.sin(n.t * 2.6) * 0.8; lx = -2.5; lz = 0.5; }
-    if (n.state === 'shoo' || n.state === 'gloat') { rx = -1.35 + Math.sin(T * 15) * 0.45; rz = 0.1; }
-    if (n.state === 'fume') { rx = -2.4 + Math.sin(T * 18) * 0.3; lx = -2.4 - Math.sin(T * 18) * 0.3; rz = 0.2; lz = -0.2; }
-    n.rig.tool.visible = n.state === 'shoo' || n.state === 'fume' || n.state === 'gloat' || !!n.def.showTool;
-    const k = Math.min(1, 14 * dt);
-    Lh.rotation.x += (lx - Lh.rotation.x) * k; Lh.rotation.z += (lz - Lh.rotation.z) * k;
-    Rh.rotation.x += (rx - Rh.rotation.x) * k; Rh.rotation.z += (rz - Rh.rotation.z) * k;
-    n.rig.head.rotation.y += (hy - n.rig.head.rotation.y) * k; n.rig.head.rotation.x += (hx - n.rig.head.rotation.x) * k;
+    if (!headless) poseHuman(n, dt, dCat);            // life part
   }
 }
 
@@ -1415,7 +1163,7 @@ function clearLevel() {
   levelGroup.traverse(o => { if (o.isMesh) { o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) if (m && !m.userData.shared) { if (m.map && m.map !== woodTex && m.map !== roofTex) m.map.dispose(); m.dispose(); } } });
   scene.remove(levelGroup); levelGroup = new THREE.Group(); scene.add(levelGroup);
   for (const n of npcs) if (n.bubble) n.bubble.el.remove();
-  solids.length = 0; props.length = 0; npcs.length = 0; movers.length = 0; slides.length = 0; pending.length = 0; washing.length = 0; trees.length = 0;
+  riders.length = 0; solids.length = 0; props.length = 0; npcs.length = 0; movers.length = 0; slides.length = 0; pending.length = 0; washing.length = 0; trees.length = 0;
   waters = []; zones = {}; flags = {}; triggers = []; goal = null;
   for (const p of parts) { p.life = 0; p.sp.visible = false; }
 }
@@ -1610,9 +1358,8 @@ function update(dt) {
   if (won && $('again').hidden && T - wonAt > CONFIG.win.againDelay) { $('again').hidden = false; $('next').hidden = levelIndex >= LEVELS.length - 1; }
   if (cardUntil && T > cardUntil) { cardUntil = 0; $('card').classList.remove('on'); }
   // dressing
-  waterTex.offset.y = T * 0.012; waterTex.offset.x = Math.sin(T * 0.3) * 0.01;
-  for (const w of washing) w.m.rotation.x = Math.sin(T * 1.3 + w.ph) * 0.12;
-  for (let i = 0; i < trees.length; i++) trees[i].rotation.z = Math.sin(T * 0.8 + i) * 0.03;
+  animateWorld(dt);                                 // decor part: water, washing, trees
+  for (const r of riders) poseRider(r, dt);         // life part: gondoliers
   arrow.visible = loot.state === 'carried' && !!goal;
   if (arrow.visible) { arrow.position.set((goal.x0 + goal.x1) / 2, goal.minY + 0.85 + Math.sin(T * 5) * 0.12, (goal.z0 + goal.z1) / 2); arrow.rotation.y = T * 2; }
   if (loot.state === 'home') { loot.mesh.position.y = loot.home.y + Math.abs(Math.sin(T * 2.2)) * 0.04; loot.mesh.rotation.y = Math.sin(T * 0.8) * 0.15; }
@@ -1690,7 +1437,7 @@ function runSolution(steps) {
   headless = false; ptr.bot = false; ptr.drag = false; ptr.ground = null;
   return { ok: fail === null && won, won, failedStep: fail, log, cat: [c.pos.x, c.pos.y, c.pos.z], loot: loot.state };
 }
-window.VC = { THREE, ptr, scene, CONFIG, cat, loot, props, npcs, movers, solids, lens, LEVELS, flags, resolveTap, tryPounce, update, render, loadLevel, runSolution, camera, floorAt, blockedAt, get level() { return L; }, get index() { return levelIndex; }, get won() { return won; }, get T() { return T; } };
+window.VC = { THREE, renderer, camBack, ptr, scene, CONFIG, cat, loot, props, npcs, movers, solids, lens, LEVELS, flags, resolveTap, tryPounce, update, render, loadLevel, runSolution, camera, floorAt, blockedAt, get level() { return L; }, get index() { return levelIndex; }, get won() { return won; }, get T() { return T; } };
 let first = 0;
 if (LEVELS.length === 0) { $('err').style.display = 'block'; $('err').textContent = 'No districts loaded.'; }
 else {

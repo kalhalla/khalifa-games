@@ -4,11 +4,17 @@
   python3 build.py                  -> ../index.html with every levels/NN_*.js, in order
   OUT=tmp python3 build.py levels/03_gondole.js   -> tmp/index.html with only that district
 
-engine.src.html is the engine. It has two placeholders, /*CAT_MODEL*/ and /*LEVELS*/.
+engine.src.html is the engine core. engine/*.js are its replaceable parts (looks and animation),
+inlined at /*PART:name*/. /*CAT_MODEL*/ and /*LEVELS*/ are filled from model/ and levels/.
 """
 import glob, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(here, 'engine.src.html'), encoding='utf-8').read()
+# the engine's replaceable parts: engine/<name>.js is inlined at /*PART:<name>*/
+for part in ('decor', 'buildings', 'people_rig', 'people_life'):
+    mark = '/*PART:%s*/' % part
+    assert src.count(mark) == 1, mark
+    src = src.replace(mark, open(os.path.join(here, 'engine', part + '.js'), encoding='utf-8').read())
 names = sys.argv[1:] or sorted(glob.glob(os.path.join(here, 'levels', '[0-9]*.js')))
 levels = '\n'.join(open(n, encoding='utf-8').read() for n in names)
 assert '</script' not in levels.lower(), 'a level file contains </script'

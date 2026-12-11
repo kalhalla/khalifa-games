@@ -1,5 +1,8 @@
 // Plays each district's `solution` with the in-game bot, in a headless browser.
-// usage: node test.mjs <id|number|all> [--shots] [--overview] [--log] [--view=x,z ...]
+// usage: node test.mjs <id|number|all> [--shots] [--overview] [--log] [--nosolve]
+//        [--view=x,z[,y] ...] [--dist=N] [--pitch=DEG] [--lensoff] [--eval='js run before the views']
+// --view puts the cat at x,z and takes the game view. --dist is the camera distance for views (game default 40;
+// 12 is a close-up). --pitch is degrees down from the horizon (game default 58; 25 shows facades and faces).
 // Run `python3 build.py` first (or use ./try.sh for one district). Needs `npm install` once.
 // Set CHROME to a Chrome or Chromium binary if it is not at /usr/bin/google-chrome.
 import { chromium } from 'playwright-core';
@@ -37,8 +40,19 @@ for (const id of todo) {
     await p.waitForTimeout(300); await p.screenshot({ path: `${shotDir}/${id}_plan.png` });
     await p.evaluate(i => { VC.camera.far = 120; VC.camera.near = 18; VC.camera.updateProjectionMatrix(); VC.lens.on = true; VC.loadLevel(i); }, i);
   }
+  const stats = await p.evaluate(() => { for (let k = 0; k < 3; k++) VC.update(1 / 60); const I = VC.renderer.info; I.autoReset = false; I.reset(); VC.render(); const s = `${I.render.triangles} triangles, ${I.render.calls} draw calls (both include the shadow pass)`; I.autoReset = true; return s; });
+  console.log(`[${id}] render cost at start: ${stats}`);
+  const opt = n => { const a = args.find(a => a.startsWith('--' + n + '=')); return a ? a.slice(n.length + 3) : null; };
+  if (args.some(a => a.startsWith('--view='))) await p.evaluate(([dist, pitch, lensoff, js]) => {
+    if (dist) { VC.CONFIG.cam.dist = +dist; VC.camera.near = Math.max(0.5, +dist * 0.3); VC.camera.updateProjectionMatrix(); }
+    if (pitch) { const a = +pitch * Math.PI / 180; VC.camBack.set(0, Math.sin(a), Math.cos(a)); }
+    if (lensoff || dist) VC.lens.on = false;
+    document.getElementById('card').style.display = 'none';
+    if (js) (0, eval)(js);
+  }, [opt('dist'), opt('pitch'), args.includes('--lensoff'), opt('eval')]);
   let vi = 0; for (const a of args.filter(a => a.startsWith('--view='))) { const [x, z, y] = a.slice(7).split(',').map(Number); await p.evaluate(([x, z, y]) => { VC.cat.pos.set(x, y || VC.floorAt(x, z, 99), z); VC.cat.state = 'ground'; for (let k = 0; k < 90; k++) VC.update(1 / 60); VC.render(); }, [x, z, y]); await p.waitForTimeout(250); await p.screenshot({ path: `${shotDir}/${id}_view${++vi}.png` }); }
-  if (vi) await p.evaluate(i => VC.loadLevel(i), i);
+  if (vi) await p.evaluate(i => { VC.CONFIG.cam.dist = 40; VC.camera.near = 18; VC.camera.updateProjectionMatrix(); VC.camBack.set(0, Math.sin(58 * Math.PI / 180), Math.cos(58 * Math.PI / 180)); VC.lens.on = true; VC.loadLevel(i); }, i);
+  if (args.includes('--nosolve')) { console.log(`=== ${id}: not played (--nosolve)`); continue; }
   const r = await p.evaluate(() => { try { return VC.runSolution(); } catch (e) { return { ok: false, error: e.message + '\n' + e.stack }; } });
   if (shots) await frame(`${id}_end`);
   allOk = allOk && r.ok;

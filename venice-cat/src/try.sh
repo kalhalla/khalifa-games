@@ -6,7 +6,7 @@ set -e
 cd "$(dirname "$0")"
 f="$1"; shift || true
 name=$(basename "$f" .js)
-export OUT=".tmp/$name"
+export OUT=".tmp/${TAG:+$TAG-}$name"
 node --check "$f"
 python3 build.py "$f" > /dev/null
 node --check "$OUT/engine.check.mjs"
