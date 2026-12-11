@@ -54,7 +54,7 @@ html.cg .tag{display:none}
 <button id="snd" type="button" aria-label="Sound on or off">&#128266;</button>
 <div id="coach"><span id="coachT"></span><button id="coachX" type="button" aria-label="Hide tips">&times;</button></div>
 <div id="lobby"><div class="lc">
-<div class="tag">Greybox prototype v4.6, co-op</div>
+<div class="tag">Greybox prototype v4.7, co-op</div>
 <h1>Belt Runners</h1>
 <div id="lbMain">
 <p>Harpoon a giant diamond, tether it, and haul it into the ship's open port. Gravity is almost nothing, so the rope is everything.</p>
@@ -69,6 +69,7 @@ html.cg .tag{display:none}
 <div id="lbSlots"></div>
 <p id="lbStat"></p>
 <button class="big" id="lbStart">Start the shift</button>
+<button class="ghost" id="lbDaily" hidden></button>
 <button class="ghost" id="lbBack">Back</button>
 </div>
 <div id="lbJoin" hidden>
@@ -88,14 +89,16 @@ html.cg .tag{display:none}
 #card .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 #stars{font-size:18px;letter-spacing:3px;color:var(--accent)}
 #go{margin-top:12px;width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--accent);color:#1a1400}
+#alt{margin-top:8px;width:100%;padding:12px;font-size:14px;font-weight:600;border:1px solid #2a3150;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
 </style>
 <div id="panel"><div id="card">
-<div class="tag">Greybox prototype v4.6, co-op</div>
+<div class="tag">Greybox prototype v4.7, co-op</div>
 <h1 id="pTitle">Belt Runners</h1>
 <p id="pBody"></p>
 <p id="stars"></p>
 <p><b>Drag</b> anywhere to thrust (WASD or arrows). <b>Tap</b> where you want to fire your harpoon (Space fires at the diamond). Tap again to release or re-aim.</p>
 <button id="go">Start</button>
+<button id="alt" type="button" hidden></button>
 </div></div>
 
 <script>
@@ -125,10 +128,38 @@ var LEVELS=[
   {n:'Absolute unit',r:2.5,m:28,sd:28,limit:90,inc:8,distract:0.18,par:80,hint:'The final diamond, and the longest drift.'}
 ];
 var SAVE={unlocked:0,stars:[0,0,0,0,0]};
-function readSave(raw){try{var sv=JSON.parse(raw||'null');if(sv&&typeof sv.unlocked==='number'&&sv.stars&&sv.stars.length===5){sv.unlocked=Math.max(0,Math.min(4,sv.unlocked|0));SAVE=sv;}}catch(_){}}
+function readSave(raw){try{var sv=JSON.parse(raw||'null');if(sv&&typeof sv.unlocked==='number'&&sv.stars&&sv.stars.length===5){sv.unlocked=Math.max(0,Math.min(4,sv.unlocked|0));if(!sv.day||typeof sv.day.k!=='number'||!(sv.day.best>0))delete sv.day;SAVE=sv;}}catch(_){}}
 try{readSave(localStorage.getItem('br3'));}catch(_){}
+/* ---------- daily contract: one seeded job a day, the same for everyone, with a best time and a streak ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var q=Math.imul(a^a>>>15,1|a);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296;};}
+var MODS=[
+  {n:'Rock storm',h:'Rocks come through twice as often today. Watch the red rings.'},
+  {n:'Heavy stone',h:'Today\'s diamond is dense: slow to get moving, and slow to stop.'},
+  {n:'Long haul',h:'The ship is parked a long way out today.'},
+  {n:'Tight clock',h:'Only sixty seconds on the clock today.'},
+  {n:'Boulders',h:'The rocks are much bigger today. Give them room.'}
+];
+function dayKey(off){var d=new Date();d.setDate(d.getDate()+(off||0));return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();}
+function genDaily(seed){
+  var R=mulberry32(seed),r=Math.round((1.3+R()*1.0)*10)/10,sd=17+Math.floor(R()*9),inc=9+R()*5,mod=Math.floor(R()*MODS.length)%MODS.length;
+  var m=Math.round(4.4*r*r+1.5),limit=100,rk=0;
+  if(mod===0)inc*=0.5;else if(mod===1)m=Math.round(m*1.6);else if(mod===2)sd+=7;else if(mod===3){limit=60;sd=Math.min(sd,21);}else if(mod===4)rk=0.9;
+  return {n:MODS[mod].n,r:r,m:m,sd:sd,limit:limit,inc:inc,distract:0.1,par:Math.round(3.2*sd-14+(mod===1?10:0)),rk:rk,seed:seed,
+          tier:Math.max(1,Math.min(4,Math.round((r-1)/0.375))),hint:MODS[mod].h+' One contract a day, the same for every crew.'};
+}
+var DAILY={on:false,lv:null};
+function dailyBest(){var d=SAVE.day;return d&&d.k===dayKey(0)?+d.best:0;}
+function dailyStreak(){var d=SAVE.day;return d&&(d.k===dayKey(0)||d.k===dayKey(-1))?(d.streak|0):0;}
+/* returns true when this is a new best for today */
+function dailyRecord(seed,tm){
+  var K=dayKey(0),d=SAVE.day;
+  if(seed!==K||!(tm>0))return false;
+  if(d&&d.k===K){if(tm<d.best){d.best=tm;persist();return true;}return false;}
+  SAVE.day={k:K,best:tm,streak:(d&&d.k===dayKey(-1)?(d.streak|0)+1:1)};persist();return true;
+}
+function cleanName(v){return String(v==null?'':v).replace(/[<>&"'`\\\u0000-\u001f]/g,'').trim().slice(0,16);}
 /* CrazyGames SDK wrapper. Every call is guarded: outside their portal the game behaves exactly as before. */
-var CG={on:false,inst:false,room:''};
+var CG={on:false,inst:false,room:'',name:''};
 function cgS(){try{return CG.on&&window.CrazyGames&&window.CrazyGames.SDK;}catch(_){return null;}}
 function cgPlay(on){try{var S=cgS();if(S){if(on)S.game.gameplayStart();else S.game.gameplayStop();}}catch(_){}}
 function cgInit(done){
@@ -146,6 +177,8 @@ function cgInit(done){
         try{readSave(S.data.getItem('br3'));}catch(_){}
         try{SND.cgMute=!!S.game.settings.muteAudio;sndApply();}catch(_){}
         try{S.game.addSettingsChangeListener(function(st){SND.cgMute=!!(st&&st.muteAudio);sndApply();});}catch(_){}
+        try{S.game.addJoinRoomListener(function(ip){joinInvite(ip&&ip.roomId);});}catch(_){}
+        try{Promise.resolve(S.user.getUser()).then(function(u){if(u&&u.username)CG.name=cleanName(u.username);}).catch(function(){});}catch(_){}
       }
       end();
     }).catch(end);
@@ -494,7 +527,7 @@ function spawnInc(){
   var e=freeInc(),i,act=0;
   for(i=0;i<inc.length;i++)if(inc[i].on)act++;
   if(!e||act>6)return;
-  var r=1.3+rnd()*0.9+playLv*0.18,base=(rnd()<0.55||D.falling)?players[Math.floor(rnd()*players.length)].pos:D.pos;
+  var r=1.3+rnd()*0.9+playLv*0.18+(LV.rk||0),base=(rnd()<0.55||D.falling)?players[Math.floor(rnd()*players.length)].pos:D.pos;
   var ax=base.x+(rnd()-0.5)*12,az=base.z+(rnd()-0.5)*12;
   var d0=Math.hypot(ax,az),minR=RR+r+2.2;
   if(d0<minR){var q=minR/(d0||1);ax*=q;az*=q;if(d0<0.01){ax=minR;az=0;}}
@@ -1006,7 +1039,7 @@ function netRetry(code,ws){
   if(NET.tries>6){netLost();return;}
   setTimeout(function(){
     if(NET.ws!==ws)return;
-    link(code,function(){if(NET.role==='client')send({t:'hi',g:NET.tag});},function(){netRetry(code,NET.ws);});
+    link(code,function(){if(NET.role==='client')send(hiMsg());},function(){netRetry(code,NET.ws);});
   },1500*NET.tries);
 }
 function netClose(){
@@ -1017,8 +1050,9 @@ function netClose(){
 /* back to the join screen with every button usable again */
 function lobbyJoinReset(msg){
   netClose();
+  cgLeft();
   NET.role='solo';NET.me=0;NET.joined=false;NET.hostId=null;NET.code='';NET.max=1;
-  for(var i=1;i<players.length;i++){players[i].remote=false;players[i].relayId=null;release(players[i]);}
+  for(var i=1;i<players.length;i++){players[i].remote=false;players[i].relayId=null;players[i].nm='';release(players[i]);}
   $('lbJoinGo').hidden=false;$('lbJoinGo').disabled=false;$('lbJoinSolo').hidden=false;
   $('lbJoinStat').textContent=msg||'';
   state='menu';cgPlay(false);showLobby('lbJoin');
@@ -1054,13 +1088,25 @@ function doFx(k,x,y,z){
   else if(k===5){sfx('clang',x,z);burst(x,y,z,22,8,0.6,1,0.85,0.3);}
   if(NET.role==='host'&&evq.length<10)evq.push([k,r2(x),r2(y),r2(z)]);
 }
+function hiMsg(){return {t:'hi',g:NET.tag,n:CG.name};}
+function goMsg(){return DAILY.on?{t:'go',l:lv,s:LV.seed}:{t:'go',l:lv};}
+function openSeats(){var n=0;for(var i=1;i<NET.max;i++)if(!players[i].remote)n++;return n;}
+/* tell CrazyGames which room we are in, so their own Join and Invite buttons work */
+function cgRoom(open){try{var S=cgS();if(S&&NET.code&&S.game.updateRoom)S.game.updateRoom({roomId:NET.code,isJoinable:!!open,inviteParams:{roomId:NET.code}});}catch(_){}}
+function cgLeft(){try{var S=cgS();if(S&&S.game.leftRoom)S.game.leftRoom();}catch(_){}}
+/* someone already in the game accepts an invitation from the portal */
+function joinInvite(code){
+  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
+  if(code.length<4||code===NET.code)return;
+  joinCode=code;lobbyJoinReset('');$('lbJoinGo').click();
+}
 function slotOf(rid){for(var i=1;i<players.length;i++)if(players[i].remote&&players[i].relayId===rid)return i;return -1;}
 /* ---- what everyone hears ---- */
 function onNet(m){
   var d=m&&m.d,i,p;
-  if(m&&m.t==='join'){if(NET.role==='client'&&!NET.joined)send({t:'hi',g:NET.tag});return;}
+  if(m&&m.t==='join'){if(NET.role==='client'&&!NET.joined)send(hiMsg());return;}
   if(m&&m.t==='leave'){
-    if(NET.role==='host'){i=slotOf(m.id);if(i>0){p=players[i];p.remote=false;p.relayId=null;release(p);toast('Player '+(i+1)+' left; a bot takes over',3);lobbyRefresh();}}
+    if(NET.role==='host'){i=slotOf(m.id);if(i>0){p=players[i];p.remote=false;p.relayId=null;release(p);toast((p.nm||'Player '+(i+1))+' left; a bot takes over',3);p.nm='';lobbyRefresh();}}
     else if(NET.role==='client'&&m.id===NET.hostId){toast('The host has left',4);lobbyJoinReset('The host has left the game.');}
     return;
   }
@@ -1070,9 +1116,9 @@ function onNet(m){
       var tag=String(d.g||'').slice(0,12);i=slotOf(m.f);var fresh=i<0;
       if(i<0)for(var q=1;q<NET.max;q++)if(!players[q].remote){i=q;break;}
       if(i<0){send({t:'full',g:tag});return;}
-      p=players[i];p.remote=true;p.relayId=m.f;p.netIn={x:0,z:0,at:0};
-      send({t:'as',g:tag,s:i,mx:NET.max});
-      if(fresh){if(state==='play')send({t:'go',l:lv});toast('Player '+(i+1)+' ('+CNAME[i]+') joined',3);}
+      p=players[i];p.remote=true;p.relayId=m.f;p.netIn={x:0,z:0,at:0};p.nm=cleanName(d.n);
+      send({t:'as',g:tag,s:i,mx:NET.max,hn:CG.name});
+      if(fresh){if(state==='play')send(goMsg());toast((p.nm||'Player '+(i+1))+' ('+CNAME[i]+') joined',3);}
       lobbyRefresh();
     }else{
       i=slotOf(m.f);if(i<1)return;p=players[i];
@@ -1087,18 +1133,21 @@ function onNet(m){
     if(d.g!==NET.tag||NET.joined)return;
     NET.me=num(d.s,0,2)|0;NET.joined=true;NET.hostId=m.f;
     if(hiTimer){clearInterval(hiTimer);hiTimer=null;}
-    $('lbJoinStat').innerHTML='You are the <b style="color:'+CHEX[NET.me]+'">'+CNAME[NET.me]+'</b> miner. Waiting for the host to start the shift.';
+    var hn=cleanName(d.hn);
+    $('lbJoinStat').innerHTML='You are the <b style="color:'+CHEX[NET.me]+'">'+CNAME[NET.me]+'</b> miner'+(hn?' on '+hn+'\'s crew':'')+'. Waiting for the host to start the shift.';
+    cgRoom(false);
     $('lbJoinGo').hidden=true;$('lbJoinSolo').hidden=true;
     return;
   }
   if(d.t==='full'&&d.g===NET.tag&&!NET.joined){$('lbJoinStat').textContent='That game is full.';return;}
   if(m.f!==NET.hostId)return;
-  if(d.t==='go'){lv=Math.max(0,Math.min(LEVELS.length-1,d.l|0));reset();}
+  if(d.t==='go'){var sd0=num(d.s,0,99999999)|0;if(sd0>20000000){DAILY.on=true;DAILY.lv=genDaily(sd0);}else{DAILY.on=false;lv=Math.max(0,Math.min(LEVELS.length-1,d.l|0));}reset();}
+  else if(d.t==='rs')cgRoom(num(d.o,0,3)>0);
   else if(d.t==='end'){
     cgPlay(false);
     if(d.w){
-      state='won';celebrate();sfx('win');var n=num(d.n,1,3)|0;
-      showMenu(d.l?'All five delivered!':'Delivered!','Docked in <b>'+num(d.tm,0,999).toFixed(1)+' seconds</b>. '+stars(n),'Waiting for the host');
+      state='won';celebrate();sfx('win');var n=num(d.n,1,3)|0,nb=!!(d.dy&&DAILY.on&&dailyRecord(DAILY.lv.seed,num(d.tm,0,999)));
+      showMenu(d.dy?'Contract delivered!':(d.l?'All five delivered!':'Delivered!'),'Docked in <b>'+num(d.tm,0,999).toFixed(1)+' seconds</b>. '+stars(n)+(nb?'<br>New best for today.':''),'Waiting for the host');
     }else{state='lost';sfx('lose');showMenu('Lost to space',String(d.m||'').slice(0,160),'Waiting for the host',true);}
   }
   else if(d.t==='s'&&state==='play')applySnap(d);
@@ -1204,31 +1253,34 @@ function showLobby(which){['lbMain','lbHost','lbJoin'].forEach(function(id){$(id
 function lobbyRefresh(){
   var h='';
   for(var i=0;i<3;i++){
-    var who=i===0?'You':(i<NET.max?(players[i].remote?'Friend':'Waiting for a friend'):'Bot');
+    var who=i===0?'You':(i<NET.max?(players[i].remote?(players[i].nm||'Friend'):'Waiting for a friend'):'Bot');
     h+='<div><i style="background:'+CHEX[i]+(i<NET.max&&i>0&&!players[i].remote?';opacity:.35':'')+'"></i>Miner '+(i+1)+' ('+CNAME[i]+'): '+who+(i>0&&i<NET.max&&!players[i].remote?' (a bot until they join)':'')+'</div>';
   }
   $('lbSlots').innerHTML=h;
+  if(NET.role==='host'){var o=openSeats();cgRoom(o>0);send({t:'rs',o:o});}
 }
 function hostRoom(n){
   NET.role='host';NET.max=n;NET.me=0;NET.code=code5();
   $('lbLink').value=shareUrl();$('lbStat').textContent='Connecting to the crew room…';
+  $('lbDaily').hidden=SAVE.unlocked<1;$('lbDaily').textContent='Start today\'s daily contract: '+genDaily(dayKey(0)).n;
   showLobby('lbHost');lobbyRefresh();
-  link(NET.code,function(){$('lbStat').textContent='Ready. Friends can join now, or after you start. Empty seats are filled by bots.';},function(){$('lbStat').textContent='Could not reach the co-op server. Check your connection. You can still start and play with bots.';});
+  link(NET.code,function(){$('lbStat').textContent='Ready. Friends can join now, or after you start. Empty seats are filled by bots.';lobbyRefresh();},function(){$('lbStat').textContent='Could not reach the co-op server. Check your connection. You can still start and play with bots.';});
 }
 function lobbyInit(){
   $('mSolo').onclick=function(){NET.role='solo';$('lobby').style.display='none';$('panel').style.display='flex';};
   $('mDuo').onclick=function(){hostRoom(2);};
   $('mTrio').onclick=function(){hostRoom(3);};
   $('lbShare').onclick=shareGame;
-  $('lbStart').onclick=function(){$('lobby').style.display='none';reset();};
-  $('lbBack').onclick=function(){var w=NET.ws;NET.ws=null;try{if(w)w.close();}catch(_){}NET.role='solo';NET.code='';NET.max=1;for(var i=1;i<3;i++){players[i].remote=false;}showLobby('lbMain');};
-  $('lbJoinSolo').onclick=function(){netClose();NET.role='solo';NET.code='';$('lobby').style.display='none';$('panel').style.display='flex';};
+  $('lbStart').onclick=function(){DAILY.on=false;$('lobby').style.display='none';reset();};
+  $('lbDaily').onclick=function(){DAILY.on=true;DAILY.lv=genDaily(dayKey(0));$('lobby').style.display='none';reset();};
+  $('lbBack').onclick=function(){netClose();cgLeft();NET.role='solo';NET.code='';NET.max=1;for(var i=1;i<3;i++){players[i].remote=false;players[i].relayId=null;players[i].nm='';}showLobby('lbMain');};
+  $('lbJoinSolo').onclick=function(){netClose();cgLeft();NET.role='solo';NET.code='';$('lobby').style.display='none';$('panel').style.display='flex';};
   $('lbJoinGo').onclick=function(){
     netClose();
     NET.role='client';NET.code=joinCode;NET.tag=code5()+code5();NET.joined=false;
     $('lbJoinStat').textContent='Connecting…';$('lbJoinGo').disabled=true;
     var giveUp=setTimeout(function(){if(!NET.joined){$('lbJoinStat').textContent='No answer from the host. Check the link, and ask them to keep the game open.';$('lbJoinGo').disabled=false;}},9000);
-    link(joinCode,function(){send({t:'hi',g:NET.tag});if(hiTimer)clearInterval(hiTimer);hiTimer=setInterval(function(){if(!NET.joined)send({t:'hi',g:NET.tag});},1500);},function(){clearTimeout(giveUp);$('lbJoinStat').textContent='Could not reach the co-op server. Check your connection and try again.';$('lbJoinGo').disabled=false;});
+    link(joinCode,function(){send(hiMsg());if(hiTimer)clearInterval(hiTimer);hiTimer=setInterval(function(){if(!NET.joined)send(hiMsg());},1500);},function(){clearTimeout(giveUp);$('lbJoinStat').textContent='Could not reach the co-op server. Check your connection and try again.';$('lbJoinGo').disabled=false;});
   };
   if(joinCode)showLobby('lbJoin');else showLobby('lbMain');
 }
@@ -1241,10 +1293,12 @@ function showMenu(title,body,btn,plain){
   $('go').disabled=(NET.role==='client');
   $('stars').textContent=SAVE.unlocked>0?('Best: '+SAVE.stars.map(stars).slice(0,SAVE.unlocked).join('  ')):'';
   $('go').textContent=btn;
+  var al=$('alt');al.hidden=(NET.role==='client'||SAVE.unlocked<1);
+  al.textContent=DAILY.on?'Back to the levels':'Daily contract: '+genDaily(dayKey(0)).n+(dailyBest()?' (done today)':'');
   $('panel').style.display='flex';
 }
 function setupLevel(){
-  LV=LEVELS[lv];playLv=lv;
+  LV=DAILY.on?DAILY.lv:LEVELS[lv];playLv=DAILY.on?DAILY.lv.tier:lv;
   D.r=LV.r;D.m=LV.m;D.pos=V(0,-(RR+D.r+0.05));D.vel=V(0,0);D.ang=0.4;D.av=0;D.fall=0;D.falling=false;
   var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
   SH.hx=0;SH.hz=-LV.sd;SH.x=0;SH.z=-LV.sd;SH.vx=SH.vz=SH.ang=SH.av=0;SH.nat=0;buildShip();shipG.position.set(0,0,SH.z);
@@ -1254,6 +1308,11 @@ function setupLevel(){
 }
 function intro(){
   setupLevel();
+  if(DAILY.on){
+    var b=dailyBest(),sk=dailyStreak();
+    showMenu('Daily contract: '+LV.n,LV.hint+'<br>'+(b?'Your best today: <b>'+b.toFixed(1)+' seconds</b>.':'Not delivered yet today.')+(sk>1?' Streak: <b>'+sk+' days</b>.':''),'Start the contract');
+    return;
+  }
   showMenu('Level '+(lv+1)+': '+LV.n,LV.hint,(SAVE.unlocked>0||lv>0)?'Start level '+(lv+1):'Start');
 }
 function reset(){
@@ -1266,7 +1325,7 @@ function reset(){
   $('panel').style.display='none';
   $('lobby').style.display='none';
   cgPlay(true);sfx('start');COACH.step=0;COACH.t=0;COACH.moved=0;COACH.sx=null;
-  if(NET.role==='host')send({t:'go',l:lv});
+  if(NET.role==='host')send(goMsg());
 }
 function celebrate(){
   swoopT=2.8;
@@ -1274,6 +1333,13 @@ function celebrate(){
 }
 function finish(win,msg){
   cgPlay(false);
+  if(win&&DAILY.on){
+    var tm=Math.round(t*10)/10,dn=t<=LV.par?3:(t<=LV.par*1.8?2:1),nb=dailyRecord(LV.seed,tm),sk=dailyStreak();
+    state='won';celebrate();sfx('win');
+    if(NET.role==='host')send({t:'end',w:1,tm:tm,n:dn,dy:1});
+    showMenu('Contract delivered!','Docked in <b>'+tm.toFixed(1)+' seconds</b>. '+stars(dn)+'<br>'+(nb?'New best for today.':'Your best today: <b>'+dailyBest().toFixed(1)+' seconds</b>.')+(sk>1?' Streak: <b>'+sk+' days</b>.':'')+'<br>A new contract arrives tomorrow.','Run it again');
+    return;
+  }
   if(win){
     var n=t<=LV.par?3:(t<=LV.par*1.8?2:1);
     if(n>SAVE.stars[lv])SAVE.stars[lv]=n;
@@ -1293,6 +1359,11 @@ function finish(win,msg){
   }
 }
 $('go').addEventListener('click',reset);
+$('alt').addEventListener('click',function(){
+  if(NET.role==='client'||state==='play')return;
+  DAILY.on=!DAILY.on;if(DAILY.on)DAILY.lv=genDaily(dayKey(0));
+  state='menu';intro();
+});
 
 /* ---------- physics step ---------- */
 function step(dt){
@@ -1558,7 +1629,7 @@ function sync(dt){
     }else{ee.ring.visible=false;ee.ln.visible=false;}
   }
   for(var di=0;di<deep.length;di++){var dm=deep[di];dm.rotation.x+=dm.userData.spin.x*dt;dm.rotation.y+=dm.userData.spin.z*dt;}
-  $('hTime').textContent='Lv '+(playLv+1)+(LV.limit>0&&state==='play'?' · '+Math.max(0,Math.ceil(LV.limit-t))+'s':'');
+  $('hTime').textContent=(DAILY.on?'Daily':'Lv '+(playLv+1))+(LV.limit>0&&state==='play'?' · '+Math.max(0,Math.ceil(LV.limit-t))+'s':'');
   $('hDist').textContent='To ship: '+Math.max(0,Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z)-1.4).toFixed(0)+'m';
   $('hRopes').textContent='On diamond '+(D.onD||0)+'/3';
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('on');}
@@ -1586,6 +1657,7 @@ cgInit(function(){
   if(CG.on){lv=Math.min(SAVE.unlocked,LEVELS.length-1);LV=LEVELS[lv];playLv=lv;intro();$('panel').style.display='none';}
   lobbyInit();
   try{var S=cgS();if(S)S.game.loadingStop();}catch(_){}
+  if(CG.on&&CG.room&&joinCode)$('lbJoinGo').click();
   if(CG.on&&CG.inst&&!joinCode)hostRoom(3);
 });
 requestAnimationFrame(frame);
