@@ -32,3 +32,10 @@ The test needs Chrome or Chromium; set `CHROME=/path/to/chrome` if it is not at 
 
 ## Handy URLs
 `?all` unlocks every district. `?level=3` or `?level=gondole` starts at one. `?test` shows frame rate, cat position and character states.
+
+## v0.6 engine parts
+`engine/` now holds seven parts, pasted in this order: `lighting.js` (sun, sky dome, fog, shadows, tone curve, glow, lens, the quality ladder),
+`decor.js` (ground, quays, bridges, boats, furniture), `foliage.js` (trees, hedges, lawns, wind), `water.js` (planar reflection at high quality,
+a one-off picture at medium, sky fresnel at low), `buildings.js`, `people_rig.js`, `people_life.js`.
+Quality: 2 high, 1 medium (no reflection pass, glow or contact shading), 0 low (no post pass). It steps down by itself on a slow phone and never back up;
+the button cycles it by hand. `BASELINE_COST.txt` holds the v0.6 figures at high quality. `ROUND6.md` is the brief the part owners worked to.

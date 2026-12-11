@@ -164,3 +164,10 @@ The engine's look parts accept extra optional fields, all with sensible defaults
 - people `look` (`engine/people_rig.js`): `build`, `age`, `hairStyle`, `beard`, `stripes`, `sash`, `ribbon`, `coat`, `cloak`, `ruff`, `maskStyle`, `dress`, `shawl`, `sleeves`; dogs `patch`, `collar`, `ears`.
 - people behaviour looks (`engine/people_life.js`): sleeper `seated: false`, `chair: false`; walker `gait`.
 A solid that a trigger removes or slides must keep its own mesh: the engine does this by name automatically; set `batch: false` on any other solid that must stay separate.
+
+## Optional fields added in v0.6 (all have automatic defaults)
+- Tree: `species: 'plane' | 'lime' | 'cypress' | 'pine' | 'olive' | 'oleander' | 'fig'`, `flowers: '#hex'` (oleander), `leaves: false` (no fallen leaves).
+- Hedge solid: `leaf: '#hex'`. Grass patch: `tufts: false`. Level: `weeds: false`, `bricole: false`.
+- Building: `brick`, `rustic`, `quoins` (true/false), `awning` (false or '#hex'), `life: false` (no small extras), `creeper: 'ivy' | 'wisteria' | 'vine'` with `creeperAt: [from, to]`, `creeperH`.
+- Stall `wares: 'meat'`.
+- Facades now have real recessed windows on the south face and flat detail on east and west faces. North faces stay plain.

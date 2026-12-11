@@ -58,7 +58,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
    Every tunable number lives here.
    ============================================================ */
 const CONFIG = {
-  version: '0.5',
+  version: '0.6',
   maxPixelRatio: 2,
   audio: { volume: 0.5 },
   cam: {
@@ -150,8 +150,6 @@ let T = 0; // game clock, seconds
 /* ---------------- renderer, scene, camera ---------------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#bfae93');
 const camera = new THREE.PerspectiveCamera(CONFIG.cam.fov, 1, CONFIG.cam.near, CONFIG.cam.far);
@@ -160,18 +158,8 @@ const pitch = CONFIG.cam.pitchDeg * Math.PI / 180;
 const camBack = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
 let shake = 0;
 
-const hemi = new THREE.HemisphereLight('#fff3dc', '#8a7460', CONFIG.look.sky); scene.add(hemi);
-const sunDir = new THREE.Vector3(-9, 15, 8);
 let levelGroup = new THREE.Group(); scene.add(levelGroup);
-const sun = new THREE.DirectionalLight('#ffdcae', CONFIG.look.sun);
-sun.position.set(-9, 15, 8);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -15; sun.shadow.camera.right = 15;
-sun.shadow.camera.top = 15; sun.shadow.camera.bottom = -15;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 50;
-sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
-scene.add(sun); scene.add(sun.target);
+/*PART:lighting*/
 
 /* ---------------- helpers ---------------- */
 const M = (color, o = {}) => new THREE.MeshPhongMaterial({ color, shininess: 0, flatShading: true, ...o });
@@ -270,6 +258,8 @@ let waters = [], zones = {}, flags = {}, triggers = [], pending = [], movers = [
 const shared = m => { m.userData.shared = true; return m; };
 const stone = shared(M('#d9d2c2')), wood = shared(M('#ffffff', { map: woodTex })), iron = shared(M('#3a3a40'));
 /*PART:decor*/
+/*PART:foliage*/
+/*PART:water*/
 function inWater(x, z) { for (const w of waters) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) return true; return false; }
 // a solid box the cat can stand on; def: {x0,x1,y0,y1,z0,z1,look,name,tap,bouncy,npcPass}
 function makeSolid(d) {
@@ -304,12 +294,6 @@ function building(d) {
   buildingLook(d);
 }
 /*PART:buildings*/
-const SKIES = {
-  day:   { bg: '#bfae93', sun: '#ffdcae', sunI: 3.0, sky: '#fff3dc', gnd: '#8a7460', skyI: 1.5, dir: [-9, 15, 8] },
-  gold:  { bg: '#c9a878', sun: '#ffc27a', sunI: 3.2, sky: '#ffe2b8', gnd: '#8a6a50', skyI: 1.2, dir: [-12, 9, 7] },
-  dusk:  { bg: '#8d7a8f', sun: '#ff9d6b', sunI: 2.4, sky: '#c9b7e0', gnd: '#5a4a60', skyI: 1.2, dir: [-13, 7, 6] },
-  night: { bg: '#2d3350', sun: '#9fb6ff', sunI: 1.5, sky: '#7f8fd0', gnd: '#2a2a40', skyI: 1.25, dir: [-8, 14, 9] }
-};
 // goal arrow and tap ring live outside the level group
 const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 4), M('#ffd23f', { emissive: '#c98a00', emissiveIntensity: 0.8 }));
 arrow.rotation.x = Math.PI; arrow.visible = false; scene.add(arrow);
@@ -1171,7 +1155,7 @@ function loadLevel(i) {
   i = clamp(i | 0, 0, LEVELS.length - 1); levelIndex = i; L = LEVELS[i];
   if (cat.head && loot.mesh.parent === cat.head) cat.head.remove(loot.mesh);
   clearLevel();
-  const sk = SKIES[L.sky] || SKIES.day; scene.background.set(sk.bg); sun.color.set(sk.sun); sun.intensity = sk.sunI; hemi.color.set(sk.sky); hemi.groundColor.set(sk.gnd); hemi.intensity = sk.skyI; sunDir.set(sk.dir[0], sk.dir[1], sk.dir[2]);
+  applySky(L);                                      // lighting part
   waters = (L.water || []).map(w => ({ ...w }));
   buildGround();
   for (const b of (L.buildings || [])) building(b);
@@ -1184,6 +1168,7 @@ function loadLevel(i) {
   for (const k in (L.zones || {})) zones[k] = { ...L.zones[k], inside: false };
   triggers = (L.triggers || []).map(t => ({ ...t, done: false }));
   const G = L.goal; goal = G ? { x0: G.x0, x1: G.x1, z0: G.z0, z1: G.z1, minY: G.minY === undefined ? 0 : G.minY } : null;
+  foliageLevel(); waterLevel();                       // foliage and water parts: once per district, after the scenery is built
   if (L.decorate) L.decorate({ THREE, group: levelGroup, M, lookMat, box, cyl, blob, rod, stripeTex, canvasTex, makeSolid, makeHuman, R });
   const c = cat, st = L.start || { x: 0, z: 0 };
   c.pos.set(st.x, 0, st.z); c.pos.y = floorAt(st.x, st.z, st.y === undefined ? 0.3 : st.y + 0.3); c.vel.set(0, 0, 0); c.yaw = st.yaw === undefined ? Math.PI : st.yaw;
@@ -1285,68 +1270,8 @@ function updatePointer() {
   if (ptr.drag) { setRay(ptr.x, ptr.y); dragPlane.constant = -cat.pos.y; ptr.ground = ray.ray.intersectPlane(dragPlane, dragHit) ? dragHit : null; }
 }
 
-/* ---------------- lens: long-lens depth of field ---------------- */
-const lens = { on: CONFIG.lens.on, ok: true, rt: null, auto: false };
-const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const postMat = new THREE.ShaderMaterial({
-  defines: { TAPS: CONFIG.lens.taps },
-  uniforms: {
-    tColor: { value: null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
-    uNear: { value: CONFIG.cam.near }, uFar: { value: CONFIG.cam.far }, uFocus: { value: CONFIG.cam.dist },
-    uSharp: { value: CONFIG.lens.sharp }, uNearRange: { value: CONFIG.lens.nearRange }, uFarRange: { value: CONFIG.lens.farRange },
-    uMaxR: { value: 10 }, uVig: { value: CONFIG.lens.vignette }
-  },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }',
-  fragmentShader: `
-    precision highp float;
-    uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 uRes;
-    uniform float uNear,uFar,uFocus,uSharp,uNearRange,uFarRange,uMaxR,uVig;
-    varying vec2 vUv;
-    float viewZ(vec2 uv){ float z=texture2D(tDepth,uv).x*2.0-1.0; return 2.0*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
-    float coc(float z){ float dz=z-uFocus; float a=dz<0.0?(-dz-uSharp)/uNearRange:(dz-uSharp)/uFarRange; return clamp(a,0.0,1.0); }
-    void main(){
-      float cz=viewZ(vUv); float cc=coc(cz);
-      vec3 col=texture2D(tColor,vUv).rgb; float tot=1.0;
-      for(int i=1;i<TAPS;i++){
-        float fi=float(i); float r=sqrt(fi/float(TAPS))*uMaxR;
-        vec2 uv=vUv+vec2(cos(fi*2.39996323),sin(fi*2.39996323))*r/uRes;
-        float sz=viewZ(uv); float sc=coc(sz);
-        if(sz>cz) sc=min(sc,cc*2.0);            // background must not bleed over sharper foreground
-        float m=smoothstep(r-0.5,r+0.5,sc*uMaxR); // blurred foreground spreads over what is behind it
-        col+=mix(col/tot,texture2D(tColor,uv).rgb,m); tot+=1.0;
-      }
-      col/=tot;
-      vec2 q=vUv-0.5; col*=1.0-uVig*dot(q,q)*2.2;
-      gl_FragColor=vec4(col,1.0);
-      #include <colorspace_fragment>
-    }`,
-  depthTest: false, depthWrite: false
-});
-postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
-function makeRT(w, h) {
-  if (lens.rt) { lens.rt.depthTexture.dispose(); lens.rt.dispose(); }
-  const half = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
-  if (!renderer.capabilities.isWebGL2) { lens.ok = false; lens.on = false; return; }
-  const dt = new THREE.DepthTexture(w, h); dt.type = THREE.UnsignedIntType;
-  lens.rt = new THREE.WebGLRenderTarget(w, h, { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, depthTexture: dt, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  postMat.uniforms.tColor.value = lens.rt.texture; postMat.uniforms.tDepth.value = dt;
-  postMat.uniforms.uRes.value.set(w, h); postMat.uniforms.uMaxR.value = CONFIG.lens.maxRadius * h;
-}
-function setLensLabel() { $('lens').textContent = 'Lens: ' + (lens.on ? 'on' : 'off') + (lens.auto ? ' (auto)' : ''); $('lens').hidden = !lens.ok; }
-$('lens').addEventListener('click', () => { lens.on = !lens.on; lens.auto = false; fpsLow = 0; setLensLabel(); });
-
-function resize() {
-  const pr = Math.min(devicePixelRatio || 1, CONFIG.maxPixelRatio);
-  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  makeRT(Math.round(innerWidth * pr), Math.round(innerHeight * pr));
-  setLensLabel();
-}
-addEventListener('resize', resize); resize();
-
 /* ---------------- main loop ---------------- */
-let last = performance.now(), fps = 60, fpsLow = 0;
-const camFwd = new THREE.Vector3();
+let last = performance.now(), fps = 60;
 function update(dt) {
   T += dt;
   if (!said0 && T - startedAt > 0.8) { said0 = true; mouseSay('start'); }
@@ -1358,7 +1283,7 @@ function update(dt) {
   if (won && $('again').hidden && T - wonAt > CONFIG.win.againDelay) { $('again').hidden = false; $('next').hidden = levelIndex >= LEVELS.length - 1; }
   if (cardUntil && T > cardUntil) { cardUntil = 0; $('card').classList.remove('on'); }
   // dressing
-  animateWorld(dt);                                 // decor part: water, washing, trees
+  animateWorld(dt); foliageFrame(dt); waterFrame(dt);  // decor, foliage and water parts
   for (const r of riders) poseRider(r, dt);         // life part: gondoliers
   arrow.visible = loot.state === 'carried' && !!goal;
   if (arrow.visible) { arrow.position.set((goal.x0 + goal.x1) / 2, goal.minY + 0.85 + Math.sin(T * 5) * 0.12, (goal.z0 + goal.z1) / 2); arrow.rotation.y = T * 2; }
@@ -1375,18 +1300,10 @@ function update(dt) {
   camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
   camera.lookAt(camTarget.x, camTarget.y, camTarget.z);
   camera.updateMatrixWorld();
-  sun.target.position.set(camTarget.x, 0, camTarget.z); sun.position.set(camTarget.x + sunDir.x, sunDir.y, camTarget.z + sunDir.z);
+  lightingFrame(dt);                                // lighting part: the sun follows the view
   // bubbles
   mouseBub.anchor.copy(cat.pos).y += 1.2; placeBubble(mouseBub);
   for (const n of npcs) if (n.bubble) { n.bubble.anchor.copy(n.pos).y += n.kind === 'dog' ? 1.2 : 2.25; placeBubble(n.bubble); }
-}
-function render() {
-  if (lens.on && lens.ok && lens.rt) {
-    camera.getWorldDirection(camFwd);
-    v3.copy(cat.pos).sub(camera.position); postMat.uniforms.uFocus.value = v3.dot(camFwd) - 0.3;
-    renderer.setRenderTarget(lens.rt); renderer.render(scene, camera);
-    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
-  } else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
 }
 let verT = 0;
 function frame(now) {
@@ -1394,9 +1311,8 @@ function frame(now) {
   const raw = (now - last) / 1000; last = now;
   const dt = Math.min(raw, 0.05);
   if (raw > 0 && raw < 0.5) fps += (1 / raw - fps) * 0.05;
-  update(dt); render();
-  // drop the lens by itself if the phone cannot hold frame rate
-  if (lens.on && T > 3) { fpsLow = fps < CONFIG.lens.minFps ? fpsLow + raw : 0; if (fpsLow > CONFIG.lens.checkSecs) { lens.on = false; lens.auto = true; setLensLabel(); } }
+  update(dt); renderFrame();
+  qualityWatch(raw, fps);                           // lighting part: steps quality down if the phone cannot hold frame rate
   verT += raw; if (verT > 0.5) { verT = 0; $('ver').textContent = `Venice Cat (working title) v${CONFIG.version} · ${Math.round(fps)} fps` + (TEST_MODE ? ` · cat ${cat.pos.x.toFixed(1)},${cat.pos.y.toFixed(1)},${cat.pos.z.toFixed(1)} · ${npcs.filter(n => n.id).map(n => n.id + ':' + n.state).join(' ')}` : ''); }
 }
 
@@ -1437,7 +1353,7 @@ function runSolution(steps) {
   headless = false; ptr.bot = false; ptr.drag = false; ptr.ground = null;
   return { ok: fail === null && won, won, failedStep: fail, log, cat: [c.pos.x, c.pos.y, c.pos.z], loot: loot.state };
 }
-window.VC = { THREE, renderer, camBack, ptr, scene, CONFIG, cat, loot, props, npcs, movers, solids, lens, LEVELS, flags, resolveTap, tryPounce, update, render, loadLevel, runSolution, camera, floorAt, blockedAt, get level() { return L; }, get index() { return levelIndex; }, get won() { return won; }, get T() { return T; } };
+window.VC = { THREE, renderer, camBack, ptr, scene, CONFIG, cat, loot, props, npcs, movers, solids, lens, LEVELS, flags, resolveTap, tryPounce, update, render: () => renderFrame(), quality, setQuality, loadLevel, runSolution, camera, floorAt, blockedAt, get level() { return L; }, get index() { return levelIndex; }, get won() { return won; }, get T() { return T; } };
 let first = 0;
 if (LEVELS.length === 0) { $('err').style.display = 'block'; $('err').textContent = 'No districts loaded.'; }
 else {
