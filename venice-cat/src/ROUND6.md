@@ -39,3 +39,7 @@ Coordinates: x east, z SOUTH, y up. Units are metres; the cat is 0.43 tall, peop
 ## Report back (short)
 What you made, in a few lines. New optional level fields, if any. Render cost before and after for the six districts. Anything you could not
 verify, anything wrong you noticed in the core or other parts, and anything you expect to clash with other parts. Say plainly what still looks poor.
+
+# Round 7 addendum (v0.7)
+An eighth part exists: `cat_fur.js` (prefix fur_), pasted after lighting. Compare cost against BASELINE_COST.txt (now the v0.6 figures).
+This round is a set of targeted fixes: stay inside your task, do not restyle things that were not asked for.

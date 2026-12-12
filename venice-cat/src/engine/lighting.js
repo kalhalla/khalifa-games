@@ -12,6 +12,13 @@
      scene.background       stays a THREE.Color: the horizon haze colour (the same colour as scene.fog). The visible sky is the
                             mesh `lit_dome`, a child of `scene`, drawn at the far plane for whatever camera renders it (mirrored ones too).
      scene.fog              a THREE.Fog. Custom ShaderMaterials need `fog: true` and the fog chunks to haze with everything else.
+   v0.7 additions:
+     lit_sky.sunShare       0..1, the share of the play space the sun reaches (analytic box test, see lit_pickSun). lit_sky.shadeLift
+                            0..1, how walled-in the district is (0 for an open one: its sky is then used exactly as SKIES says).
+     L.light (optional, per level)  { sunAz, sunEl, sun, ambient, fill, exposure, auto }. sunAz: degrees from due south (behind the
+                            camera) towards east, so -90 is a sun in the west; sunEl: degrees above the horizon. Giving either
+                            fixes the sun there. sun, ambient, fill, exposure: multipliers on the sky's own values (ambient and
+                            fill replace the automatic walled-in lift). auto: false keeps the sky's own sun direction.
    How the picture is made:
      levels 2 and 1: scene -> half-float target (linear light, no tone mapping) -> one composite pass: lens blur, exposure,
                      the filmic curve lit_tone(), vignette, grain, sRGB. Level 2 adds a quarter-size glow + contact-shade target.
@@ -33,6 +40,13 @@ const lit_CONFIG = {
   ao: { radius: 0.34, strength: 0.75, taps: 8 },   // contact shading from depth, metres
   vignette: 0.22, grain: 0.014,
   lamps: { max: 3, color: '#ffb264', reach: 6.5, fade: 2.2, yOff: -0.25 },   // real point lights on the nearest lit lamps
+  /* the sun's place per district (see lit_pickSun). enough: share of the play space in sun below which other directions are tried.
+     az: compass candidates, degrees from due south towards east (none dead behind the camera: that light is flat). lift: degrees the
+     sun may rise. azCost/elCost: share given up per degree turned or raised. walledSpan/ambient/fill/cool: a district whose own sun
+     fell short of `enough` counts as walled in (fully so at enough-walledSpan) and gets up to +ambient on the hemisphere, +fill on
+     the fill light, and its sky light pulled `cool` of the way towards the pale blue overhead. */
+  sunFit: { step: 0.5, maxPts: 1600, pad: 2, yMax: 2.6, enough: 0.72, az: [-75, -60, -45, -30, -15, 15, 30, 45, 60, 75], lift: 6, azCost: 0.001, elCost: 0.004,
+            walledSpan: 0.1, ambient: 0.35, fill: 0.6, cool: 0.4 },
   auto: { grace: 4, hitch: 0.25 }        // seconds ignored after a district or quality change; frames longer than `hitch` do not count
 };
 renderer.shadowMap.enabled = true;
@@ -83,7 +97,7 @@ const SKIES = {
            exp: 1.04, glowAt: 0.98, glow: 0.6, fog: 0.9, lamp: 0, stars: 0, disc: 10 },
   dusk:  { bg: '#9c84a4', zen: '#3d477e', sun: '#ff9360', sunI: 1.35, sky: '#9ea4ee', gnd: '#5b4a66', skyI: 1.32, fill: '#8f9be0', fillI: 0.36, dir: [-13, 4.6, 5.4],
            exp: 1.04, glowAt: 0.6, glow: 0.8, fog: 1.0, lamp: 5.0, stars: 0.25, disc: 5 },
-  night: { bg: '#1c2443', zen: '#0b1028', sun: '#a4bdff', sunI: 0.85, sky: '#5878ea', gnd: '#23233c', skyI: 0.66, fill: '#5d74d0', fillI: 0.2, dir: [-7, 14, 8.5],
+  night: { bg: '#18233f', zen: '#0a1028', sun: '#86acff', sunI: 0.82, sky: '#4474e6', gnd: '#1a2440', skyI: 0.62, fill: '#4a70d2', fillI: 0.2, dir: [-7, 14, 8.5],
            exp: 1.0, glowAt: 0.5, glow: 0.8, fog: 1.0, lamp: 5.0, stars: 1, disc: 3 }
 };
 const lit_sky = { name: 'day', horizon: new THREE.Color(), zenith: new THREE.Color(), sunCol: new THREE.Color(), sunDir: new THREE.Vector3(0, 1, 0) };
@@ -141,18 +155,85 @@ function lit_lampsFrame() {
   }
 }
 
+/* ---------------- where the sun stands: keep the sky's own direction unless it leaves the play space in shade ---------------- */
+/* Analytic test, once per district: a grid of points over the play space (ground, and the tops of low solids such as hedges and
+   walls), a ray from each towards the sun, against the level's buildings and solids as plain boxes. When the sky's own sun leaves
+   less than `enough` of those points lit, other compass directions (and a slightly higher sun) are tried and the best is taken;
+   turning away from the sky's own direction costs a little, so the sun moves only when it buys real sunlight.
+   Azimuth: degrees from due south (behind the camera) towards east; -90 is a sun in the west. Elevation: degrees above the horizon. */
+const lit_sunBoxes = [], lit_sunPts = [];
+let lit_walled = 0;                     // 0 open district .. 1 walled in: how far the sky's own sun fell short of `enough`
+function lit_sunSetup(L) {
+  const C = lit_CONFIG.sunFit, bx = lit_sunBoxes, pt = lit_sunPts; bx.length = 0; pt.length = 0;
+  for (const b of (L.buildings || [])) bx.push(b.x0, b.x1, 0, b.h || 4, b.z0, b.z1);
+  for (const s of (L.solids || [])) if (s.look !== 'none') bx.push(s.x0, s.x1, s.y0 || 0, s.y1 || 1, s.z0, s.z1);
+  const B = L.bounds; if (!B) return;
+  const c = L.cam, x0 = c ? Math.max(c.xMin - C.pad, B.x0) : B.x0, x1 = c ? Math.min(c.xMax + C.pad, B.x1) : B.x1, z0 = c ? Math.max(c.zMin - C.pad, B.z0) : B.z0, z1 = c ? Math.min(c.zMax + C.pad, B.z1) : B.z1;
+  const step = Math.max(C.step, Math.sqrt((x1 - x0) * (z1 - z0) / C.maxPts));
+  for (let x = x0 + step / 2; x < x1; x += step) for (let z = z0 + step / 2; z < z1; z += step) {
+    let wet = false; for (const w of (L.water || [])) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) { wet = true; break; }
+    if (wet) continue;
+    let y = 0.05; for (let i = 0; i < bx.length; i += 6) if (x > bx[i] && x < bx[i + 1] && z > bx[i + 4] && z < bx[i + 5] && bx[i + 2] < 0.3) y = Math.max(y, bx[i + 3] + 0.05);
+    if (y <= C.yMax) pt.push(x, y, z);
+  }
+}
+function lit_sunShare(dx, dy, dz) {      // the share of the play space a sun in direction (dx,dy,dz), a unit vector, reaches
+  const bx = lit_sunBoxes, pt = lit_sunPts, n = pt.length / 3; if (!n) return 1;
+  let hit = 0;
+  for (let p = 0; p < pt.length; p += 3) {
+    const px = pt[p], py = pt[p + 1], pz = pt[p + 2]; let shaded = false;
+    for (let i = 0; i < bx.length && !shaded; i += 6) {
+      if (bx[i + 3] <= py) continue;                                   // nothing lower than the point can shade it (the sun is above the horizon)
+      let t0 = 0.02, t1 = 1e9, a0, a1;
+      if (Math.abs(dx) < 1e-6) { if (px <= bx[i] || px >= bx[i + 1]) continue; } else { a0 = (bx[i] - px) / dx; a1 = (bx[i + 1] - px) / dx; if (a0 > a1) { const t = a0; a0 = a1; a1 = t; } if (a0 > t0) t0 = a0; if (a1 < t1) t1 = a1; if (t0 >= t1) continue; }
+      a0 = (bx[i + 2] - py) / dy; a1 = (bx[i + 3] - py) / dy; if (a0 > t0) t0 = a0; if (a1 < t1) t1 = a1; if (t0 >= t1) continue;
+      if (Math.abs(dz) < 1e-6) { if (pz <= bx[i + 4] || pz >= bx[i + 5]) continue; } else { a0 = (bx[i + 4] - pz) / dz; a1 = (bx[i + 5] - pz) / dz; if (a0 > a1) { const t = a0; a0 = a1; a1 = t; } if (a0 > t0) t0 = a0; if (a1 < t1) t1 = a1; if (t0 >= t1) continue; }
+      shaded = true;
+    }
+    if (!shaded) hit++;
+  }
+  return hit / n;
+}
+function lit_sunAt(az, el, out) { const a = az * Math.PI / 180, e = el * Math.PI / 180; return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); }
+// sets `out` to the unit direction towards the sun for this district and returns the share of the play space it lights
+function lit_pickSun(L, sk, out) {
+  const C = lit_CONFIG.sunFit, o = L.light || {};
+  out.set(sk.dir[0], sk.dir[1], sk.dir[2]).normalize(); lit_walled = 0;
+  const az0 = Math.atan2(out.x, out.z) * 180 / Math.PI, el0 = Math.asin(out.y) * 180 / Math.PI;
+  lit_sunSetup(L);
+  if (o.sunAz !== undefined || o.sunEl !== undefined) { lit_sunAt(o.sunAz !== undefined ? o.sunAz : az0, clamp(o.sunEl !== undefined ? o.sunEl : el0, 3, 89), out); return lit_sunShare(out.x, out.y, out.z); }
+  let best = lit_sunShare(out.x, out.y, out.z), share = best, bAz = az0, bEl = el0;
+  lit_walled = clamp((C.enough - share) / C.walledSpan, 0, 1);
+  if (o.auto === false || share >= C.enough) return share;
+  for (let e = 0; e < 2; e++) for (let i = 0; i < C.az.length; i++) {
+    const az = C.az[i], el = Math.min(el0 + e * C.lift, 80), d = Math.abs(az - az0);
+    lit_sunAt(az, el, lit_p);
+    const s = lit_sunShare(lit_p.x, lit_p.y, lit_p.z), score = s - C.azCost * d - C.elCost * (el - el0);
+    if (score > best + 1e-6) { best = score; share = s; bAz = az; bEl = el; }
+  }
+  lit_sunAt(bAz, bEl, out);
+  return share;
+}
+
+const lit_o2 = new THREE.Color(), lit_o3 = new THREE.Color();
 function applySky(L) {
-  const sk = SKIES[L.sky] || SKIES.day;
+  const sk = SKIES[L.sky] || SKIES.day, o = L.light || {}, C = lit_CONFIG.sunFit;
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
   lit_sky.name = SKIES[L.sky] ? L.sky : 'day';
   scene.background.set(sk.bg); scene.fog.color.set(sk.bg); lit_fogK = sk.fog;
   lit_sky.horizon.set(sk.bg); lit_sky.zenith.set(sk.zen); lit_sky.sunCol.set(sk.sun);
-  sun.color.set(sk.sun); sun.intensity = sk.sunI * CONFIG.look.sun / 3.0;
-  hemi.color.set(sk.sky); hemi.groundColor.set(sk.gnd); hemi.intensity = sk.skyI * CONFIG.look.sky / 1.5;
-  sunDir.set(sk.dir[0], sk.dir[1], sk.dir[2]); lit_sky.sunDir.copy(sunDir).normalize();
-  lit_fill.color.set(sk.fill); lit_fill.intensity = sk.fillI;
+  // the sun's place, and how much of the play space it lights. A walled-in district (one where the sky's own sun fell short) also
+  // gets more, and cooler, light from the sky and from bounce, as a real court does from the open sky above and its own sunlit walls,
+  // so its shade keeps colour and form. Open districts are left exactly as the sky says.
+  lit_sky.sunShare = lit_pickSun(L, sk, sunDir); lit_sky.sunDir.copy(sunDir); sunDir.multiplyScalar(Math.hypot(sk.dir[0], sk.dir[1], sk.dir[2]));   // sunDir keeps the sky's own length (the fill light is placed from it)
+  const shady = lit_walled; lit_sky.shadeLift = shady;
+  sun.color.set(sk.sun); sun.intensity = sk.sunI * CONFIG.look.sun / 3.0 * num(o.sun, 1);
+  hemi.color.set(sk.sky); if (shady > 0) hemi.color.lerp(lit_o2.set(sk.zen).lerp(lit_o3.set('#ffffff'), 0.55), C.cool * shady); hemi.groundColor.set(sk.gnd); hemi.intensity = sk.skyI * CONFIG.look.sky / 1.5 * num(o.ambient, 1 + C.ambient * shady);
+  lit_fill.color.set(sk.fill); lit_fill.intensity = sk.fillI * num(o.fill, 1 + C.fill * shady);
   lit_domeMat.uniforms.uStars.value = sk.stars; lit_domeMat.uniforms.uDisc.value = sk.disc;
-  renderer.toneMappingExposure = sk.exp;
-  lit_U.uExp.value = sk.exp; lit_U.uGlowAt.value = sk.glowAt; lit_U.uGlow.value = sk.glow;
+  const exp = sk.exp * num(o.exposure, 1);
+  renderer.toneMappingExposure = exp;
+  lit_U.uExp.value = exp; lit_U.uGlowAt.value = sk.glowAt; lit_U.uGlow.value = sk.glow;
   // the lit lamps of this district (decor lights them at dusk and night unless the level says otherwise)
   lit_lampXYZ.length = 0; lit_lampD.length = 0; lit_lampI = sk.lamp;
   const lampsOn = L.sky === 'dusk' || L.sky === 'night';

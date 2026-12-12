@@ -28,5 +28,19 @@ VENICE_LEVELS.push({
     { kind: 'tree', x: -9, z: -2.6, h: 3.0, species: 'oleander', flowers: '#f3ecea' }, { kind: 'tree', x: 4, z: -2.4, h: 3.6, species: 'cypress' }
   ],
   loot: { kind: 'fish', x: 11, z: 6, y: 0 },
-  goal: { x0: 10, x1: 12, z0: 6.5, z1: 8, minY: 0 }
+  goal: { x0: 10, x1: 12, z0: 6.5, z1: 8, minY: 0 },
+  // round 7: topiary in its four shapes (in pots on the lawn, and bare on hedge tops) and roses (bushes, and low patches on the beds)
+  //   TAG=top ./try.sh levels/zz_fol.js --nosolve --view=-4,5.5 --view=5,5.5 --view=-9,-3.5 --view=8,-3.5
+  //   TAG=topc ./try.sh levels/zz_fol.js --nosolve --dist=22 --pitch=32 --view=-5,6 --view=-2.4,6 --view=3.2,6 --view=6.4,6
+  decorate() {
+    foliageTopiary({ x: -5.6, z: 4.6, r: 0.36, shape: 'ball' }); foliageTopiary({ x: -4.4, z: 4.6, r: 0.36, shape: 'cone' });
+    foliageTopiary({ x: -3.0, z: 4.6, r: 0.36, shape: 'spiral' }); foliageTopiary({ x: -1.8, z: 4.6, r: 0.36, shape: 'tier' });
+    foliageTopiary({ x: 2.2, z: 4.6, r: 0.5, shape: 'ball', stem: 0.7, leaf: '#3f6f3a' }); foliageTopiary({ x: 3.6, z: 4.6, r: 0.45, shape: 'cone', h: 2.0 });
+    foliageTopiary({ x: -6.6, y: 1.99, z: -4.9, r: 0.36, shape: 'ball' }); foliageTopiary({ x: -4.6, y: 2.1, z: -4.9, r: 0.28, shape: 'cone' });
+    foliageTopiary({ x: 5.9, y: 1.5, z: -4.9, r: 0.3, shape: 'spiral' }); foliageTopiary({ x: 1.2, y: 0.9, z: -4.8, r: 0.2, shape: 'tier' });
+    foliageRoseBush({ x: 5.2, z: 4.6 }); foliageRoseBush({ x: 6.6, z: 4.7, r: 0.55, h: 0.9, colours: ['#c8324e'] }); foliageRoseBush({ x: 7.9, z: 4.5, r: 0.32, h: 0.5, colours: ['#f4efe6', '#f2c6cf'] });
+    const rc = ['#e2557a', '#f4efe6', '#e9c46a'];
+    for (let i = 0; i < 5; i++) foliageRoses({ x: -10.6 + i * 0.5, y: 0.5, z: -4.75 + (i % 2 ? 0.3 : -0.3), w: 0.3, d: 0.2, colours: [rc[i % 3]], n: 3 });   // as in the palace beds
+    foliageRoses({ x: 9.2, y: 0.35, z: -4.0, w: 3.2, d: 0.5, colours: rc });                                                                      // one long patch
+  }
 });

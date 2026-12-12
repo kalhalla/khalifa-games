@@ -11,7 +11,7 @@ import glob, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(here, 'engine.src.html'), encoding='utf-8').read()
 # the engine's replaceable parts: engine/<name>.js is inlined at /*PART:<name>*/
-for part in ('lighting', 'decor', 'foliage', 'water', 'buildings', 'people_rig', 'people_life'):
+for part in ('lighting', 'cat_fur', 'decor', 'foliage', 'water', 'buildings', 'people_rig', 'people_life'):
     mark = '/*PART:%s*/' % part
     assert src.count(mark) == 1, mark
     src = src.replace(mark, open(os.path.join(here, 'engine', part + '.js'), encoding='utf-8').read())

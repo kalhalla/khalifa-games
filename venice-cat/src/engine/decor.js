@@ -41,55 +41,69 @@
    mover      wake: false         no wake behind a gondola or barge,    color: '#hex' hull colour (gondola, as before)
 */
 const dec_rnd = mulberry32(90210), dec_RR = (a, b) => a + dec_rnd() * (b - a);
+// The paving draws from a generator of its own (v0.7), so that retuning it never reshuffles the atlas and the other textures below.
+const dec_prnd = mulberry32(90210), dec_PR = (a, b) => a + dec_prnd() * (b - a);
 // ---- the paving: one 8 m tile of trachyte slabs laid in courses, a row of setts and a band of white Istrian stone round it.
 // A second canvas holds its relief (red: height, green and blue: how each slab leans), from which the normal map is made.
+// v0.7: the paving is a QUIET STAGE for a small black cat. Seen from the game camera a joint, a slab and a raked shadow are all
+// about the size of the cat's legs, tail and body, so nothing here may come near the cat's own darkness or contrast: joints are
+// hairlines a little darker than the stone, slabs differ in tone by a few per cent, the relief is shallow and rounded, cracked
+// and replaced slabs are rare. The Istrian bands carry the structure (slow, straight, readable). Measured with .tmp/sal/measure.py.
 let dec_paveH = null;
 const paveTile = canvasTex(1024, 1024, (g, w, h) => {
-  const r = dec_RR, hc = document.createElement('canvas'); hc.width = w; hc.height = h; const q = hc.getContext('2d'); dec_paveH = hc;
-  g.fillStyle = '#7b7265'; g.fillRect(0, 0, w, h); q.fillStyle = 'rgb(0,128,128)'; q.fillRect(0, 0, w, h);
+  const r = dec_PR, hc = document.createElement('canvas'); hc.width = w; hc.height = h; const q = hc.getContext('2d'); dec_paveH = hc;
+  g.fillStyle = '#928b82'; g.fillRect(0, 0, w, h); q.fillStyle = 'rgb(170,128,128)'; q.fillRect(0, 0, w, h);   // the joints: a shade under the stone, and only a little lower
   const field = [];
   const slab = (x, y, sw, sh, col, lvl, lean, gap) => {
-    const tx = 128 + (r(-1, 1) * lean * 800 | 0), ty = 128 + (r(-1, 1) * lean * 800 | 0);
+    const tx = 128 + (r(-1, 1) * lean * 280 | 0), ty = 128 + (r(-1, 1) * lean * 280 | 0); lvl = 226 + (lvl - 205) * 0.4;
     for (const ox of (x < 0 ? [0, w] : x + sw > w ? [0, -w] : [0])) for (const oy of (y < 0 ? [0, h] : y + sh > h ? [0, -h] : [0])) {
       const X = x + ox + gap, Y = y + oy + gap, sW = sw - gap * 2, sH = sh - gap * 2;
       g.fillStyle = col; g.fillRect(X, Y, sW, sH);
-      g.strokeStyle = 'rgba(52,42,30,.13)'; g.lineWidth = 3; g.strokeRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
-      g.fillStyle = 'rgba(255,250,238,.07)'; g.fillRect(X + 3, Y + 3, sW - 6, Math.min(5, sH - 6));
-      q.fillStyle = `rgb(${lvl * 0.6 | 0},${tx},${ty})`; q.fillRect(X, Y, sW, sH); q.fillStyle = `rgb(${lvl | 0},${tx},${ty})`; q.fillRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
+      g.strokeStyle = 'rgba(52,42,30,0.05)'; g.lineWidth = 3; g.strokeRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
+      g.fillStyle = 'rgba(255,250,238,0.035)'; g.fillRect(X + 3, Y + 3, sW - 6, Math.min(5, sH - 6));
+      q.fillStyle = `rgb(${lvl * 0.95 | 0},${tx},${ty})`; q.fillRect(X, Y, sW, sH); q.fillStyle = `rgb(${lvl | 0},${tx},${ty})`; q.fillRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
     }
   };
-  const trachyte = () => { const k = r(0, 1); return k < 0.05 ? `hsl(${r(36, 42)},${r(12, 18)}%,${r(72, 75)}%)` : k < 0.16 ? `hsl(${r(24, 32)},${r(7, 12)}%,${r(55, 58)}%)` : k < 0.21 ? `hsl(${r(14, 20)},${r(12, 16)}%,${r(59, 63)}%)` : `hsl(${r(27, 40)},${r(6, 13)}%,${r(61, 68)}%)`; };
-  const istria = () => `hsl(${r(38, 46)},${r(18, 28)}%,${r(84, 89)}%)`;
+  const trachyte = () => { const k = r(0, 1); return k < 0.03 ? `hsl(${r(36, 42)},${r(10, 14)}%,${r(69.5, 71)}%)` : k < 0.1 ? `hsl(${r(24, 32)},${r(7, 10)}%,${r(65, 66.5)}%)` : k < 0.14 ? `hsl(${r(14, 20)},${r(9, 12)}%,${r(66, 68)}%)` : `hsl(${r(27, 40)},${r(6, 11)}%,${r(66.5, 69)}%)`; };   // a replaced slab is a touch paler or greyer, no more
+  const istria = () => `hsl(${r(38, 46)},${r(16, 24)}%,${r(80, 83)}%)`;
   // the field: courses of big slabs running east-west, with a narrow course now and then
   const rows = [62, 62, 46, 62, 78, 62, 30, 62, 62, 46, 62, 78, 62, 30, 62, 46, 36];
   for (let i = 0, y = 38; i < rows.length; y += rows[i++]) {
     const sh = rows[i], small = sh < 40;
-    for (let x = 38; x < 986;) { let sw = (small ? r(34, 56) : r(84, 176)) | 0; if (986 - x - sw < (small ? 30 : 60)) sw = 986 - x; slab(x, y, sw, sh, trachyte(), r(205, 250), small ? 0.035 : 0.055, 1.4); if (!small && sw > 90) field.push([x, y, sw, sh]); x += sw; }
+    for (let x = 38; x < 986;) { let sw = (small ? r(34, 56) : r(84, 176)) | 0; if (986 - x - sw < (small ? 30 : 60)) sw = 986 - x; slab(x, y, sw, sh, trachyte(), r(205, 250), small ? 0.035 : 0.055, 0.8); if (!small && sw > 90) field.push([x, y, sw, sh]); x += sw; }
   }
   // a row of setts either side of each band
-  for (const x of [14, 986]) for (let y = 14; y < 1010;) { let l = r(22, 34) | 0; if (1010 - y - l < 18) l = 1010 - y; slab(x, y, 24, l, `hsl(${r(26, 38)},${r(6, 12)}%,${r(56, 64)}%)`, r(190, 240), 0.07, 1.2); y += l; }
-  for (const y of [14, 986]) for (let x = 38; x < 986;) { let l = r(22, 34) | 0; if (986 - x - l < 18) l = 986 - x; slab(x, y, l, 24, `hsl(${r(26, 38)},${r(6, 12)}%,${r(56, 64)}%)`, r(190, 240), 0.07, 1.2); x += l; }
+  for (const x of [14, 986]) for (let y = 14; y < 1010;) { let l = r(22, 34) | 0; if (1010 - y - l < 18) l = 1010 - y; slab(x, y, 24, l, `hsl(${r(26, 38)},${r(6, 11)}%,${r(64.5, 67.5)}%)`, r(190, 240), 0.05, 0.7); y += l; }
+  for (const y of [14, 986]) for (let x = 38; x < 986;) { let l = r(22, 34) | 0; if (986 - x - l < 18) l = 986 - x; slab(x, y, l, 24, `hsl(${r(26, 38)},${r(6, 11)}%,${r(64.5, 67.5)}%)`, r(190, 240), 0.05, 0.7); x += l; }
   // the white bands, centred on the tile seams, and a square block where they cross
-  for (let p = 14; p < 1010;) { let l = r(100, 160) | 0; if (1010 - p - l < 70) l = 1010 - p; slab(-14, p, 28, l, istria(), r(225, 255), 0.03, 1); slab(p, -14, l, 28, istria(), r(225, 255), 0.03, 1); p += l; }
-  slab(-14, -14, 28, 28, 'hsl(42,22%,88%)', 250, 0.02, 1);
-  // cracked slabs, chipped corners
-  const jc = 'rgba(70,58,44,.75)';
-  for (let i = 0; i < 3; i++) { const s = field[r(0, field.length) | 0]; let x = s[0] + r(0.25, 0.75) * s[2], y = s[1] + 2; g.strokeStyle = jc; g.lineWidth = 1.2; q.strokeStyle = 'rgb(110,128,128)'; q.lineWidth = 1.6; g.beginPath(); q.beginPath(); g.moveTo(x, y); q.moveTo(x, y); while (y < s[1] + s[3] - 3) { x += r(-9, 9); y = Math.min(s[1] + s[3] - 2, y + r(7, 18)); g.lineTo(x, y); q.lineTo(x, y); } g.stroke(); q.stroke(); }
-  for (let i = 0; i < 22; i++) { const s = field[r(0, field.length) | 0], cx = s[0] + (r(0, 1) < 0.5 ? 1 : s[2] - 1), cy = s[1] + (r(0, 1) < 0.5 ? 1 : s[3] - 1), dx = (cx > s[0] + 2 ? -1 : 1) * r(6, 15), dy = (cy > s[1] + 2 ? -1 : 1) * r(5, 12); for (const [c, col] of [[g, '#6f675b'], [q, 'rgb(30,128,128)']]) { c.fillStyle = col; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx, cy); c.lineTo(cx, cy + dy); c.fill(); } }
+  for (let p = 14; p < 1010;) { let l = r(100, 160) | 0; if (1010 - p - l < 70) l = 1010 - p; slab(-14, p, 28, l, istria(), r(225, 255), 0.03, 0.7); slab(p, -14, l, 28, istria(), r(225, 255), 0.03, 0.7); p += l; }
+  slab(-14, -14, 28, 28, 'hsl(42,20%,82%)', 250, 0.02, 0.7);
+  // a cracked slab, a few chipped corners
+  const jc = 'rgba(70,58,44,.3)';
+  for (let i = 0; i < 1; i++) { const s = field[r(0, field.length) | 0]; let x = s[0] + r(0.25, 0.75) * s[2], y = s[1] + 2; g.strokeStyle = jc; g.lineWidth = 1; q.strokeStyle = 'rgb(200,128,128)'; q.lineWidth = 1.6; g.beginPath(); q.beginPath(); g.moveTo(x, y); q.moveTo(x, y); while (y < s[1] + s[3] - 3) { x += r(-9, 9); y = Math.min(s[1] + s[3] - 2, y + r(7, 18)); g.lineTo(x, y); q.lineTo(x, y); } g.stroke(); q.stroke(); }
+  for (let i = 0; i < 7; i++) { const s = field[r(0, field.length) | 0], cx = s[0] + (r(0, 1) < 0.5 ? 1 : s[2] - 1), cy = s[1] + (r(0, 1) < 0.5 ? 1 : s[3] - 1), dx = (cx > s[0] + 2 ? -1 : 1) * r(6, 15), dy = (cy > s[1] + 2 ? -1 : 1) * r(5, 12); for (const [c, col] of [[g, '#9a938a'], [q, 'rgb(196,128,128)']]) { c.fillStyle = col; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx, cy); c.lineTo(cx, cy + dy); c.fill(); } }
   // wear: broad soft lighter and darker patches
-  for (let i = 0; i < 46; i++) { const x = r(0, w), y = r(0, h), rr = r(40, 150), gr0 = `rgba(${r(0, 1) < .55 ? '58,46,34' : '255,246,228'},${r(.03, .085)})`; for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) { if (x + ox + rr < 0 || x + ox - rr > w || y + oy + rr < 0 || y + oy - rr > h) continue; const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rr); gr.addColorStop(0, gr0); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - rr, y + oy - rr, rr * 2, rr * 2); } }
+  for (let i = 0; i < 46; i++) { const x = r(0, w), y = r(0, h), rr = r(80, 180), gr0 = `rgba(${r(0, 1) < .55 ? '58,46,34' : '255,246,228'},${r(.015, .04)})`; for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) { if (x + ox + rr < 0 || x + ox - rr > w || y + oy + rr < 0 || y + oy - rr > h) continue; const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rr); gr.addColorStop(0, gr0); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - rr, y + oy - rr, rr * 2, rr * 2); } }
   // the grain of the stone: fine speckle and the odd pit
   const id = g.getImageData(0, 0, w, h), d = id.data, hd = q.getImageData(0, 0, w, h), e = hd.data;
-  for (let i = 0; i < d.length; i += 4) { const k = dec_rnd(); let n = (k - 0.5) * 11; if (k < 0.006) { n = -26; e[i] = e[i] * 0.72; } else e[i] = Math.max(0, e[i] + (k - 0.5) * 16); d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  for (let i = 0; i < d.length; i += 4) { const k = dec_prnd(); let n = (k - 0.5) * 7; if (k < 0.004) { n = -11; e[i] = e[i] * 0.93; } else e[i] = Math.max(0, e[i] + (k - 0.5) * 10); d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   g.putImageData(id, 0, 0); q.putImageData(hd, 0, 0);
 }, [1, 1]);
+for (let i = 0; i < 1051339; i++) dec_rnd();   // the draws the paving used to take from dec_rnd: keeps every later texture exactly as it was
 const paveNorm = (() => {
-  const w = 1024, h = 1024, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), src = dec_paveH.getContext('2d').getImageData(0, 0, w, h).data, id = g.createImageData(w, h), o = id.data, K = 1.5 / 255;
+  const w = 1024, h = 1024, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), src = dec_paveH.getContext('2d').getImageData(0, 0, w, h).data, id = g.createImageData(w, h), o = id.data, K = 1 / 255;
+  // soften the height first (box blurs, wrapping): an arris becomes a rounded shoulder, so raking light models it instead of cutting a black sliver
+  let H = new Float32Array(w * h), H2 = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) H[i] = src[i * 4];
+  for (let n = 0; n < 2; n++) {
+    for (let y = 0; y < h; y++) for (let x = 0, r = y * w; x < w; x++) H2[r + x] = (H[r + ((x + w - 1) & 1023)] + H[r + x] + H[r + ((x + 1) & 1023)]) / 3;
+    for (let y = 0; y < h; y++) for (let x = 0, r = y * w, u = ((y + h - 1) & 1023) * w, d = ((y + 1) & 1023) * w; x < w; x++) H[r + x] = (H2[u + x] + H2[r + x] + H2[d + x]) / 3;
+  }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4, nx = (src[(y * w + ((x + w - 1) & 1023)) * 4] - src[(y * w + ((x + 1) & 1023)) * 4]) * K + (src[i + 1] - 128) / 800, ny = (src[(((y + 1) & 1023) * w + x) * 4] - src[(((y + h - 1) & 1023) * w + x) * 4]) * K + (src[i + 2] - 128) / 800, l = 127 / Math.hypot(nx, ny, 1);
+    const i = (y * w + x) * 4, nx = (H[y * w + ((x + w - 1) & 1023)] - H[y * w + ((x + 1) & 1023)]) * K + (src[i + 1] - 128) / 800, ny = (H[((y + 1) & 1023) * w + x] - H[((y + h - 1) & 1023) * w + x]) * K + (src[i + 2] - 128) / 800, l = 127 / Math.hypot(nx, ny, 1);
     o[i] = 128 + nx * l; o[i + 1] = 128 + ny * l; o[i + 2] = 128 + l; o[i + 3] = 255;
   }
-  g.putImageData(id, 0, 0); dec_paveH = null;
+  g.putImageData(id, 0, 0); dec_paveH = null; H = H2 = null;
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 })();
 // ---- one atlas for everything else that wants a texture. u repeats (bands run the full width), v does not. The bottom strip is
@@ -167,7 +181,7 @@ waterMat.onBeforeCompile = s => {   // two layers of the same texture drifting a
   diffuseColor *= sampledDiffuseColor;
 #endif`);
 };
-const groundMat = shared(M('#ffffff', { map: paveTile, normalMap: paveNorm, normalScale: new THREE.Vector2(0.9, 0.9), flatShading: false, vertexColors: true }));
+const groundMat = shared(M('#ffffff', { map: paveTile, normalMap: paveNorm, normalScale: new THREE.Vector2(0.6, 0.6), flatShading: false, vertexColors: true }));
 const dec_tx = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, map: dec_atlas }));
 const dec_gloss = shared(new THREE.MeshPhongMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: true, shininess: 46, specular: '#8c9098' }));
 // decals: darken whatever lies beneath (damp, contact shadow, moss). Colours are multipliers; white does nothing.
@@ -343,7 +357,7 @@ function dec_flush() {
   dec_S = dec_G = dec_E = dec_A = dec_W = dec_F = dec_D = null;
 }
 /* decals. Every colour is a multiplier; dec_ONE (white) leaves the ground as it is. Safe to call after the first frame (then they do nothing). */
-const dec_ONE = [1, 1, 1], dec_AO = [0.66, 0.63, 0.62], dec_AO2 = [0.78, 0.76, 0.75], dec_DAMP = [0.64, 0.635, 0.61], dec_MOSS = [0.5, 0.68, 0.32];
+const dec_ONE = [1, 1, 1], dec_AO = [0.66, 0.63, 0.62], dec_AO2 = [0.78, 0.76, 0.75], dec_DAMP = [0.75, 0.745, 0.72], dec_MOSS = [0.5, 0.68, 0.32];
 function dec_isLand(x, z) { const B = L.bounds; return (x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1) ? !inWater(x, z) : L.outside !== 'water'; }
 function dec_dv(P, c) { dec_D.p.push(P[0], P[1], P[2]); dec_D.c.push(c[0], c[1], c[2]); }
 function dec_dq(A, B, C, D, ca, cb, cc, cd) { if (!dec_D) return; dec_dv(A, ca); dec_dv(B, cb); dec_dv(C, cc); dec_dv(A, ca); dec_dv(C, cc); dec_dv(D, cd); }
@@ -920,17 +934,19 @@ function buildDecor(d) {
 function dec_patch(p, pi) {
   if (p.type === 'grass') foliageGrass(p);                                 // foliage part may add to a lawn
   const g = dec_at(dec_G, 0, 0, 0), y = 0.005 + Math.min(pi, 7) * 0.0008, w = p.x1 - p.x0, dp = p.z1 - p.z0, seed = p.x0 * 3 + p.z0;
-  const col = p.color || { grass: '#7d9a5a', stone: '#d8d0bf', terracotta: '#b9785a', sand: '#d9c79a', dark: '#8d8274', carpet: '#8b2f3a', wood: '#a07a50' }[p.type] || '#d8d0bf';
+  // v0.7: the cat must stay the darkest thing on any patch, so the two dark grounds (terracotta, 'dark') are a step lighter than they were,
+  // tiles differ less from their neighbours, and a joint is a shade under the tile rather than a dark line
+  const col = p.color || { grass: '#7d9a5a', stone: '#d8d0bf', terracotta: '#c88d6d', sand: '#d9c79a', dark: '#a29787', carpet: '#8b2f3a', wood: '#a07a50' }[p.type] || '#d8d0bf';
   const top = (x0, x1, z0, z1, c, yy) => dec_quad(g, [x0, yy || y, z0], [x0, yy || y, z1], [x1, yy || y, z1], [x1, yy || y, z0], c);
-  if (p.type === 'wood') { const ax = w >= dp, n = Math.max(1, Math.min(80, Math.round((ax ? dp : w) / 0.26))); for (let i = 0; i < n; i++) { const c = dec_k(col, 0.86 + 0.26 * dec_h(seed, i, 81)); if (ax) top(p.x0, p.x1, p.z0 + dp * i / n + 0.008, p.z0 + dp * (i + 1) / n - 0.008, c); else top(p.x0 + w * i / n + 0.008, p.x0 + w * (i + 1) / n - 0.008, p.z0, p.z1, c); } top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.5), y - 0.003); return; }
+  if (p.type === 'wood') { const ax = w >= dp, n = Math.max(1, Math.min(80, Math.round((ax ? dp : w) / 0.26))); for (let i = 0; i < n; i++) { const c = dec_k(col, 0.93 + 0.12 * dec_h(seed, i, 81)); if (ax) top(p.x0, p.x1, p.z0 + dp * i / n + 0.008, p.z0 + dp * (i + 1) / n - 0.008, c); else top(p.x0 + w * i / n + 0.008, p.x0 + w * (i + 1) / n - 0.008, p.z0, p.z1, c); } top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.7), y - 0.003); return; }
   if (p.type === 'carpet') { top(p.x0, p.x1, p.z0, p.z1, col); const e = Math.min(0.12, Math.min(w, dp) * 0.2); top(p.x0 + e, p.x1 - e, p.z0 + e, p.z1 - e, dec_GOLD, y + 0.002); top(p.x0 + e + 0.04, p.x1 - e - 0.04, p.z0 + e + 0.04, p.z1 - e - 0.04, dec_k(col, 1.12), y + 0.004); return; }
   const cell = p.type === 'terracotta' ? 0.5 : p.type === 'grass' ? 1.1 : 0.9, lim = p.type === 'grass' ? 260 : 620; let nx = Math.max(1, Math.round(w / cell)), nz = Math.max(1, Math.round(dp / cell));
   while (nx * nz > lim) { nx = Math.ceil(nx / 1.4); nz = Math.ceil(nz / 1.4); }
-  const amp = p.type === 'grass' ? 0.14 : p.type === 'terracotta' ? 0.16 : p.type === 'sand' ? 0.035 : 0.07;
+  const amp = p.type === 'grass' ? 0.14 : p.type === 'terracotta' ? 0.08 : p.type === 'sand' ? 0.035 : 0.045;
   if (p.type === 'grass') { for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) top(p.x0 + w * i / nx, p.x0 + w * (i + 1) / nx, p.z0 + dp * k / nz, p.z0 + dp * (k + 1) / nz, dec_k(col, 1 - amp / 2 + amp * dec_h(seed + i * 3, k * 5, 82))); }
   else {      // slabs or tiles in staggered courses, each with the grain of stone and a joint round it; sand is left unjointed
     const jt = p.type === 'sand' ? 0 : 0.007, f = p.type === 'terracotta' ? 0.35 : 0.6;
-    if (jt) top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.62), y - 0.002);
+    if (jt) top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.8), y - 0.002);
     for (let k = 0; k < nz; k++) for (let i = (k % 2 && jt ? -1 : 0); i < nx; i++) {
       const xa = Math.max(p.x0, p.x0 + w * (i + (k % 2 && jt ? 0.5 : 0)) / nx), xb = Math.min(p.x1, p.x0 + w * (i + 1 + (k % 2 && jt ? 0.5 : 0)) / nx), za = p.z0 + dp * k / nz, zb = p.z0 + dp * (k + 1) / nz; if (xb - xa < 0.03) continue;
       dec_tqr(g, [xa + jt, y, zb - jt], [xb - jt, y, zb - jt], [xb - jt, y, za + jt], [xa + jt, y, za + jt], dec_k(col, 1 - amp / 2 + amp * dec_h(seed + i * 3, k * 5, 82)), dec_sub(dec_T_STONE, seed + i * 7 + k * 13, f));
@@ -951,8 +967,8 @@ function buildGround() {
   const near = (x, z) => (land(x - 0.02, z - 0.02) || land(x + 0.02, z - 0.02) || land(x - 0.02, z + 0.02) || land(x + 0.02, z + 0.02)) ? 0 : 1;
   // how far dry land runs from (x, z) towards (nx, nz), up to max: decals must not hang out over a canal
   const reach = (x, z, nx, nz, max) => { let d = 0; while (d < max - 1e-6 && land(x + nx * (d + 0.2), z + nz * (d + 0.2))) d += 0.2; return Math.min(d, max); };
-  // the paving is uneven in tone over a few metres: slow noise on the vertex colours
-  const tone = (x, z) => { const fx = x / 3.1 + 40, fz = z / 3.1 + 40, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz), N = k => { const a = dec_h(ix, iz, k), b = dec_h(ix + 1, iz, k), c = dec_h(ix, iz + 1, k), d = dec_h(ix + 1, iz + 1, k); return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz; }; const t = 0.9 + 0.17 * N(88), w = (N(89) - 0.5) * 0.05; col.push(t + w, t, t - w * 1.4); };
+  // the paving is uneven in tone over a few metres: slow, slight noise on the vertex colours
+  const tone = (x, z) => { const fx = x / 3.1 + 40, fz = z / 3.1 + 40, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz), N = k => { const a = dec_h(ix, iz, k), b = dec_h(ix + 1, iz, k), c = dec_h(ix, iz + 1, k), d = dec_h(ix + 1, iz + 1, k); return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz; }; const t = 0.945 + 0.08 * N(88), w = (N(89) - 0.5) * 0.035; col.push(t + w, t, t - w * 1.4); };
   const G = dec_at(dec_G, 0, 0, 0), wy = W.waterY, cope = dec_ISTRIA, um = '#a59682', DY = 0.026;
   let steps = 0;
   for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
@@ -1020,7 +1036,7 @@ function buildGround() {
   const landM = new THREE.Mesh(g, groundMat); landM.receiveShadow = true; levelGroup.add(landM);
   (L.ground || []).forEach(dec_patch);
   // where walls meet the ground: a contact shadow, and under north walls, where the sun never reaches, a broad damp one
-  const SHADE = [0.7, 0.72, 0.66];
+  const SHADE = [0.78, 0.795, 0.75];
   for (const b of (L.buildings || [])) for (const [ax, az, bx, bz, nx, nz, wd, c] of [[b.x0, b.z1, b.x1, b.z1, 0, 1, 0.55, dec_AO], [b.x1, b.z0, b.x0, b.z0, 0, -1, 1.5, SHADE], [b.x1, b.z1, b.x1, b.z0, 1, 0, 0.5, dec_AO], [b.x0, b.z0, b.x0, b.z1, -1, 0, 0.5, dec_AO]]) {
     const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 1.2));
     for (let s = 0; s < n; s++) { const px = ax + (bx - ax) * s / n, pz = az + (bz - az) * s / n, qx = ax + (bx - ax) * (s + 1) / n, qz = az + (bz - az) * (s + 1) / n, w = reach((px + qx) / 2, (pz + qz) / 2, nx, nz, wd); if (w > 0.25) dec_dstrip(px, pz, qx, qz, nx, nz, w, c, DY); }

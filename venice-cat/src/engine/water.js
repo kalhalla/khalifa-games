@@ -15,17 +15,21 @@
      1  no reflection pass. Instead ONE picture per district (wat_bake), taken the first time the district is drawn: the scenery
         (no boats under way, people or cat) seen along the mirrored view direction with a parallel camera. Because the game camera
         never turns and has a very long lens, that picture stays a convincing mirror wherever the camera pans. Nothing per frame.
-     0  no render targets at all: sky-colour fresnel, ripples, glints and the wall band.
+     0  no render targets at all: sky-colour fresnel, ripples, glints and the wall band (a dark quay colour mirrored against walls).
    All three share one shader: ripple normals from a canvas texture, fresnel tuned for the 58 degree game camera, a green-teal
    body lit by the sun and sky with the sun's shadow, sun glints, a darker band against quay walls. Fountain pools (any water
    above W.waterY) never use the mirror: they get a lighter, simpler look.
+   COLOUR (v0.7): the canals are an opaque jade at every hour. Two things keep them so. The open sky in the water is the per-sky
+   colour wat_SKY[..].sky at all three levels: the lighting part's sky dome is hidden while the mirror or the bake is drawn (its
+   blue-violet zenith, at the old fresnel, turned dusk and night water blue at level 2 only, and it drew as a small stray disc in
+   the parallel-camera bake). And the hemisphere light's colour is nearly greyed out before it lights the body.
 */
 const wat_u = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
   wat_nrm: { value: null }, wat_refl: { value: null }, wat_tm: { value: new THREE.Matrix4() }, wat_bk: { value: new THREE.Vector4(0, 0, 1, 1) },
   wat_t: { value: 0 }, wat_y: { value: -0.6 }, wat_sunDir: { value: new THREE.Vector3(0, 1, 0) },
   wat_sun: { value: new THREE.Color() }, wat_amb: { value: new THREE.Color() }, wat_glint: { value: new THREE.Color() },
   wat_sky: { value: new THREE.Color() }, wat_deep: { value: new THREE.Color() }, wat_shal: { value: new THREE.Color() },
-  wat_tint: { value: new THREE.Color() }, wat_fr: { value: new THREE.Vector2(0.3, 1.5) }
+  wat_tint: { value: new THREE.Color() }, wat_quay: { value: new THREE.Color() }, wat_fr: { value: new THREE.Vector2(0.3, 1.5) }
 }]);
 // ripples: a tileable height field of small sharp-crested wavelets, stored as slope (r, g) and height (b)
 wat_u.wat_nrm.value = canvasTex(256, 256, (g, w, h) => {
@@ -49,7 +53,7 @@ wat_u.wat_nrm.value = canvasTex(256, 256, (g, w, h) => {
 wat_u.wat_nrm.value.colorSpace = THREE.NoColorSpace; wat_u.wat_nrm.value.flipY = false;
 
 const wat_mat = shared(new THREE.ShaderMaterial({
-  uniforms: wat_u, lights: true, vertexColors: true, defines: { WAT_MODE: 0 },
+  uniforms: wat_u, lights: true, vertexColors: true, defines: { WAT_MODE: 0, WAT_GS: '0.45', WAT_GW: '28.0' },
   vertexShader: `
     uniform mat4 wat_tm; uniform vec4 wat_bk; uniform float wat_y;
     varying vec3 vW; varying float vShade; varying float vPool; varying vec4 vRefl;
@@ -70,7 +74,7 @@ const wat_mat = shared(new THREE.ShaderMaterial({
   fragmentShader: `
     uniform sampler2D wat_nrm; uniform sampler2D wat_refl; uniform vec4 wat_bk;
     uniform float wat_t; uniform vec3 wat_sunDir; uniform vec2 wat_fr;
-    uniform vec3 wat_sun, wat_amb, wat_glint, wat_sky, wat_deep, wat_shal, wat_tint;
+    uniform vec3 wat_sun, wat_amb, wat_glint, wat_sky, wat_deep, wat_shal, wat_tint, wat_quay;
     varying vec3 vW; varying float vShade; varying float vPool; varying vec4 vRefl;
     #include <common>
     #include <packing>
@@ -102,7 +106,8 @@ const wat_mat = shared(new THREE.ShaderMaterial({
         vec2 e = smoothstep( vec2( 0.0 ), vec2( 0.02 ), ruv ) * smoothstep( vec2( 0.0 ), vec2( 0.02 ), 1.0 - ruv );
         refl = mix( wat_sky, texture2D( wat_refl, clamp( ruv, 0.002, 0.998 ) ).rgb, e.x * e.y );
       #else
-        refl = wat_sky * mix( 0.5, 1.0, smoothstep( 0.0, 0.8, open + sl.y * 0.6 ) );   // a hint of the dark quay in the band
+        float qb = 1.0 - smoothstep( 0.1, 0.9, open + sl.y * 0.5 );                    // the dark quay wall, mirrored in the band against it
+        refl = mix( wat_sky, wat_quay, qb );
       #endif
       refl = mix( refl, wat_sky, pool ) * wat_tint * mix( 0.7, 1.0, sh );
       // the body of the water: green-teal, paler and greener in the shallows by the walls, lit by sun and sky
@@ -112,10 +117,21 @@ const wat_mat = shared(new THREE.ShaderMaterial({
       body *= wat_amb + wat_sun * sh * ( 0.8 + 0.6 * dot( N.xz, wat_sunDir.xz ) );
       vec3 col = mix( body, refl, F * mix( 1.0, 0.7, pool ) );
       col *= mix( 0.74, 1.0, open );                               // the darker band against quay walls
-      // sun glints: only the wavelets tilted towards the sun flash
-      vec3 Hv = normalize( wat_sunDir + V );
-      vec3 Ng = normalize( vec3( -sl.x * 1.5, 1.0, -sl.y * 1.5 ) );
-      float gl = pow( max( dot( Ng, Hv ), 0.0 ), 1000.0 ) * smoothstep( 0.35, 0.6, a.z ) + 0.05 * pow( max( dot( Ng, Hv ), 0.0 ), 40.0 );
+      #if WAT_MODE == 0
+        col = mix( col, wat_quay * wat_tint * mix( 0.7, 1.0, sh ), qb * 0.5 * ( 1.0 - pool ) );   // with no mirror, the band has to say 'wall' by itself
+      #endif
+      // sun glints: a wavelet flashes where its slope is the one that throws the sun at the camera. The camera's own direction is
+      // used for every pixel (not the ray to the pixel), so the sparkle is spread evenly over the screen; and the slope asked for
+      // is capped to one the wavelets often reach, so the flashes are round dabs on the facets, not threads along the steepest crests.
+      vec3 Vc = normalize( vec3( viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2] ) );
+      vec3 Hv = normalize( wat_sunDir + Vc );
+      vec2 hs = Hv.xz / max( Hv.y, 0.3 );
+      hs *= min( 1.0, WAT_GS / max( length( hs ), 1e-4 ) );
+      vec2 gd = -sl * 1.5 - hs;
+      vec2 gp = vW.xz * vec2( 3.4, 8.0 ), gi = floor( gp );          // one possible dab per cell, wider than deep: a short dash
+      vec2 gr = fract( sin( vec2( dot( gi, vec2( 127.1, 311.7 ) ), dot( gi, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
+      float dab = smoothstep( 0.1, 0.0, length( fract( gp ) - 0.3 - 0.4 * gr ) - 0.07 - 0.16 * fract( gr.x * 7.3 + gr.y * 3.1 ) );
+      float gl = dab * exp( -dot( gd, gd ) * WAT_GW ) * smoothstep( 0.3, 0.6, a.z );
       col += wat_glint * gl * sh * ( 0.35 + 0.65 * open );
       gl_FragColor = vec4( col, 1.0 );
       #include <tonemapping_fragment>
@@ -123,13 +139,14 @@ const wat_mat = shared(new THREE.ShaderMaterial({
     }`
 }));
 
-// per sky: what the open sky looks like in the water, the deep and shallow body colours, a tint on everything mirrored,
-// fresnel (floor, slope) and glint strength
+// per sky: what the open sky looks like in the water, the deep and shallow body colours, a tint on everything mirrored, the
+// dark quay mirrored in the wall band at level 0, fresnel (floor, slope), glint strength, and how far the sun's colour is greyed
+// before it lights the body (sg: 0 keeps it, 1 is white light)
 const wat_SKY = {
-  day:   { sky: '#c2d8d2', deep: '#1f8672', shal: '#58b088', tint: '#bfe6d2', fr: [0.2, 1.5], gl: 1.0 },
-  gold:  { sky: '#e6cc9c', deep: '#22826a', shal: '#62ae7c', tint: '#c8e6cc', fr: [0.2, 1.5], gl: 1.1 },
-  dusk:  { sky: '#c4a6ac', deep: '#1f7c72', shal: '#52a488', tint: '#bfe4d2', fr: [0.2, 1.5], gl: 0.9 },
-  night: { sky: '#263a5c', deep: '#186a62', shal: '#328e7c', tint: '#d0ecec', fr: [0.32, 1.5], gl: 0.4 }
+  day:   { sky: '#b4cfc8', deep: '#1f8a6e', shal: '#5cb488', tint: '#c4e6d4', quay: '#3a4a40', fr: [0.1, 1.5], gl: 1.0, sg: 0.5 },
+  gold:  { sky: '#c4c4a8', deep: '#1c8474', shal: '#58ae84', tint: '#c8e6d0', quay: '#4a4a36', fr: [0.1, 1.5], gl: 1.1, sg: 0.75 },
+  dusk:  { sky: '#7c7084', deep: '#2a9a80', shal: '#62b892', tint: '#c8e2d0', quay: '#33303a', fr: [0.04, 1.2], gl: 0.9, sg: 0.6 },
+  night: { sky: '#22384a', deep: '#1c7a5c', shal: '#369a78', tint: '#cfeadc', quay: '#0c141a', fr: [0.2, 1.5], gl: 0.4, sg: 0.8 }
 };
 const wat_skyC = new THREE.Color(), wat_white = new THREE.Color(1, 1, 1);
 const wat_cam = new THREE.PerspectiveCamera(), wat_ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
@@ -160,11 +177,11 @@ function wat_oblique(cam, drop) {
 }
 // draw the scene through `cam` into `rt` with the water hidden, and put back everything that was touched
 function wat_draw(cam, rt) {
-  const pRT = renderer.getRenderTarget(), pXR = renderer.xr.enabled, pSA = renderer.shadowMap.autoUpdate, pBG = scene.background;
-  wat_mesh.visible = false; scene.background = wat_skyC; renderer.xr.enabled = false;
+  const pRT = renderer.getRenderTarget(), pXR = renderer.xr.enabled, pSA = renderer.shadowMap.autoUpdate, pBG = scene.background, pDome = lit_dome.visible;
+  wat_mesh.visible = false; lit_dome.visible = false; scene.background = wat_skyC; renderer.xr.enabled = false;
   if (sun.shadow.map) renderer.shadowMap.autoUpdate = false;      // reuse the shadow map as it stands
   renderer.setRenderTarget(rt); renderer.render(scene, cam);
-  renderer.setRenderTarget(pRT); renderer.xr.enabled = pXR; renderer.shadowMap.autoUpdate = pSA; scene.background = pBG; wat_mesh.visible = true;
+  renderer.setRenderTarget(pRT); renderer.xr.enabled = pXR; renderer.shadowMap.autoUpdate = pSA; scene.background = pBG; wat_mesh.visible = true; lit_dome.visible = pDome;
 }
 function wat_inView() {
   wat_frustum.setFromProjectionMatrix(wat_m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -220,7 +237,7 @@ function waterSurface(g) {
 function waterLevel() {
   wat_mesh = null; wat_canal = false; wat_baked = false;   // the district's water is built later, on its first frame
   const k = wat_SKY[L.sky] || wat_SKY.day;
-  wat_u.wat_sky.value.set(k.sky); wat_skyC.set(k.sky); wat_u.wat_deep.value.set(k.deep); wat_u.wat_shal.value.set(k.shal); wat_u.wat_tint.value.set(k.tint);
+  wat_u.wat_sky.value.set(k.sky); wat_skyC.set(k.sky); wat_u.wat_deep.value.set(k.deep); wat_u.wat_shal.value.set(k.shal); wat_u.wat_tint.value.set(k.tint); wat_u.wat_quay.value.set(k.quay);
   wat_u.wat_fr.value.set(k.fr[0], k.fr[1]); wat_u.wat_y.value = W.waterY;
 }
 function waterFrame(dt) { }
@@ -230,7 +247,7 @@ function waterPrepass() {
   const k = wat_SKY[L && L.sky] || wat_SKY.day;
   wat_u.wat_sun.value.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, wat_v.y) / Math.PI);
   wat_u.wat_amb.value.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI);
-  wat_grey(wat_u.wat_sun.value, 0.5); wat_grey(wat_u.wat_amb.value, 0.6);   // the water keeps its own colour under coloured light
+  wat_grey(wat_u.wat_sun.value, k.sg); wat_grey(wat_u.wat_amb.value, 0.9);   // the water keeps its own colour under coloured light
   wat_u.wat_glint.value.copy(sun.color).lerp(wat_white, 0.45).multiplyScalar(sun.intensity * 0.55 * k.gl);
   wat_u.wat_t.value = T;
   if (!wat_mesh || wat_mesh.parent !== levelGroup) { wat_mesh = null; return; }

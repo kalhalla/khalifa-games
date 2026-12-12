@@ -776,9 +776,9 @@ VENICE_LEVELS.push({
     // quay steps down to the boat
     box(3.5, 5.1, -0.3, -0.02, 7.7, 8.0, lookMat('stone'), { cast: false });
     // topiary balls on the nook hedge corners and roses in the beds
-    for (const [x, z] of [[-4.1, 2.6], [-4.1, 5.7]]) { const b = blob(0.36, 0.36, 0.36, lookMat('hedge'), 1); b.position.set(x, 2.35, z); group.add(b); }
+    for (const [x, z] of [[-4.1, 2.6], [-4.1, 5.7]]) foliageTopiary({ x, y: 1.99, z, r: 0.36, shape: 'ball' });
     const rc = ['#e2557a', '#f4efe6', '#e9c46a'];
-    for (const [bx, bz] of [[-3.7, -2.35], [3.7, -2.35], [-3.7, 0.75], [3.7, 0.75]]) for (let i = 0; i < 5; i++) { const f = blob(0.09, 0.09, 0.09, M(rc[i % 3]), 0); f.position.set(bx - 0.9 + i * 0.45, 0.56, bz + (i % 2 ? 0.3 : -0.3)); group.add(f); }
+    for (const [bx, bz] of [[-3.7, -2.35], [3.7, -2.35], [-3.7, 0.75], [3.7, 0.75]]) for (let i = 0; i < 5; i++) foliageRoses({ x: bx - 0.9 + i * 0.45, y: 0.5, z: bz + (i % 2 ? 0.3 : -0.3), w: 0.3, d: 0.2, colours: [rc[i % 3]], n: 3 });
   }
 });
 
@@ -1034,7 +1034,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
    Every tunable number lives here.
    ============================================================ */
 const CONFIG = {
-  version: '0.6',
+  version: '0.7',
   maxPixelRatio: 2,
   audio: { volume: 0.5 },
   cam: {
@@ -1149,6 +1149,13 @@ let levelGroup = new THREE.Group(); scene.add(levelGroup);
      scene.background       stays a THREE.Color: the horizon haze colour (the same colour as scene.fog). The visible sky is the
                             mesh `lit_dome`, a child of `scene`, drawn at the far plane for whatever camera renders it (mirrored ones too).
      scene.fog              a THREE.Fog. Custom ShaderMaterials need `fog: true` and the fog chunks to haze with everything else.
+   v0.7 additions:
+     lit_sky.sunShare       0..1, the share of the play space the sun reaches (analytic box test, see lit_pickSun). lit_sky.shadeLift
+                            0..1, how walled-in the district is (0 for an open one: its sky is then used exactly as SKIES says).
+     L.light (optional, per level)  { sunAz, sunEl, sun, ambient, fill, exposure, auto }. sunAz: degrees from due south (behind the
+                            camera) towards east, so -90 is a sun in the west; sunEl: degrees above the horizon. Giving either
+                            fixes the sun there. sun, ambient, fill, exposure: multipliers on the sky's own values (ambient and
+                            fill replace the automatic walled-in lift). auto: false keeps the sky's own sun direction.
    How the picture is made:
      levels 2 and 1: scene -> half-float target (linear light, no tone mapping) -> one composite pass: lens blur, exposure,
                      the filmic curve lit_tone(), vignette, grain, sRGB. Level 2 adds a quarter-size glow + contact-shade target.
@@ -1170,6 +1177,13 @@ const lit_CONFIG = {
   ao: { radius: 0.34, strength: 0.75, taps: 8 },   // contact shading from depth, metres
   vignette: 0.22, grain: 0.014,
   lamps: { max: 3, color: '#ffb264', reach: 6.5, fade: 2.2, yOff: -0.25 },   // real point lights on the nearest lit lamps
+  /* the sun's place per district (see lit_pickSun). enough: share of the play space in sun below which other directions are tried.
+     az: compass candidates, degrees from due south towards east (none dead behind the camera: that light is flat). lift: degrees the
+     sun may rise. azCost/elCost: share given up per degree turned or raised. walledSpan/ambient/fill/cool: a district whose own sun
+     fell short of `enough` counts as walled in (fully so at enough-walledSpan) and gets up to +ambient on the hemisphere, +fill on
+     the fill light, and its sky light pulled `cool` of the way towards the pale blue overhead. */
+  sunFit: { step: 0.5, maxPts: 1600, pad: 2, yMax: 2.6, enough: 0.72, az: [-75, -60, -45, -30, -15, 15, 30, 45, 60, 75], lift: 6, azCost: 0.001, elCost: 0.004,
+            walledSpan: 0.1, ambient: 0.35, fill: 0.6, cool: 0.4 },
   auto: { grace: 4, hitch: 0.25 }        // seconds ignored after a district or quality change; frames longer than `hitch` do not count
 };
 renderer.shadowMap.enabled = true;
@@ -1220,7 +1234,7 @@ const SKIES = {
            exp: 1.04, glowAt: 0.98, glow: 0.6, fog: 0.9, lamp: 0, stars: 0, disc: 10 },
   dusk:  { bg: '#9c84a4', zen: '#3d477e', sun: '#ff9360', sunI: 1.35, sky: '#9ea4ee', gnd: '#5b4a66', skyI: 1.32, fill: '#8f9be0', fillI: 0.36, dir: [-13, 4.6, 5.4],
            exp: 1.04, glowAt: 0.6, glow: 0.8, fog: 1.0, lamp: 5.0, stars: 0.25, disc: 5 },
-  night: { bg: '#1c2443', zen: '#0b1028', sun: '#a4bdff', sunI: 0.85, sky: '#5878ea', gnd: '#23233c', skyI: 0.66, fill: '#5d74d0', fillI: 0.2, dir: [-7, 14, 8.5],
+  night: { bg: '#18233f', zen: '#0a1028', sun: '#86acff', sunI: 0.82, sky: '#4474e6', gnd: '#1a2440', skyI: 0.62, fill: '#4a70d2', fillI: 0.2, dir: [-7, 14, 8.5],
            exp: 1.0, glowAt: 0.5, glow: 0.8, fog: 1.0, lamp: 5.0, stars: 1, disc: 3 }
 };
 const lit_sky = { name: 'day', horizon: new THREE.Color(), zenith: new THREE.Color(), sunCol: new THREE.Color(), sunDir: new THREE.Vector3(0, 1, 0) };
@@ -1278,18 +1292,85 @@ function lit_lampsFrame() {
   }
 }
 
+/* ---------------- where the sun stands: keep the sky's own direction unless it leaves the play space in shade ---------------- */
+/* Analytic test, once per district: a grid of points over the play space (ground, and the tops of low solids such as hedges and
+   walls), a ray from each towards the sun, against the level's buildings and solids as plain boxes. When the sky's own sun leaves
+   less than `enough` of those points lit, other compass directions (and a slightly higher sun) are tried and the best is taken;
+   turning away from the sky's own direction costs a little, so the sun moves only when it buys real sunlight.
+   Azimuth: degrees from due south (behind the camera) towards east; -90 is a sun in the west. Elevation: degrees above the horizon. */
+const lit_sunBoxes = [], lit_sunPts = [];
+let lit_walled = 0;                     // 0 open district .. 1 walled in: how far the sky's own sun fell short of `enough`
+function lit_sunSetup(L) {
+  const C = lit_CONFIG.sunFit, bx = lit_sunBoxes, pt = lit_sunPts; bx.length = 0; pt.length = 0;
+  for (const b of (L.buildings || [])) bx.push(b.x0, b.x1, 0, b.h || 4, b.z0, b.z1);
+  for (const s of (L.solids || [])) if (s.look !== 'none') bx.push(s.x0, s.x1, s.y0 || 0, s.y1 || 1, s.z0, s.z1);
+  const B = L.bounds; if (!B) return;
+  const c = L.cam, x0 = c ? Math.max(c.xMin - C.pad, B.x0) : B.x0, x1 = c ? Math.min(c.xMax + C.pad, B.x1) : B.x1, z0 = c ? Math.max(c.zMin - C.pad, B.z0) : B.z0, z1 = c ? Math.min(c.zMax + C.pad, B.z1) : B.z1;
+  const step = Math.max(C.step, Math.sqrt((x1 - x0) * (z1 - z0) / C.maxPts));
+  for (let x = x0 + step / 2; x < x1; x += step) for (let z = z0 + step / 2; z < z1; z += step) {
+    let wet = false; for (const w of (L.water || [])) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1) { wet = true; break; }
+    if (wet) continue;
+    let y = 0.05; for (let i = 0; i < bx.length; i += 6) if (x > bx[i] && x < bx[i + 1] && z > bx[i + 4] && z < bx[i + 5] && bx[i + 2] < 0.3) y = Math.max(y, bx[i + 3] + 0.05);
+    if (y <= C.yMax) pt.push(x, y, z);
+  }
+}
+function lit_sunShare(dx, dy, dz) {      // the share of the play space a sun in direction (dx,dy,dz), a unit vector, reaches
+  const bx = lit_sunBoxes, pt = lit_sunPts, n = pt.length / 3; if (!n) return 1;
+  let hit = 0;
+  for (let p = 0; p < pt.length; p += 3) {
+    const px = pt[p], py = pt[p + 1], pz = pt[p + 2]; let shaded = false;
+    for (let i = 0; i < bx.length && !shaded; i += 6) {
+      if (bx[i + 3] <= py) continue;                                   // nothing lower than the point can shade it (the sun is above the horizon)
+      let t0 = 0.02, t1 = 1e9, a0, a1;
+      if (Math.abs(dx) < 1e-6) { if (px <= bx[i] || px >= bx[i + 1]) continue; } else { a0 = (bx[i] - px) / dx; a1 = (bx[i + 1] - px) / dx; if (a0 > a1) { const t = a0; a0 = a1; a1 = t; } if (a0 > t0) t0 = a0; if (a1 < t1) t1 = a1; if (t0 >= t1) continue; }
+      a0 = (bx[i + 2] - py) / dy; a1 = (bx[i + 3] - py) / dy; if (a0 > t0) t0 = a0; if (a1 < t1) t1 = a1; if (t0 >= t1) continue;
+      if (Math.abs(dz) < 1e-6) { if (pz <= bx[i + 4] || pz >= bx[i + 5]) continue; } else { a0 = (bx[i + 4] - pz) / dz; a1 = (bx[i + 5] - pz) / dz; if (a0 > a1) { const t = a0; a0 = a1; a1 = t; } if (a0 > t0) t0 = a0; if (a1 < t1) t1 = a1; if (t0 >= t1) continue; }
+      shaded = true;
+    }
+    if (!shaded) hit++;
+  }
+  return hit / n;
+}
+function lit_sunAt(az, el, out) { const a = az * Math.PI / 180, e = el * Math.PI / 180; return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); }
+// sets `out` to the unit direction towards the sun for this district and returns the share of the play space it lights
+function lit_pickSun(L, sk, out) {
+  const C = lit_CONFIG.sunFit, o = L.light || {};
+  out.set(sk.dir[0], sk.dir[1], sk.dir[2]).normalize(); lit_walled = 0;
+  const az0 = Math.atan2(out.x, out.z) * 180 / Math.PI, el0 = Math.asin(out.y) * 180 / Math.PI;
+  lit_sunSetup(L);
+  if (o.sunAz !== undefined || o.sunEl !== undefined) { lit_sunAt(o.sunAz !== undefined ? o.sunAz : az0, clamp(o.sunEl !== undefined ? o.sunEl : el0, 3, 89), out); return lit_sunShare(out.x, out.y, out.z); }
+  let best = lit_sunShare(out.x, out.y, out.z), share = best, bAz = az0, bEl = el0;
+  lit_walled = clamp((C.enough - share) / C.walledSpan, 0, 1);
+  if (o.auto === false || share >= C.enough) return share;
+  for (let e = 0; e < 2; e++) for (let i = 0; i < C.az.length; i++) {
+    const az = C.az[i], el = Math.min(el0 + e * C.lift, 80), d = Math.abs(az - az0);
+    lit_sunAt(az, el, lit_p);
+    const s = lit_sunShare(lit_p.x, lit_p.y, lit_p.z), score = s - C.azCost * d - C.elCost * (el - el0);
+    if (score > best + 1e-6) { best = score; share = s; bAz = az; bEl = el; }
+  }
+  lit_sunAt(bAz, bEl, out);
+  return share;
+}
+
+const lit_o2 = new THREE.Color(), lit_o3 = new THREE.Color();
 function applySky(L) {
-  const sk = SKIES[L.sky] || SKIES.day;
+  const sk = SKIES[L.sky] || SKIES.day, o = L.light || {}, C = lit_CONFIG.sunFit;
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
   lit_sky.name = SKIES[L.sky] ? L.sky : 'day';
   scene.background.set(sk.bg); scene.fog.color.set(sk.bg); lit_fogK = sk.fog;
   lit_sky.horizon.set(sk.bg); lit_sky.zenith.set(sk.zen); lit_sky.sunCol.set(sk.sun);
-  sun.color.set(sk.sun); sun.intensity = sk.sunI * CONFIG.look.sun / 3.0;
-  hemi.color.set(sk.sky); hemi.groundColor.set(sk.gnd); hemi.intensity = sk.skyI * CONFIG.look.sky / 1.5;
-  sunDir.set(sk.dir[0], sk.dir[1], sk.dir[2]); lit_sky.sunDir.copy(sunDir).normalize();
-  lit_fill.color.set(sk.fill); lit_fill.intensity = sk.fillI;
+  // the sun's place, and how much of the play space it lights. A walled-in district (one where the sky's own sun fell short) also
+  // gets more, and cooler, light from the sky and from bounce, as a real court does from the open sky above and its own sunlit walls,
+  // so its shade keeps colour and form. Open districts are left exactly as the sky says.
+  lit_sky.sunShare = lit_pickSun(L, sk, sunDir); lit_sky.sunDir.copy(sunDir); sunDir.multiplyScalar(Math.hypot(sk.dir[0], sk.dir[1], sk.dir[2]));   // sunDir keeps the sky's own length (the fill light is placed from it)
+  const shady = lit_walled; lit_sky.shadeLift = shady;
+  sun.color.set(sk.sun); sun.intensity = sk.sunI * CONFIG.look.sun / 3.0 * num(o.sun, 1);
+  hemi.color.set(sk.sky); if (shady > 0) hemi.color.lerp(lit_o2.set(sk.zen).lerp(lit_o3.set('#ffffff'), 0.55), C.cool * shady); hemi.groundColor.set(sk.gnd); hemi.intensity = sk.skyI * CONFIG.look.sky / 1.5 * num(o.ambient, 1 + C.ambient * shady);
+  lit_fill.color.set(sk.fill); lit_fill.intensity = sk.fillI * num(o.fill, 1 + C.fill * shady);
   lit_domeMat.uniforms.uStars.value = sk.stars; lit_domeMat.uniforms.uDisc.value = sk.disc;
-  renderer.toneMappingExposure = sk.exp;
-  lit_U.uExp.value = sk.exp; lit_U.uGlowAt.value = sk.glowAt; lit_U.uGlow.value = sk.glow;
+  const exp = sk.exp * num(o.exposure, 1);
+  renderer.toneMappingExposure = exp;
+  lit_U.uExp.value = exp; lit_U.uGlowAt.value = sk.glowAt; lit_U.uGlow.value = sk.glow;
   // the lit lamps of this district (decor lights them at dusk and night unless the level says otherwise)
   lit_lampXYZ.length = 0; lit_lampD.length = 0; lit_lampI = sk.lamp;
   const lampsOn = L.sky === 'dusk' || L.sky === 'night';
@@ -1518,6 +1599,323 @@ function qualityWatch(raw, fps) {
   if (quality.low > CONFIG.lens.checkSecs) setQuality(quality.level - 1, true);
 }
 
+/* PART: cat_fur. The cat's coat.
+   Contract (called by the engine core):
+     catFur(mesh)       once at start-up, straight after the cat's SkinnedMesh is made and bound (cat.mesh === mesh).
+                        mesh.material is a MeshPhongMaterial with the baked colour map (mesh.material.map; its image loads
+                        asynchronously from a data URL). Change the material, add shells or cards: whatever makes fur.
+                        Anything added must follow the skeleton (mesh.skeleton, bind matrix identity, 25 bones).
+     catFurFrame(dt)    every frame. No allocations.
+
+   What it does:
+     1. Coat shading at every quality level. The cat's MeshPhongMaterial is patched (onBeforeCompile), so lights, fog,
+        skinning and the tone curve all stay three's own. Added: a strand-noise detail texture laid along the lie of the
+        coat (three-plane projection of the bind pose, so it sticks to the skin), a little brown-black variation, wrapped
+        diffuse, two Kajiya-Kay highlights that run across the hairs, and a soft rim so the black cat lifts off the paving.
+     2. Shell fur at quality 2 and 1: fur_CONFIG.shells copies of the skinned mesh (same geometry, same skeleton, same
+        patched shader with FUR_SHELL defined), each pushed out along the skin normal in the vertex shader and combed
+        towards the tail and down the legs. Alpha-tested (opaque queue, depth written): nothing to sort against the foliage
+        or the water. They cast no shadows. Half the shells at quality 1, none at 0, and fewer still when the camera is far (the game view).
+     3. A per-vertex coat length (attribute furDir.w, metres) from the bones and, once the colour map has loaded, from its
+        pixels: anything that is not charcoal (eyes, nose, inner ears, pads) grows nothing, and the shader also refuses to
+        draw a hair over a coloured texel, so the eyes stay clean.
+   The shells sit on layer 1, which catFur enables on the main camera only: the water's mirror camera never draws them. */
+const fur_CONFIG = {
+  shells: 8,            // at quality 2 close up (camera nearer than farDist); half at quality 1; none at 0
+  midDist: 9, tiles: [1, 0.6, 0.3],   // strand texture repeats per band of camera distance (near, mid, far)
+  roots: [0.66, 0.78, 0.9],            // how dark the roots are per band: far off, root-and-tip contrast only reads as mottling
+  dull: [0.35, 0.7, 1.0],              // and how dull they are
+  sheens: [1, 0.7, 0.4],               // far off the highlights merge into a grey wash: hold them back
+  farDist: 20,          // camera further than this from the cat (the game view is 40): three shells of eight, two of four
+  length: 1.0,          // scales every hair
+  body: 0.0085,         // hair lengths in metres, by region
+  chest: 0.0125, belly: 0.0105, tail: 0.0105, cheek: 0.0085, face: 0.004, muzzle: 0.002, ear: 0.0018,
+  legUpper: 0.006, legLower: 0.0038, paw: 0.0022,
+  up: 0.62, lean: 0.78, // a hair tip ends this far (in hair lengths) off the skin, and this far back along the comb
+  tile: 0.06,           // metres of coat covered by one repeat of the strand texture
+  rim: 0.5,             // strength of the rim
+  sheen: 1.0            // strength of the hair highlights
+};
+const fur_U = { tex: { value: null }, tile: { value: 1 }, len: { value: fur_CONFIG.length }, rim: { value: fur_CONFIG.rim }, sheen: { value: fur_CONFIG.sheen } };
+const fur_shells = [];
+let fur_mesh = null, fur_ready = false, fur_shown = -1, fur_band = -1, fur_base = null;
+let fur_seed = 20261;
+function fur_rnd() { fur_seed = (fur_seed * 1664525 + 1013904223) >>> 0; return fur_seed / 4294967296; }
+
+// The strand texture. R: hair heights (short streaks, each its own height, spread evenly from 0 to 1 so a shell at height h
+// keeps about 1-h of them). G: soft clumps. B: long thin streaks that shift the highlight from hair to hair. x runs along the hair.
+function fur_makeTex() {
+  const N = 256, px = new Uint8Array(N * N * 4), f = new Float32Array(N * N), order = new Uint32Array(N * N);
+  const dab = (cx, cy, ru, rv, h, peak) => {
+    const x0 = Math.floor(cx - ru), x1 = Math.ceil(cx + ru), y0 = Math.floor(cy - rv), y1 = Math.ceil(cy + rv);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const a = (x - cx) / ru, b = (y - cy) / rv, q = 1 - a * a - b * b; if (q <= 0) continue;
+      const i = ((y % N + N) % N) * N + ((x % N) + N) % N;
+      if (peak) { if (h * q > f[i]) f[i] = h * q; } else f[i] += h * q * q;
+    }
+  };
+  const store = ch => {                             // rank every texel: the channel ends up evenly spread over 0..255
+    for (let i = 0; i < N * N; i++) order[i] = i;
+    order.sort((a, b) => f[a] - f[b]);
+    for (let r = 0; r < N * N; r++) px[order[r] * 4 + ch] = Math.round(r / (N * N - 1) * 255);
+  };
+  f.fill(0);
+  for (let gy = 0; gy < N; gy += 4) for (let gx = 0; gx < N; gx += 8) dab(gx + fur_rnd() * 8, gy + fur_rnd() * 4, 9 + fur_rnd() * 7, 2.6 + fur_rnd() * 1.6, 0.3 + 0.7 * fur_rnd(), true);
+  for (let i = 0; i < N * N; i++) f[i] += fur_rnd() * 0.02;
+  store(0);
+  f.fill(0); for (let k = 0; k < 420; k++) dab(fur_rnd() * N, fur_rnd() * N, 26 + fur_rnd() * 30, 9 + fur_rnd() * 10, fur_rnd() - 0.5, false);
+  store(1);
+  f.fill(0); for (let k = 0; k < 3200; k++) dab(fur_rnd() * N, fur_rnd() * N, 22 + fur_rnd() * 26, 1.8 + fur_rnd() * 1.6, fur_rnd() - 0.5, false);
+  store(2);
+  for (let i = 0; i < N * N; i++) px[i * 4 + 3] = 255;
+  const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
+// Coat length per vertex, and one agreed normal for vertices that share a place (the model is split along texture seams;
+// shells would tear there if each copy went its own way). `img` is the loaded colour map, or null before it arrives.
+let fur_weld = null, fur_nbr = null, fur_nbrAt = null;
+function fur_lengths(geo, img) {
+  const C = fur_CONFIG, pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, n = pos.count;
+  let at = geo.attributes.furDir;
+  if (!at) {
+    at = new THREE.BufferAttribute(new Float32Array(n * 4), 4); geo.setAttribute('furDir', at);
+    // weld by position
+    const seen = new Map(); fur_weld = new Uint32Array(n); let m = 0;
+    for (let i = 0; i < n; i++) { const k = Math.round(pos.getX(i) * 20000) + ',' + Math.round(pos.getY(i) * 20000) + ',' + Math.round(pos.getZ(i) * 20000); let w = seen.get(k); if (w === undefined) { w = m++; seen.set(k, w); } fur_weld[i] = w; }
+    const acc = new Float32Array(m * 3);
+    for (let i = 0; i < n; i++) { const w = fur_weld[i] * 3; acc[w] += nrm.getX(i); acc[w + 1] += nrm.getY(i); acc[w + 2] += nrm.getZ(i); }
+    for (let i = 0; i < n; i++) { const w = fur_weld[i] * 3, l = Math.hypot(acc[w], acc[w + 1], acc[w + 2]) || 1; at.setXYZ(i, acc[w] / l, acc[w + 1] / l, acc[w + 2] / l); }
+    // neighbours of each welded vertex, as one flat list
+    const sets = []; for (let i = 0; i < m; i++) sets.push(new Set());
+    const ix = geo.index;
+    for (let t = 0; t < ix.count; t += 3) { const a = fur_weld[ix.getX(t)], b = fur_weld[ix.getX(t + 1)], c = fur_weld[ix.getX(t + 2)]; sets[a].add(b).add(c); sets[b].add(a).add(c); sets[c].add(a).add(b); }
+    fur_nbrAt = new Uint32Array(m + 1); let tot = 0; for (let i = 0; i < m; i++) { fur_nbrAt[i] = tot; tot += sets[i].size; } fur_nbrAt[m] = tot;
+    fur_nbr = new Uint32Array(tot); let o = 0; for (let i = 0; i < m; i++) for (const j of sets[i]) fur_nbr[o++] = j;
+  }
+  const m = fur_nbrAt.length - 1, len = new Float32Array(m), bare = new Uint8Array(m);
+  // Bones: 0 head, 1-3 spine, 4-10 tail, 11-22 legs (upper, lower, paw) x 4, 23-24 ears
+  const region = (b, x, y, z, nx, ny, nz) => {
+    if (b === 0) return y > 0.7 ? C.ear : z > 0.43 ? C.muzzle : (Math.abs(nx) > 0.55 && y < 0.63 && z < 0.4) ? C.cheek : C.face;
+    if (b >= 23) return C.ear;
+    if (b >= 11) return [C.legUpper, C.legLower, C.paw][(b - 11) % 3];
+    if (b >= 4) return C.tail;
+    if (b === 1 && nz > 0.25 && y < 0.52) return C.chest;
+    if (ny < -0.45) return C.belly;
+    return C.body;
+  };
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), nx = at.getX(i), ny = at.getY(i), nz = at.getZ(i);
+    let l = 0;
+    for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > 0) l += w * region(si.getComponent(i, j), x, y, z, nx, ny, nz); }
+    if (y < 0.012 && ny < -0.3) l = 0;              // the soles
+    len[fur_weld[i]] = l;
+  }
+  if (img) {
+    // anything in the colour map that is not charcoal is skin, eye or nose
+    const S = Math.min(1024, img.naturalWidth || 1024), cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, S, S);
+    const d = g.getImageData(0, 0, S, S).data, ix = geo.index;
+    const skin = (u, v) => {
+      const xx = Math.min(S - 1, Math.max(0, Math.floor(u * S))), yy = Math.min(S - 1, Math.max(0, Math.floor(v * S))), o = (yy * S + xx) * 4;
+      const r = d[o], gg = d[o + 1], bl = d[o + 2], hi = Math.max(r, gg, bl), lo = Math.min(r, gg, bl);
+      return hi - lo > 34 || hi > 125;
+    };
+    // look inside every triangle, not just at its corners: an eye may be painted across a few large faces
+    for (let t = 0; t < ix.count; t += 3) {
+      const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2);
+      const ua = uv.getX(a), va = uv.getY(a), ub = uv.getX(b), vb = uv.getY(b), uc = uv.getX(c), vc = uv.getY(c);
+      let hit = false;
+      for (let i = 0; i <= 6 && !hit; i++) for (let j = 0; j <= 6 - i; j++) {
+        const wa = (i + 0.25) / 6.75, wb = (j + 0.25) / 6.75, wc = 1 - wa - wb; if (wc < 0.02) continue;
+        if (skin(ua * wa + ub * wb + uc * wc, va * wa + vb * wb + vc * wc)) { hit = true; break; }
+      }
+      if (hit) { bare[fur_weld[a]] = 1; bare[fur_weld[b]] = 1; bare[fur_weld[c]] = 1; }
+    }
+    // one ring wider (this also catches the pupils, which are as dark as the coat)
+    const grown = new Uint8Array(m);
+    for (let i = 0; i < m; i++) { if (bare[i]) { grown[i] = 1; continue; } for (let k = fur_nbrAt[i]; k < fur_nbrAt[i + 1]; k++) if (bare[fur_nbr[k]]) { grown[i] = 1; break; } }
+    bare.set(grown);
+  }
+  // soften, keeping bare skin bare
+  const tmp = new Float32Array(m);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < m; i++) { if (bare[i]) len[i] = 0; let s = len[i] * 2, c = 2; for (let k = fur_nbrAt[i]; k < fur_nbrAt[i + 1]; k++) { const j = fur_nbr[k]; s += bare[j] ? 0 : len[j]; c++; } tmp[i] = s / c; }
+    len.set(tmp);
+  }
+  for (let i = 0; i < n; i++) at.setW(i, bare[fur_weld[i]] ? 0 : len[fur_weld[i]]);
+  at.needsUpdate = true;
+}
+
+/* ---- the shader patch, shared by the coat itself and by every shell ---- */
+const fur_VERT_PARS = `
+attribute vec4 furDir;
+uniform float uFurH; uniform float uFurLen;
+varying vec3 vFurP; varying vec3 vFurN; varying vec3 vFurT; varying float vFurL; varying float vFurLeg;
+`;
+const fur_VERT = `
+{
+  vec3 furN0 = furDir.xyz;
+  float furLeg = smoothstep( 0.34, 0.14, position.y );
+  vec3 furC = vec3( 0.0, -0.3 - 1.6 * furLeg, -1.0 );               // the comb: towards the tail, and down the legs
+  vec3 furT0 = furC - furN0 * dot( furC, furN0 ) + vec3( 0.0, -1e-3, 1e-3 );
+  furT0 /= max( length( furT0 ), 1e-4 );
+  vFurP = position; vFurN = furN0; vFurL = furDir.w; vFurLeg = furLeg;
+  #ifdef FUR_SHELL
+    transformed += ( furN0 * ( uFurH * FUR_UP ) + furT0 * ( uFurH * sqrt( uFurH ) * FUR_LEAN ) ) * ( furDir.w * uFurLen );
+  #endif
+  #ifdef USE_SKINNING
+    furT0 = ( skinMatrix * vec4( furT0, 0.0 ) ).xyz;
+  #endif
+  vFurT = normalMatrix * furT0;
+}
+`;
+const fur_FRAG_PARS = `
+uniform sampler2D uFurTex;
+uniform float uFurH; uniform float uFurShade; uniform float uFurGloss; uniform float uFurRim; uniform float uFurSheen; uniform float uFurTile;
+varying vec3 vFurP; varying vec3 vFurN; varying vec3 vFurT; varying float vFurL; varying float vFurLeg;
+float furK = 0.0; float furRimF = 0.0; float furTip = 1.0;
+vec3 furHairA = vec3( 1.0, 0.0, 0.0 ); vec3 furHairB = vec3( 1.0, 0.0, 0.0 );
+`;
+// after map_fragment: where is there fur, and what do the strands look like here
+const fur_FRAG_MAP = `
+vec4 furS; float furStrand;
+{
+  float furHi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), furLo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );
+  float furSkin = max( smoothstep( 0.05, 0.11, furHi - furLo ), smoothstep( 0.2, 0.34, furHi ) );
+  furK = ( 1.0 - furSkin ) * smoothstep( 0.0002, 0.0016, vFurL );
+  vec3 an = abs( normalize( vFurN ) );
+  vec3 w = an * an; w *= w; w /= ( w.x + w.y + w.z );
+  vec3 p = vFurP * ( FUR_SCALE * uFurTile );
+  vec4 sxa = texture2D( uFurTex, p.zy ), sxb = texture2D( uFurTex, p.yz + 0.37 );
+  vec4 sx = mix( sxa, sxb, step( 0.5, vFurLeg ) );                   // on the legs the hairs run down, not back
+  vec4 sy = texture2D( uFurTex, p.zx + 0.61 );
+  vec4 sz = texture2D( uFurTex, p.yx + 0.19 );
+  furS = sx * w.x + sy * w.y + sz * w.z;
+  furStrand = an.x > an.y ? ( an.x > an.z ? sx.r : sz.r ) : ( an.y > an.z ? sy.r : sz.r );
+  #ifdef FUR_SHELL
+    if ( furK < 0.5 || furStrand < mix( 0.1, 0.93, uFurH ) ) discard;
+    furTip = 0.55 + 0.45 * uFurH;
+  #endif
+  float furBlotch = 0.5 + 0.5 * sin( vFurP.x * 31.0 + sin( vFurP.z * 23.0 ) * 1.7 ) * sin( vFurP.z * 17.0 + vFurP.y * 27.0 );
+  vec3 furTint = mix( vec3( 0.95, 0.97, 1.04 ), vec3( 1.09, 1.0, 0.9 ), furBlotch * 0.4 + furS.g * 0.25 + 0.15 );   // blue-black to brown-black
+  float furV = 0.87 + 0.2 * furS.r + 0.06 * furS.g;
+  #ifdef FUR_SHELL
+    furV *= uFurShade;
+  #else
+    furV *= mix( 1.0, uFurShade, smoothstep( 0.0012, 0.004, vFurL ) );   // roots are dark only where hairs stand over them
+  #endif
+  diffuseColor.rgb *= mix( vec3( 1.0 ), furTint * furV, furK );
+}
+`;
+// after normal_fragment_maps: the hair directions for the highlights, a little relief, the rim
+const fur_FRAG_NORMAL = `
+{
+  vec3 furV3 = normalize( vViewPosition );
+  vec3 furT = vFurT - normal * dot( vFurT, normal );
+  furT /= max( length( furT ), 1e-4 );
+  vec3 furB = cross( normal, furT );
+  normal = normalize( normal + furB * ( ( furS.b - 0.5 ) * 0.3 * furK ) + furT * ( ( furS.r - 0.5 ) * 0.12 * furK ) );
+  float furShift = ( furS.b - 0.5 ) * 0.3 + ( furS.g - 0.5 ) * 0.05;
+  furHairA = normalize( furT + normal * ( FUR_LIE - 0.12 + furShift ) );
+  furHairB = normalize( furT + normal * ( FUR_LIE + 0.22 + furShift * 1.6 ) );
+  float furNV = saturate( dot( normal, furV3 ) );
+  furRimF = pow( 1.0 - furNV, 4.5 ) * ( 0.8 + 0.4 * furS.r ) * smoothstep( -0.35, 0.35, dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );   // top edges only: the underside sits on its own shadow
+}
+`;
+function fur_lightChunk() {
+  const src = THREE.ShaderChunk.lights_phong_pars_fragment;
+  const a = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );';
+  const b = 'reflectedLight.directSpecular += irradiance * BRDF_BlinnPhong( directLight.direction, geometryViewDir, geometryNormal, material.specularColor, material.specularShininess ) * material.specularStrength;';
+  if (!src.includes(a) || !src.includes(b)) return null;            // a different three: keep its own lighting
+  return src.replace(a, `float furNL = dot( geometryNormal, directLight.direction );
+	float dotNL = mix( saturate( furNL ), saturate( ( furNL + 0.15 ) / 1.15 ) * 0.9, furK );`).replace(b, `vec3 furPlain = irradiance * BRDF_BlinnPhong( directLight.direction, geometryViewDir, geometryNormal, material.specularColor, material.specularShininess ) * material.specularStrength;
+	vec3 furH = normalize( directLight.direction + geometryViewDir );
+	float furTA = dot( furHairA, furH ), furTB = dot( furHairB, furH );
+	float furLit = smoothstep( -0.1, 0.55, furNL );
+	vec3 furSpec = ( vec3( 0.62, 0.66, 0.74 ) * ( 0.06 * pow( max( 1.0 - furTA * furTA, 0.0 ), 80.0 ) ) + vec3( 0.52, 0.42, 0.34 ) * ( 0.004 * pow( max( 1.0 - furTB * furTB, 0.0 ), 12.0 ) ) ) * ( uFurGloss * uFurSheen * furLit );
+	furSpec += vec3( 0.6, 0.62, 0.68 ) * ( furRimF * uFurRim * 0.1 * smoothstep( -0.5, 0.4, furNL ) );
+	reflectedLight.directSpecular += mix( furPlain, furPlain * 0.6 + directLight.color * furSpec * furTip, furK );`);
+}
+const fur_FRAG_END = `
+#if defined( RE_IndirectDiffuse )
+  reflectedLight.indirectSpecular += irradiance * ( furRimF * uFurRim * 0.14 * furK * furTip );
+#endif
+`;
+function fur_patch(mat, shell) {
+  const C = fur_CONFIG, own = mat.userData.fur = { h: { value: 0 }, shade: { value: 1 }, gloss: { value: 1 } };
+  const light = fur_lightChunk();
+  mat.defines = Object.assign({}, mat.defines, {
+    FUR_UP: C.up.toFixed(4), FUR_LEAN: C.lean.toFixed(4), FUR_LIE: (C.up / C.lean * 0.6).toFixed(4), FUR_SCALE: (1 / C.tile).toFixed(4)
+  });
+  if (shell) mat.defines.FUR_SHELL = 1;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uFurTex = fur_U.tex; sh.uniforms.uFurTile = fur_U.tile; sh.uniforms.uFurLen = fur_U.len; sh.uniforms.uFurRim = fur_U.rim; sh.uniforms.uFurSheen = fur_U.sheen;
+    sh.uniforms.uFurH = own.h; sh.uniforms.uFurShade = own.shade; sh.uniforms.uFurGloss = own.gloss;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + fur_VERT_PARS)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + fur_VERT);
+    let f = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + fur_FRAG_PARS)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + fur_FRAG_MAP)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + fur_FRAG_NORMAL);
+    if (light) f = f.replace('#include <lights_phong_pars_fragment>', light).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + fur_FRAG_END);
+    sh.fragmentShader = f;
+  };
+  mat.customProgramCacheKey = () => 'fur' + (shell ? 1 : 0);
+  mat.needsUpdate = true;
+  return own;
+}
+
+function fur_maskFromMap() {
+  if (fur_ready || !fur_mesh) return;
+  const map = fur_mesh.material.map, img = map && map.image;
+  if (map && !(img && img.complete && img.naturalWidth > 0)) return;  // not loaded yet
+  try { fur_lengths(fur_mesh.geometry, img || null); } catch (e) { /* a canvas that cannot be read: keep the bone-only lengths */ }
+  fur_ready = true; fur_shown = -1;
+}
+function catFur(mesh) {
+  const C = fur_CONFIG;
+  fur_mesh = mesh;
+  fur_U.tex.value = fur_makeTex();
+  fur_lengths(mesh.geometry, null);
+  fur_base = fur_patch(mesh.material, false);
+  const src = mesh.material;
+  for (let i = 0; i < C.shells; i++) {
+    const m = new THREE.MeshPhongMaterial({ map: src.map, shininess: src.shininess, specular: src.specular, emissive: src.emissive });
+    fur_patch(m, true);
+    const s = new THREE.SkinnedMesh(mesh.geometry, m);
+    s.bind(mesh.skeleton, mesh.bindMatrix);         // the same skeleton: posed once, drawn by all
+    s.castShadow = false; s.receiveShadow = mesh.receiveShadow; s.frustumCulled = false; s.visible = false;
+    s.layers.set(1); s.renderOrder = mesh.renderOrder;
+    (mesh.parent || scene).add(s); fur_shells.push(s);
+  }
+  camera.layers.enable(1);                          // the main view draws the shells; the water's mirror camera does not
+  const img = mesh.material.map && mesh.material.map.image;
+  if (img && img.addEventListener) img.addEventListener('load', fur_maskFromMap);
+  fur_maskFromMap();
+}
+function catFurFrame(dt) {
+  if (!fur_mesh) return;
+  if (!fur_ready) fur_maskFromMap();
+  const C = fur_CONFIG, lvl = quality.level;
+  const d2 = camera.position.distanceToSquared(cat.pos), band = d2 > C.farDist * C.farDist ? 2 : d2 > C.midDist * C.midDist ? 1 : 0;
+  // further off: coarser strands (the grain stays near a pixel wide instead of boiling) and a quieter sheen
+  fur_U.tile.value = C.tiles[band]; fur_U.sheen.value = C.sheen * C.sheens[band];
+  let want = !fur_ready || !fur_mesh.visible ? 0 : lvl >= 2 ? C.shells : lvl === 1 ? C.shells >> 1 : 0;
+  if (band === 2 && want > 1) want = Math.ceil(want * 0.375);   // 8 -> 3, 4 -> 2
+  if (want === fur_shown && band === fur_band) return;
+  fur_shown = want; fur_band = band;
+  const root = C.roots[band], dull = C.dull[band];
+  for (let i = 0; i < fur_shells.length; i++) {
+    const s = fur_shells[i], on = i < want; s.visible = on; if (!on) continue;
+    const h = (i + 1) / want, o = s.material.userData.fur;
+    o.h.value = h; o.shade.value = root + (1.0 - root) * h; o.gloss.value = dull + (1.1 - dull) * h;
+  }
+  // under shells the skin is the hairs' roots: darker and duller. With none, it is the whole coat.
+  fur_base.shade.value = want ? root : 1; fur_base.gloss.value = want ? dull : 0.8;
+}
+
 
 /* ---------------- helpers ---------------- */
 const M = (color, o = {}) => new THREE.MeshPhongMaterial({ color, shininess: 0, flatShading: true, ...o });
@@ -1658,55 +2056,69 @@ const stone = shared(M('#d9d2c2')), wood = shared(M('#ffffff', { map: woodTex })
    mover      wake: false         no wake behind a gondola or barge,    color: '#hex' hull colour (gondola, as before)
 */
 const dec_rnd = mulberry32(90210), dec_RR = (a, b) => a + dec_rnd() * (b - a);
+// The paving draws from a generator of its own (v0.7), so that retuning it never reshuffles the atlas and the other textures below.
+const dec_prnd = mulberry32(90210), dec_PR = (a, b) => a + dec_prnd() * (b - a);
 // ---- the paving: one 8 m tile of trachyte slabs laid in courses, a row of setts and a band of white Istrian stone round it.
 // A second canvas holds its relief (red: height, green and blue: how each slab leans), from which the normal map is made.
+// v0.7: the paving is a QUIET STAGE for a small black cat. Seen from the game camera a joint, a slab and a raked shadow are all
+// about the size of the cat's legs, tail and body, so nothing here may come near the cat's own darkness or contrast: joints are
+// hairlines a little darker than the stone, slabs differ in tone by a few per cent, the relief is shallow and rounded, cracked
+// and replaced slabs are rare. The Istrian bands carry the structure (slow, straight, readable). Measured with .tmp/sal/measure.py.
 let dec_paveH = null;
 const paveTile = canvasTex(1024, 1024, (g, w, h) => {
-  const r = dec_RR, hc = document.createElement('canvas'); hc.width = w; hc.height = h; const q = hc.getContext('2d'); dec_paveH = hc;
-  g.fillStyle = '#7b7265'; g.fillRect(0, 0, w, h); q.fillStyle = 'rgb(0,128,128)'; q.fillRect(0, 0, w, h);
+  const r = dec_PR, hc = document.createElement('canvas'); hc.width = w; hc.height = h; const q = hc.getContext('2d'); dec_paveH = hc;
+  g.fillStyle = '#928b82'; g.fillRect(0, 0, w, h); q.fillStyle = 'rgb(170,128,128)'; q.fillRect(0, 0, w, h);   // the joints: a shade under the stone, and only a little lower
   const field = [];
   const slab = (x, y, sw, sh, col, lvl, lean, gap) => {
-    const tx = 128 + (r(-1, 1) * lean * 800 | 0), ty = 128 + (r(-1, 1) * lean * 800 | 0);
+    const tx = 128 + (r(-1, 1) * lean * 280 | 0), ty = 128 + (r(-1, 1) * lean * 280 | 0); lvl = 226 + (lvl - 205) * 0.4;
     for (const ox of (x < 0 ? [0, w] : x + sw > w ? [0, -w] : [0])) for (const oy of (y < 0 ? [0, h] : y + sh > h ? [0, -h] : [0])) {
       const X = x + ox + gap, Y = y + oy + gap, sW = sw - gap * 2, sH = sh - gap * 2;
       g.fillStyle = col; g.fillRect(X, Y, sW, sH);
-      g.strokeStyle = 'rgba(52,42,30,.13)'; g.lineWidth = 3; g.strokeRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
-      g.fillStyle = 'rgba(255,250,238,.07)'; g.fillRect(X + 3, Y + 3, sW - 6, Math.min(5, sH - 6));
-      q.fillStyle = `rgb(${lvl * 0.6 | 0},${tx},${ty})`; q.fillRect(X, Y, sW, sH); q.fillStyle = `rgb(${lvl | 0},${tx},${ty})`; q.fillRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
+      g.strokeStyle = 'rgba(52,42,30,0.05)'; g.lineWidth = 3; g.strokeRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
+      g.fillStyle = 'rgba(255,250,238,0.035)'; g.fillRect(X + 3, Y + 3, sW - 6, Math.min(5, sH - 6));
+      q.fillStyle = `rgb(${lvl * 0.95 | 0},${tx},${ty})`; q.fillRect(X, Y, sW, sH); q.fillStyle = `rgb(${lvl | 0},${tx},${ty})`; q.fillRect(X + 1.5, Y + 1.5, sW - 3, sH - 3);
     }
   };
-  const trachyte = () => { const k = r(0, 1); return k < 0.05 ? `hsl(${r(36, 42)},${r(12, 18)}%,${r(72, 75)}%)` : k < 0.16 ? `hsl(${r(24, 32)},${r(7, 12)}%,${r(55, 58)}%)` : k < 0.21 ? `hsl(${r(14, 20)},${r(12, 16)}%,${r(59, 63)}%)` : `hsl(${r(27, 40)},${r(6, 13)}%,${r(61, 68)}%)`; };
-  const istria = () => `hsl(${r(38, 46)},${r(18, 28)}%,${r(84, 89)}%)`;
+  const trachyte = () => { const k = r(0, 1); return k < 0.03 ? `hsl(${r(36, 42)},${r(10, 14)}%,${r(69.5, 71)}%)` : k < 0.1 ? `hsl(${r(24, 32)},${r(7, 10)}%,${r(65, 66.5)}%)` : k < 0.14 ? `hsl(${r(14, 20)},${r(9, 12)}%,${r(66, 68)}%)` : `hsl(${r(27, 40)},${r(6, 11)}%,${r(66.5, 69)}%)`; };   // a replaced slab is a touch paler or greyer, no more
+  const istria = () => `hsl(${r(38, 46)},${r(16, 24)}%,${r(80, 83)}%)`;
   // the field: courses of big slabs running east-west, with a narrow course now and then
   const rows = [62, 62, 46, 62, 78, 62, 30, 62, 62, 46, 62, 78, 62, 30, 62, 46, 36];
   for (let i = 0, y = 38; i < rows.length; y += rows[i++]) {
     const sh = rows[i], small = sh < 40;
-    for (let x = 38; x < 986;) { let sw = (small ? r(34, 56) : r(84, 176)) | 0; if (986 - x - sw < (small ? 30 : 60)) sw = 986 - x; slab(x, y, sw, sh, trachyte(), r(205, 250), small ? 0.035 : 0.055, 1.4); if (!small && sw > 90) field.push([x, y, sw, sh]); x += sw; }
+    for (let x = 38; x < 986;) { let sw = (small ? r(34, 56) : r(84, 176)) | 0; if (986 - x - sw < (small ? 30 : 60)) sw = 986 - x; slab(x, y, sw, sh, trachyte(), r(205, 250), small ? 0.035 : 0.055, 0.8); if (!small && sw > 90) field.push([x, y, sw, sh]); x += sw; }
   }
   // a row of setts either side of each band
-  for (const x of [14, 986]) for (let y = 14; y < 1010;) { let l = r(22, 34) | 0; if (1010 - y - l < 18) l = 1010 - y; slab(x, y, 24, l, `hsl(${r(26, 38)},${r(6, 12)}%,${r(56, 64)}%)`, r(190, 240), 0.07, 1.2); y += l; }
-  for (const y of [14, 986]) for (let x = 38; x < 986;) { let l = r(22, 34) | 0; if (986 - x - l < 18) l = 986 - x; slab(x, y, l, 24, `hsl(${r(26, 38)},${r(6, 12)}%,${r(56, 64)}%)`, r(190, 240), 0.07, 1.2); x += l; }
+  for (const x of [14, 986]) for (let y = 14; y < 1010;) { let l = r(22, 34) | 0; if (1010 - y - l < 18) l = 1010 - y; slab(x, y, 24, l, `hsl(${r(26, 38)},${r(6, 11)}%,${r(64.5, 67.5)}%)`, r(190, 240), 0.05, 0.7); y += l; }
+  for (const y of [14, 986]) for (let x = 38; x < 986;) { let l = r(22, 34) | 0; if (986 - x - l < 18) l = 986 - x; slab(x, y, l, 24, `hsl(${r(26, 38)},${r(6, 11)}%,${r(64.5, 67.5)}%)`, r(190, 240), 0.05, 0.7); x += l; }
   // the white bands, centred on the tile seams, and a square block where they cross
-  for (let p = 14; p < 1010;) { let l = r(100, 160) | 0; if (1010 - p - l < 70) l = 1010 - p; slab(-14, p, 28, l, istria(), r(225, 255), 0.03, 1); slab(p, -14, l, 28, istria(), r(225, 255), 0.03, 1); p += l; }
-  slab(-14, -14, 28, 28, 'hsl(42,22%,88%)', 250, 0.02, 1);
-  // cracked slabs, chipped corners
-  const jc = 'rgba(70,58,44,.75)';
-  for (let i = 0; i < 3; i++) { const s = field[r(0, field.length) | 0]; let x = s[0] + r(0.25, 0.75) * s[2], y = s[1] + 2; g.strokeStyle = jc; g.lineWidth = 1.2; q.strokeStyle = 'rgb(110,128,128)'; q.lineWidth = 1.6; g.beginPath(); q.beginPath(); g.moveTo(x, y); q.moveTo(x, y); while (y < s[1] + s[3] - 3) { x += r(-9, 9); y = Math.min(s[1] + s[3] - 2, y + r(7, 18)); g.lineTo(x, y); q.lineTo(x, y); } g.stroke(); q.stroke(); }
-  for (let i = 0; i < 22; i++) { const s = field[r(0, field.length) | 0], cx = s[0] + (r(0, 1) < 0.5 ? 1 : s[2] - 1), cy = s[1] + (r(0, 1) < 0.5 ? 1 : s[3] - 1), dx = (cx > s[0] + 2 ? -1 : 1) * r(6, 15), dy = (cy > s[1] + 2 ? -1 : 1) * r(5, 12); for (const [c, col] of [[g, '#6f675b'], [q, 'rgb(30,128,128)']]) { c.fillStyle = col; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx, cy); c.lineTo(cx, cy + dy); c.fill(); } }
+  for (let p = 14; p < 1010;) { let l = r(100, 160) | 0; if (1010 - p - l < 70) l = 1010 - p; slab(-14, p, 28, l, istria(), r(225, 255), 0.03, 0.7); slab(p, -14, l, 28, istria(), r(225, 255), 0.03, 0.7); p += l; }
+  slab(-14, -14, 28, 28, 'hsl(42,20%,82%)', 250, 0.02, 0.7);
+  // a cracked slab, a few chipped corners
+  const jc = 'rgba(70,58,44,.3)';
+  for (let i = 0; i < 1; i++) { const s = field[r(0, field.length) | 0]; let x = s[0] + r(0.25, 0.75) * s[2], y = s[1] + 2; g.strokeStyle = jc; g.lineWidth = 1; q.strokeStyle = 'rgb(200,128,128)'; q.lineWidth = 1.6; g.beginPath(); q.beginPath(); g.moveTo(x, y); q.moveTo(x, y); while (y < s[1] + s[3] - 3) { x += r(-9, 9); y = Math.min(s[1] + s[3] - 2, y + r(7, 18)); g.lineTo(x, y); q.lineTo(x, y); } g.stroke(); q.stroke(); }
+  for (let i = 0; i < 7; i++) { const s = field[r(0, field.length) | 0], cx = s[0] + (r(0, 1) < 0.5 ? 1 : s[2] - 1), cy = s[1] + (r(0, 1) < 0.5 ? 1 : s[3] - 1), dx = (cx > s[0] + 2 ? -1 : 1) * r(6, 15), dy = (cy > s[1] + 2 ? -1 : 1) * r(5, 12); for (const [c, col] of [[g, '#9a938a'], [q, 'rgb(196,128,128)']]) { c.fillStyle = col; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + dx, cy); c.lineTo(cx, cy + dy); c.fill(); } }
   // wear: broad soft lighter and darker patches
-  for (let i = 0; i < 46; i++) { const x = r(0, w), y = r(0, h), rr = r(40, 150), gr0 = `rgba(${r(0, 1) < .55 ? '58,46,34' : '255,246,228'},${r(.03, .085)})`; for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) { if (x + ox + rr < 0 || x + ox - rr > w || y + oy + rr < 0 || y + oy - rr > h) continue; const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rr); gr.addColorStop(0, gr0); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - rr, y + oy - rr, rr * 2, rr * 2); } }
+  for (let i = 0; i < 46; i++) { const x = r(0, w), y = r(0, h), rr = r(80, 180), gr0 = `rgba(${r(0, 1) < .55 ? '58,46,34' : '255,246,228'},${r(.015, .04)})`; for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) { if (x + ox + rr < 0 || x + ox - rr > w || y + oy + rr < 0 || y + oy - rr > h) continue; const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rr); gr.addColorStop(0, gr0); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - rr, y + oy - rr, rr * 2, rr * 2); } }
   // the grain of the stone: fine speckle and the odd pit
   const id = g.getImageData(0, 0, w, h), d = id.data, hd = q.getImageData(0, 0, w, h), e = hd.data;
-  for (let i = 0; i < d.length; i += 4) { const k = dec_rnd(); let n = (k - 0.5) * 11; if (k < 0.006) { n = -26; e[i] = e[i] * 0.72; } else e[i] = Math.max(0, e[i] + (k - 0.5) * 16); d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  for (let i = 0; i < d.length; i += 4) { const k = dec_prnd(); let n = (k - 0.5) * 7; if (k < 0.004) { n = -11; e[i] = e[i] * 0.93; } else e[i] = Math.max(0, e[i] + (k - 0.5) * 10); d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   g.putImageData(id, 0, 0); q.putImageData(hd, 0, 0);
 }, [1, 1]);
+for (let i = 0; i < 1051339; i++) dec_rnd();   // the draws the paving used to take from dec_rnd: keeps every later texture exactly as it was
 const paveNorm = (() => {
-  const w = 1024, h = 1024, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), src = dec_paveH.getContext('2d').getImageData(0, 0, w, h).data, id = g.createImageData(w, h), o = id.data, K = 1.5 / 255;
+  const w = 1024, h = 1024, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), src = dec_paveH.getContext('2d').getImageData(0, 0, w, h).data, id = g.createImageData(w, h), o = id.data, K = 1 / 255;
+  // soften the height first (box blurs, wrapping): an arris becomes a rounded shoulder, so raking light models it instead of cutting a black sliver
+  let H = new Float32Array(w * h), H2 = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) H[i] = src[i * 4];
+  for (let n = 0; n < 2; n++) {
+    for (let y = 0; y < h; y++) for (let x = 0, r = y * w; x < w; x++) H2[r + x] = (H[r + ((x + w - 1) & 1023)] + H[r + x] + H[r + ((x + 1) & 1023)]) / 3;
+    for (let y = 0; y < h; y++) for (let x = 0, r = y * w, u = ((y + h - 1) & 1023) * w, d = ((y + 1) & 1023) * w; x < w; x++) H[r + x] = (H2[u + x] + H2[r + x] + H2[d + x]) / 3;
+  }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4, nx = (src[(y * w + ((x + w - 1) & 1023)) * 4] - src[(y * w + ((x + 1) & 1023)) * 4]) * K + (src[i + 1] - 128) / 800, ny = (src[(((y + 1) & 1023) * w + x) * 4] - src[(((y + h - 1) & 1023) * w + x) * 4]) * K + (src[i + 2] - 128) / 800, l = 127 / Math.hypot(nx, ny, 1);
+    const i = (y * w + x) * 4, nx = (H[y * w + ((x + w - 1) & 1023)] - H[y * w + ((x + 1) & 1023)]) * K + (src[i + 1] - 128) / 800, ny = (H[((y + 1) & 1023) * w + x] - H[((y + h - 1) & 1023) * w + x]) * K + (src[i + 2] - 128) / 800, l = 127 / Math.hypot(nx, ny, 1);
     o[i] = 128 + nx * l; o[i + 1] = 128 + ny * l; o[i + 2] = 128 + l; o[i + 3] = 255;
   }
-  g.putImageData(id, 0, 0); dec_paveH = null;
+  g.putImageData(id, 0, 0); dec_paveH = null; H = H2 = null;
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 })();
 // ---- one atlas for everything else that wants a texture. u repeats (bands run the full width), v does not. The bottom strip is
@@ -1784,7 +2196,7 @@ waterMat.onBeforeCompile = s => {   // two layers of the same texture drifting a
   diffuseColor *= sampledDiffuseColor;
 #endif`);
 };
-const groundMat = shared(M('#ffffff', { map: paveTile, normalMap: paveNorm, normalScale: new THREE.Vector2(0.9, 0.9), flatShading: false, vertexColors: true }));
+const groundMat = shared(M('#ffffff', { map: paveTile, normalMap: paveNorm, normalScale: new THREE.Vector2(0.6, 0.6), flatShading: false, vertexColors: true }));
 const dec_tx = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, map: dec_atlas }));
 const dec_gloss = shared(new THREE.MeshPhongMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: true, shininess: 46, specular: '#8c9098' }));
 // decals: darken whatever lies beneath (damp, contact shadow, moss). Colours are multipliers; white does nothing.
@@ -1960,7 +2372,7 @@ function dec_flush() {
   dec_S = dec_G = dec_E = dec_A = dec_W = dec_F = dec_D = null;
 }
 /* decals. Every colour is a multiplier; dec_ONE (white) leaves the ground as it is. Safe to call after the first frame (then they do nothing). */
-const dec_ONE = [1, 1, 1], dec_AO = [0.66, 0.63, 0.62], dec_AO2 = [0.78, 0.76, 0.75], dec_DAMP = [0.64, 0.635, 0.61], dec_MOSS = [0.5, 0.68, 0.32];
+const dec_ONE = [1, 1, 1], dec_AO = [0.66, 0.63, 0.62], dec_AO2 = [0.78, 0.76, 0.75], dec_DAMP = [0.75, 0.745, 0.72], dec_MOSS = [0.5, 0.68, 0.32];
 function dec_isLand(x, z) { const B = L.bounds; return (x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1) ? !inWater(x, z) : L.outside !== 'water'; }
 function dec_dv(P, c) { dec_D.p.push(P[0], P[1], P[2]); dec_D.c.push(c[0], c[1], c[2]); }
 function dec_dq(A, B, C, D, ca, cb, cc, cd) { if (!dec_D) return; dec_dv(A, ca); dec_dv(B, cb); dec_dv(C, cc); dec_dv(A, ca); dec_dv(C, cc); dec_dv(D, cd); }
@@ -2537,17 +2949,19 @@ function buildDecor(d) {
 function dec_patch(p, pi) {
   if (p.type === 'grass') foliageGrass(p);                                 // foliage part may add to a lawn
   const g = dec_at(dec_G, 0, 0, 0), y = 0.005 + Math.min(pi, 7) * 0.0008, w = p.x1 - p.x0, dp = p.z1 - p.z0, seed = p.x0 * 3 + p.z0;
-  const col = p.color || { grass: '#7d9a5a', stone: '#d8d0bf', terracotta: '#b9785a', sand: '#d9c79a', dark: '#8d8274', carpet: '#8b2f3a', wood: '#a07a50' }[p.type] || '#d8d0bf';
+  // v0.7: the cat must stay the darkest thing on any patch, so the two dark grounds (terracotta, 'dark') are a step lighter than they were,
+  // tiles differ less from their neighbours, and a joint is a shade under the tile rather than a dark line
+  const col = p.color || { grass: '#7d9a5a', stone: '#d8d0bf', terracotta: '#c88d6d', sand: '#d9c79a', dark: '#a29787', carpet: '#8b2f3a', wood: '#a07a50' }[p.type] || '#d8d0bf';
   const top = (x0, x1, z0, z1, c, yy) => dec_quad(g, [x0, yy || y, z0], [x0, yy || y, z1], [x1, yy || y, z1], [x1, yy || y, z0], c);
-  if (p.type === 'wood') { const ax = w >= dp, n = Math.max(1, Math.min(80, Math.round((ax ? dp : w) / 0.26))); for (let i = 0; i < n; i++) { const c = dec_k(col, 0.86 + 0.26 * dec_h(seed, i, 81)); if (ax) top(p.x0, p.x1, p.z0 + dp * i / n + 0.008, p.z0 + dp * (i + 1) / n - 0.008, c); else top(p.x0 + w * i / n + 0.008, p.x0 + w * (i + 1) / n - 0.008, p.z0, p.z1, c); } top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.5), y - 0.003); return; }
+  if (p.type === 'wood') { const ax = w >= dp, n = Math.max(1, Math.min(80, Math.round((ax ? dp : w) / 0.26))); for (let i = 0; i < n; i++) { const c = dec_k(col, 0.93 + 0.12 * dec_h(seed, i, 81)); if (ax) top(p.x0, p.x1, p.z0 + dp * i / n + 0.008, p.z0 + dp * (i + 1) / n - 0.008, c); else top(p.x0 + w * i / n + 0.008, p.x0 + w * (i + 1) / n - 0.008, p.z0, p.z1, c); } top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.7), y - 0.003); return; }
   if (p.type === 'carpet') { top(p.x0, p.x1, p.z0, p.z1, col); const e = Math.min(0.12, Math.min(w, dp) * 0.2); top(p.x0 + e, p.x1 - e, p.z0 + e, p.z1 - e, dec_GOLD, y + 0.002); top(p.x0 + e + 0.04, p.x1 - e - 0.04, p.z0 + e + 0.04, p.z1 - e - 0.04, dec_k(col, 1.12), y + 0.004); return; }
   const cell = p.type === 'terracotta' ? 0.5 : p.type === 'grass' ? 1.1 : 0.9, lim = p.type === 'grass' ? 260 : 620; let nx = Math.max(1, Math.round(w / cell)), nz = Math.max(1, Math.round(dp / cell));
   while (nx * nz > lim) { nx = Math.ceil(nx / 1.4); nz = Math.ceil(nz / 1.4); }
-  const amp = p.type === 'grass' ? 0.14 : p.type === 'terracotta' ? 0.16 : p.type === 'sand' ? 0.035 : 0.07;
+  const amp = p.type === 'grass' ? 0.14 : p.type === 'terracotta' ? 0.08 : p.type === 'sand' ? 0.035 : 0.045;
   if (p.type === 'grass') { for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) top(p.x0 + w * i / nx, p.x0 + w * (i + 1) / nx, p.z0 + dp * k / nz, p.z0 + dp * (k + 1) / nz, dec_k(col, 1 - amp / 2 + amp * dec_h(seed + i * 3, k * 5, 82))); }
   else {      // slabs or tiles in staggered courses, each with the grain of stone and a joint round it; sand is left unjointed
     const jt = p.type === 'sand' ? 0 : 0.007, f = p.type === 'terracotta' ? 0.35 : 0.6;
-    if (jt) top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.62), y - 0.002);
+    if (jt) top(p.x0, p.x1, p.z0, p.z1, dec_k(col, 0.8), y - 0.002);
     for (let k = 0; k < nz; k++) for (let i = (k % 2 && jt ? -1 : 0); i < nx; i++) {
       const xa = Math.max(p.x0, p.x0 + w * (i + (k % 2 && jt ? 0.5 : 0)) / nx), xb = Math.min(p.x1, p.x0 + w * (i + 1 + (k % 2 && jt ? 0.5 : 0)) / nx), za = p.z0 + dp * k / nz, zb = p.z0 + dp * (k + 1) / nz; if (xb - xa < 0.03) continue;
       dec_tqr(g, [xa + jt, y, zb - jt], [xb - jt, y, zb - jt], [xb - jt, y, za + jt], [xa + jt, y, za + jt], dec_k(col, 1 - amp / 2 + amp * dec_h(seed + i * 3, k * 5, 82)), dec_sub(dec_T_STONE, seed + i * 7 + k * 13, f));
@@ -2568,8 +2982,8 @@ function buildGround() {
   const near = (x, z) => (land(x - 0.02, z - 0.02) || land(x + 0.02, z - 0.02) || land(x - 0.02, z + 0.02) || land(x + 0.02, z + 0.02)) ? 0 : 1;
   // how far dry land runs from (x, z) towards (nx, nz), up to max: decals must not hang out over a canal
   const reach = (x, z, nx, nz, max) => { let d = 0; while (d < max - 1e-6 && land(x + nx * (d + 0.2), z + nz * (d + 0.2))) d += 0.2; return Math.min(d, max); };
-  // the paving is uneven in tone over a few metres: slow noise on the vertex colours
-  const tone = (x, z) => { const fx = x / 3.1 + 40, fz = z / 3.1 + 40, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz), N = k => { const a = dec_h(ix, iz, k), b = dec_h(ix + 1, iz, k), c = dec_h(ix, iz + 1, k), d = dec_h(ix + 1, iz + 1, k); return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz; }; const t = 0.9 + 0.17 * N(88), w = (N(89) - 0.5) * 0.05; col.push(t + w, t, t - w * 1.4); };
+  // the paving is uneven in tone over a few metres: slow, slight noise on the vertex colours
+  const tone = (x, z) => { const fx = x / 3.1 + 40, fz = z / 3.1 + 40, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz, sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz), N = k => { const a = dec_h(ix, iz, k), b = dec_h(ix + 1, iz, k), c = dec_h(ix, iz + 1, k), d = dec_h(ix + 1, iz + 1, k); return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz; }; const t = 0.945 + 0.08 * N(88), w = (N(89) - 0.5) * 0.035; col.push(t + w, t, t - w * 1.4); };
   const G = dec_at(dec_G, 0, 0, 0), wy = W.waterY, cope = dec_ISTRIA, um = '#a59682', DY = 0.026;
   let steps = 0;
   for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) {
@@ -2637,7 +3051,7 @@ function buildGround() {
   const landM = new THREE.Mesh(g, groundMat); landM.receiveShadow = true; levelGroup.add(landM);
   (L.ground || []).forEach(dec_patch);
   // where walls meet the ground: a contact shadow, and under north walls, where the sun never reaches, a broad damp one
-  const SHADE = [0.7, 0.72, 0.66];
+  const SHADE = [0.78, 0.795, 0.75];
   for (const b of (L.buildings || [])) for (const [ax, az, bx, bz, nx, nz, wd, c] of [[b.x0, b.z1, b.x1, b.z1, 0, 1, 0.55, dec_AO], [b.x1, b.z0, b.x0, b.z0, 0, -1, 1.5, SHADE], [b.x1, b.z1, b.x1, b.z0, 1, 0, 0.5, dec_AO], [b.x0, b.z0, b.x0, b.z1, -1, 0, 0.5, dec_AO]]) {
     const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 1.2));
     for (let s = 0; s < n; s++) { const px = ax + (bx - ax) * s / n, pz = az + (bz - az) * s / n, qx = ax + (bx - ax) * (s + 1) / n, qz = az + (bz - az) * (s + 1) / n, w = reach((px + qx) / 2, (pz + qz) / 2, nx, nz, wd); if (w > 0.25) dec_dstrip(px, pz, qx, qz, nx, nz, w, c, DY); }
@@ -2723,6 +3137,16 @@ function animateWorld(dt) {
      foliageGrass(p)               called for each lawn patch { x0, x1, z0, z1, type:'grass' } (the lawn surface itself is drawn by decor at y = 0.008). Add to it.
      foliageLevel()                once per district after all scenery is built. For anything extra.
      foliageFrame(dt)              every frame. No allocations.
+   For a level's decorate(api) (plain global functions; looks only, no collision):
+     foliageTopiary(o)             clipped box: o = { x, z, y (what it stands on, default 0), r (widest radius, default 0.36),
+                                   shape: 'ball' | 'cone' | 'spiral' | 'tier', h (height of the clipped part; default by shape), leaf: '#hex',
+                                   stem (bare stem under it; default a short one in a pot, none otherwise), pot (default: only on the ground) }.
+                                   Stays inside radius r (a ball is the same outline as a sphere of r centred at y + stem + r).
+     foliageRoses(o)               a low patch of roses on a bed or hedge top: o = { x, z, y (the top they grow on), w, d (size in x and z),
+                                   colours: ['#hex', ...], n (heads; default by area) }. Nothing stands more than 0.17 above y.
+     foliageRoseBush(o)            a leafy mound with roses on it: o = { x, z, y, r (default 0.4), h (default 0.7), colours, n }.
+                                   All three draw into the district's one foliage mesh, also when called from decorate (which runs after
+                                   foliageLevel: the mesh is rebuilt once, before the first frame). Called later still, each makes its own mesh.
 
    HOW IT DRAWS. One alpha-tested material (fol_mat) and one small atlas texture painted at start-up (sprigs of leaves, needles,
    flowers, grass, bark, the dark inside of a hedge). Every leaf is a small card showing a sprig; colour comes from vertex colours, so
@@ -2738,18 +3162,21 @@ function animateWorld(dt) {
    OPTIONAL FIELDS (all have defaults)
    tree      species: 'plane' | 'lime' | 'cypress' | 'pine' | 'olive' | 'oleander' | 'fig'   (default: chosen by a hash of the position)
              flowers: '#hex'    blossom colour of an oleander (default pink, white or deep rose by position)
+             plane: tall mottled trunk (cream, olive, grey), broad shallow-lobed leaves, hanging seed balls. fig: low, several smooth pale limbs
+             from the foot, big deep-lobed leaves one to a card, a few figs. Their leaf cards are turned so the camera never sees one edge-on.
    hedge     leaf: '#hex'       colour of the clipped leaves (default box green)
    grass     tufts: false       a lawn patch without tufts and daisies
    building  creeper: 'ivy' | 'wisteria' | 'vine'   a climber on the SOUTH face. Never added unless asked for, because the buildings part
-             owns the facade. creeperAt: [from, to] metres from the west edge (default the west 1.5), creeperH: height (default 70% of h)
+             owns the facade. Ivy is a flat mat of overlapping leaves with trailing stems; the others keep stems and sprigs. creeperAt: [from, to] metres from the west edge (default the west 1.5), creeperH: height (default 70% of h)
    level     weeds: false       no weeds at the foot of north-side walls
 */
-const fol_time = { value: 0 }, fol_CELLS = 4, fol_PX = 128;
+const fol_time = { value: 0 }, fol_COLS = 8, fol_ROWS = 4, fol_PX = 128;   // the atlas: 8 x 4 cells of 128 px (1024 x 512)
 const fol_tex = (() => {
-  const N = fol_CELLS * fol_PX, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const NW = fol_COLS * fol_PX, NH = fol_ROWS * fol_PX, cv = document.createElement('canvas'); cv.width = NW; cv.height = NH;
   const g = cv.getContext('2d'), rnd = mulberry32(4242), r = (a, b) => a + rnd() * (b - a), S = fol_PX;
+  const rnd2 = mulberry32(7117), r2 = (a, b) => a + rnd2() * (b - a);   // the round 7 cells draw from their own stream, so the older cells keep their look
   const grey = (v, a) => { v = Math.max(0, Math.min(255, v | 0)); return `rgba(${v},${v},${Math.max(0, v - 6)},${a === undefined ? 1 : a})`; };
-  const cell = (i, draw) => { g.save(); g.translate((i % fol_CELLS) * S, ((i / fol_CELLS) | 0) * S); g.beginPath(); g.rect(3, 3, S - 6, S - 6); g.clip(); draw(); g.restore(); };
+  const cell = (i, draw) => { g.save(); g.translate((i % fol_COLS) * S, ((i / fol_COLS) | 0) * S); g.beginPath(); g.rect(3, 3, S - 6, S - 6); g.clip(); draw(); g.restore(); };
   // one leaf growing from (x, y) towards angle a (0 = up the cell), l long and w half-wide
   const leaf = (x, y, a, l, w, kind, v) => {
     g.save(); g.translate(x, y); g.rotate(a); g.beginPath();
@@ -2776,7 +3203,28 @@ const fol_tex = (() => {
     L.push([64 + bend, top + 2, r(-0.2, 0.2), l * 1.05, 235]);
     L.sort((a, b) => a[4] - b[4]); for (const q of L) leaf(q[0], q[1], q[2], q[3], w, kind, q[4]);
   };
-  cell(0, () => sprig(6, 40, 30, 'lobed', 1.25, 44));                       // 0 plane: broad lobed leaves
+  // a palmate leaf from an outline: pts is the right half in units of the blade length (base at 0,0, tip at 0,-1), mirrored for the left.
+  // (x, y) is where the stalk leaves the twig; the blade starts pet further along angle a. veins run from the base to each [x, y] given
+  const palmate = (pts, veins, x, y, a, l, pet, v, soft) => {
+    g.save(); g.translate(x, y); g.rotate(a); g.strokeStyle = grey(125); g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -pet - 2); g.stroke(); g.translate(0, -pet);
+    g.beginPath(); g.moveTo(0, 0); for (const q of pts) g.lineTo(q[0] * l, q[1] * l); for (let i = pts.length - 2; i >= 0; i--) g.lineTo(-pts[i][0] * l, pts[i][1] * l); g.closePath();
+    g.lineJoin = soft ? 'round' : 'miter'; if (soft) { g.strokeStyle = grey(v); g.lineWidth = soft; g.stroke(); }
+    g.fillStyle = grey(v); g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(40,40,30,.45)'; g.stroke();
+    g.strokeStyle = grey(v + 50, 0.85); g.lineCap = 'butt';
+    for (const q of veins) { g.lineWidth = q[2] || 1.3; g.beginPath(); g.moveTo(0, -l * 0.02); g.quadraticCurveTo(q[0] * l * 0.35, q[1] * l * 0.6, q[0] * l, q[1] * l); g.stroke(); }
+    g.restore();
+  };
+  // plane (Platanus): wider than long, a square-cut base, five shallow pointed lobes with a few coarse teeth
+  const PLANE = [[0.10, 0.04], [0.32, 0.03], [0.56, -0.09], [0.45, -0.19], [0.53, -0.27], [0.47, -0.33], [0.70, -0.50], [0.52, -0.50], [0.51, -0.59], [0.33, -0.54], [0.31, -0.70], [0.21, -0.69], [0, -1]];
+  const PLANE_V = [[0, -0.93, 1.6], [0.63, -0.47], [-0.63, -0.47], [0.5, -0.09, 1], [-0.5, -0.09, 1]];
+  // ivy (Hedera): three broad lobes and two small ones at a heart-shaped base, shallow bays, pale veins
+  const IVY = [[0.14, 0.10], [0.36, 0.08], [0.50, -0.10], [0.37, -0.21], [0.56, -0.46], [0.27, -0.57], [0, -1]];
+  const IVY_V = [[0, -0.9, 1.7], [0.5, -0.43, 1.4], [-0.5, -0.43, 1.4], [0.42, -0.07, 1], [-0.42, -0.07, 1]];
+  for (let i = 0; i < 20; i++) rnd();   // (the old plane sprig drew twenty numbers)
+  cell(0, () => {                                                           // 0 plane: a twig of four broad, shallow-lobed leaves
+    twig([[64, 125], [63, 86], [60, 56]], 2.4);
+    for (const q of [[64, 104, -1.2, 44, 14, 158], [63, 86, 1.15, 45, 14, 182], [61, 66, -0.75, 43, 12, 204], [60, 56, 0.35, 42, 8, 236]]) palmate(PLANE, PLANE_V, q[0], q[1], q[2], q[3], q[4], q[5], 0);
+  });
   cell(1, () => sprig(8, 31, 12.5, 'heart', 1.2, 36));                      // 1 lime: heart-shaped leaves
   cell(2, () => sprig(15, 34, 4.6, 'lance', 0.95, 30));                     // 2 olive, oleander: narrow leaves
   cell(3, () => {                                                           // 3 pine: a tuft of needles
@@ -2786,7 +3234,17 @@ const fol_tex = (() => {
   cell(4, () => {                                                           // 4 cypress: a flame of scale leaves
     for (let i = 0; i < 150; i++) { const k = rnd(), y = 122 - k * 112, hw = 40 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + k * 0.88)), 0.7) + 3, x = 64 + r(-hw, hw), a = (x - 64) / 60 + r(-0.3, 0.3); g.fillStyle = grey(r(120, 245)); g.beginPath(); g.ellipse(x, y, r(3, 5.5), r(7, 13), a, 0, 7); g.fill(); }
   });
-  cell(5, () => { twig([[64, 125], [62, 70]], 2.6); for (const q of [[60, 96, -1.25, 50, 150], [68, 88, 1.2, 52, 175], [63, 62, 0.05, 60, 232]]) leaf(q[0], q[1], q[2], q[3], 34, 'fig', q[4]); });   // 5 fig
+  cell(5, () => {                                                           // 5 fig: ONE big leaf, five round-ended lobes cut deep, pale veins
+    const cx = 64, cy = 96, LB = [[-1.75, 44, 12.5], [1.75, 44, 12.5], [-0.76, 68, 14], [0.76, 68, 14], [0, 84, 16]];
+    const lobe = (q) => { const R = q[1], w = q[2]; g.save(); g.translate(cx, cy); g.rotate(q[0]); g.beginPath(); g.moveTo(-w * 0.7, 6); g.bezierCurveTo(-w * 0.6, -R * 0.3, -w * 1.3, -R * 0.52, -w * 1.08, -R * 0.78); g.bezierCurveTo(-w * 0.9, -R * 1.0, w * 0.9, -R * 1.0, w * 1.08, -R * 0.78); g.bezierCurveTo(w * 1.3, -R * 0.52, w * 0.6, -R * 0.3, w * 0.7, 6); g.closePath(); };
+    twig([[64, 125], [64, 98]], 3.6);
+    g.strokeStyle = 'rgba(40,40,30,.6)'; g.lineWidth = 2.4; for (const q of LB) { lobe(q); g.stroke(); g.restore(); } g.beginPath(); g.arc(cx, cy - 9, 25, 0, 7); g.stroke();
+    LB.forEach((q, i) => { lobe(q); const gr = g.createLinearGradient(0, 0, 0, -q[1]); gr.addColorStop(0, grey(150)); gr.addColorStop(1, grey(178 + i * 5)); g.fillStyle = gr; g.fill(); g.restore(); });
+    g.fillStyle = grey(152); g.beginPath(); g.arc(cx, cy - 9, 25, 0, 7); g.fill();
+    for (const q of LB) { const R = q[1], w = q[2]; g.save(); g.translate(cx, cy); g.rotate(q[0]); g.lineCap = 'round';
+      g.strokeStyle = grey(232, 0.8); g.lineWidth = 1; for (let k = 1; k <= 4; k++) for (const sd of [-1, 1]) { const y = -R * (0.2 + k * 0.15); g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(sd * w * 0.5, y - R * 0.05, sd * w * 0.95, y - R * 0.11); g.stroke(); }
+      g.strokeStyle = grey(255); g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -R * 0.9); g.stroke(); g.restore(); }
+  });
   cell(6, () => { for (let i = 0; i < 120; i++) leaf(r(12, 116), r(14, 118), r(0, 6.3), r(15, 22), r(4.5, 6.5), 'oval', 120 + (i / 120) * 120 + r(-20, 15)); });                                    // 6 box: small clipped leaves
   cell(7, () => {                                                           // 7 grass: a tuft of blades
     for (let i = 0; i < 26; i++) { const x = 64 + r(-34, 34), a = (x - 64) / 60 + r(-0.35, 0.35), l = r(60, 112), w = r(2.6, 4.6), tx = x + Math.sin(a) * l, ty = 125 - Math.cos(a) * l, mx = x + Math.sin(a * 0.4) * l * 0.5, my = 125 - l * 0.5;
@@ -2807,10 +3265,48 @@ const fol_tex = (() => {
   });
   cell(14, () => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, S, S); });        // 14 plain (opaque)
   cell(15, () => { for (let k = 0; k < 9; k++) leaf(64 + r(-4, 4), 122, (k - 4) * 0.36 + r(-0.1, 0.1), r(66, 104) * (1 - Math.abs(k - 4) * 0.07), 8.5, 'lance', r(150, 240)); });   // 15 a weed: a rosette of long leaves
+  /* round 7 cells. 16, 20 and 21 are painted in their own colours (drawn with white vertex colour); the rest are grey and take the vertex colour */
+  cell(16, () => {                                                          // 16 plane bark (opaque): flaking plates of cream, olive and grey
+    g.fillStyle = '#a5a585'; g.fillRect(0, 0, S, S);
+    const cols = ['#ece3c9', '#dbd3b1', '#f3ecd9', '#e4dcc0', '#8b9263', '#7a8456', '#9c9989', '#77746a', '#c6be9a', '#b3b08f'];
+    for (let i = 0; i < 54; i++) { const x = r2(0, S), y = r2(0, S), R = r2(6, 19), n = 8, a0 = r2(0, 6.3); g.fillStyle = cols[(rnd2() * cols.length) | 0]; g.beginPath();
+      for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.283, q = R * r2(0.55, 1.1), px = x + Math.cos(a) * q * 0.8, py = y + Math.sin(a) * q * 1.35; if (k) g.lineTo(px, py); else g.moveTo(px, py); }
+      g.closePath(); g.fill(); g.strokeStyle = 'rgba(70,66,48,.4)'; g.lineWidth = 1; g.stroke(); }
+  });
+  const petal = (a, dist, pr, v) => { const x = 64 + Math.sin(a) * dist, y = 64 - Math.cos(a) * dist, gr = g.createRadialGradient(64, 64, Math.max(0, dist - pr), 64, 64, dist + pr); gr.addColorStop(0, grey(v - 105)); gr.addColorStop(0.7, grey(v)); gr.addColorStop(1, grey(v + 14));
+    g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, pr * 1.14, pr, a, 0, 7); g.fill(); g.strokeStyle = 'rgba(70,58,58,.5)'; g.lineWidth = 1.5; g.stroke(); };
+  cell(17, () => {                                                          // 17 a rose, open, seen from in front: rings of petals round a furled heart
+    for (let k = 0; k < 5; k++) petal(k * 1.2566 + 0.2, 33, 24, 236); for (let k = 0; k < 5; k++) petal(k * 1.2566 + 0.83, 21, 19, 228);
+    for (let k = 0; k < 4; k++) petal(k * 1.5708 + 0.4, 11, 13, 216); petal(0, 3, 8, 200);
+    g.strokeStyle = 'rgba(60,48,48,.55)'; g.lineWidth = 1.5; g.beginPath(); g.arc(64, 64, 5, 0.6, 4.6); g.stroke();
+  });
+  cell(18, () => {                                                          // 18 a rose bud on its stalk, half open
+    twig([[64, 125], [64, 98]], 3.2); leaf(64, 104, -0.75, 34, 7, 'lance', 92); leaf(64, 104, 0.75, 34, 7, 'lance', 92);
+    for (const q of [[53, 62, 16, 36, -0.2, 200], [75, 62, 16, 36, 0.2, 214], [64, 58, 15, 39, 0, 240]]) { g.fillStyle = grey(q[5]); g.beginPath(); g.ellipse(q[0], q[1], q[2], q[3], q[4], 0, 7); g.fill(); g.strokeStyle = 'rgba(70,58,58,.5)'; g.lineWidth = 1.4; g.stroke(); }
+    g.beginPath(); g.moveTo(58, 30); g.quadraticCurveTo(70, 44, 62, 62); g.stroke();
+    leaf(64, 106, -0.32, 30, 6.5, 'lance', 104); leaf(64, 106, 0.32, 30, 6.5, 'lance', 104);
+  });
+  cell(19, () => { twig([[64, 125], [64, 58]], 2); for (const q of [[64, 104, -1.3, 36, 11, 168], [64, 104, 1.3, 36, 11, 186], [64, 80, -1.15, 38, 12, 198], [64, 80, 1.15, 38, 12, 178], [64, 58, 0, 46, 14, 232]]) leaf(q[0], q[1], q[2], q[3], q[4], 'oval', q[5]); });   // 19 a rose leaf: five leaflets
+  cell(20, () => {                                                          // 20 plane seed balls on their thread (drawn stalk down; hung tip down)
+    g.strokeStyle = '#6b6a42'; g.lineWidth = 2.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(64, 125); g.quadraticCurveTo(70, 96, 64, 82); g.quadraticCurveTo(56, 60, 60, 36); g.stroke();
+    for (const q of [[66, 80, 16], [60, 31, 22]]) { const gr = g.createRadialGradient(q[0] - q[2] * 0.3, q[1] - q[2] * 0.3, 1, q[0], q[1], q[2]); gr.addColorStop(0, '#c9bf74'); gr.addColorStop(1, '#7d7640'); g.fillStyle = gr; g.beginPath(); g.arc(q[0], q[1], q[2], 0, 7); g.fill();
+      for (let i = 0; i < 46; i++) { const a = r2(0, 6.283), d0 = q[2] * Math.sqrt(rnd2()) * 0.98, l = r2(2, 4.5); g.strokeStyle = i % 2 ? 'rgba(84,78,40,.8)' : 'rgba(226,216,150,.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(q[0] + Math.cos(a) * d0, q[1] + Math.sin(a) * d0); g.lineTo(q[0] + Math.cos(a) * (d0 + l), q[1] + Math.sin(a) * (d0 + l)); g.stroke(); } }
+  });
+  cell(21, () => {                                                          // 21 a fig (drawn stalk down; hung tip down): green at the neck, purple at the eye
+    g.strokeStyle = '#6f7f3c'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(64, 124); g.lineTo(64, 106); g.stroke();
+    const gr = g.createLinearGradient(0, 108, 0, 14); gr.addColorStop(0, '#8aa44c'); gr.addColorStop(0.45, '#77705a'); gr.addColorStop(1, '#55335a'); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(57, 108); g.bezierCurveTo(40, 92, 26, 62, 32, 40); g.bezierCurveTo(40, 10, 88, 10, 96, 40); g.bezierCurveTo(102, 62, 88, 92, 71, 108); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; for (const k of [-1, 0, 1]) { g.beginPath(); g.moveTo(64 + k * 4, 104); g.quadraticCurveTo(64 + k * 26, 60, 64 + k * 12, 20); g.stroke(); }
+    g.fillStyle = 'rgba(235,230,200,.5)'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc(r2(40, 88), r2(24, 96), 1.2, 0, 7); g.fill(); }
+  });
+  cell(22, () => {                                                          // 22 a mat of ivy: overlapping leaves, all tips one way (hung tip down, the upper leaves lap the lower)
+    for (let row = 0; row < 4; row++) { const y = 54 + row * 22, n = row % 2 ? 3 : 4; for (let i = 0; i < n; i++) palmate(IVY, IVY_V, (row % 2 ? 40 : 28) + i * 24 + r2(-4, 4), y + r2(-3, 3), r2(-0.45, 0.45), r2(37, 43), 0, r2(140, 238), 3); }
+  });
+  cell(23, () => palmate(IVY, IVY_V, 64, 125, 0, 88, 22, 205, 4));          // 23 one ivy leaf on its stalk
   // clear pixels would be black under the leaf edges once filtered: give them the grey of a leaf
-  const im = g.getImageData(0, 0, N, N), px = im.data;
+  const im = g.getImageData(0, 0, NW, NH), px = im.data;
   for (let i = 0; i < px.length; i += 4) if (px[i + 3] < 8) { px[i] = px[i + 1] = 190; px[i + 2] = 184; px[i + 3] = 0; }
-  const t = new THREE.DataTexture(new Uint8Array(px.buffer), N, N, THREE.RGBAFormat);
+  const t = new THREE.DataTexture(new Uint8Array(px.buffer), NW, NH, THREE.RGBAFormat);
   t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 })();
@@ -2837,9 +3333,9 @@ const fol_NOCAST = 64;
 function fol_buf() { return { p: [], n: [], c: [], uv: [], w: [], i: [], nv: 0 }; }
 function fol_v(b, x, y, z, nx, ny, nz, c, u, v, w0, w1, w2, w3) { b.p.push(x, y, z); b.n.push(nx, ny, nz); b.c.push(c[0], c[1], c[2]); b.uv.push(u, v); b.w.push(w0, w1, w2, w3); return b.nv++; }
 // a point of an atlas cell: s across, t from the stem (0) to the tip (1)
-const fol_INSET = 2.5 / (fol_CELLS * fol_PX);
-function fol_u(cell, s) { return ((cell % fol_CELLS) + s) / fol_CELLS + (0.5 - s) * 2 * fol_INSET; }
-function fol_t2(cell, t) { return (((cell / fol_CELLS) | 0) + 1 - t) / fol_CELLS - (0.5 - t) * 2 * fol_INSET; }
+const fol_INU = 2.5 / (fol_COLS * fol_PX), fol_INV = 2.5 / (fol_ROWS * fol_PX);
+function fol_u(cell, s) { return ((cell % fol_COLS) + s) / fol_COLS + (0.5 - s) * 2 * fol_INU; }
+function fol_t2(cell, t) { return (((cell / fol_COLS) | 0) + 1 - t) / fol_ROWS - (0.5 - t) * 2 * fol_INV; }
 // a card: stem at (x, y, z), half-width vector a, stem-to-tip vector t. w0s/w0t: bend at stem and tip, fl: flutter at the tip
 function fol_card(b, x, y, z, ax, ay, az, tx, ty, tz, cell, c0, c1, nx, ny, nz, w0s, w0t, fl, ph, lp) {
   const u0 = fol_u(cell, 0), u1 = fol_u(cell, 1), v0 = fol_t2(cell, 0), v1 = fol_t2(cell, 1);
@@ -2894,13 +3390,17 @@ function fol_free(x, z, m) {
 
 /* ---------- trees ---------- */
 const fol_SPECIES = {
+  // flat: [up, to camera, random] makes each leaf card face the sky and the game camera (south, 58 degrees down) so it is never seen edge-on.
+  // fruit: hanging cards (plane seed balls, figs). multi: several limbs from the foot and no single trunk. barkCell, twig, rings, sides: the trunk.
   // crown: centre height, half-height and radius of where the twigs end (shares of th); the leaves reach about a third further, which
   // keeps every crown inside the outline of the old placeholder tree (radius 0.26 th) give or take 0.2 m, so no more ground is hidden.
   // leaves: atlas cell, card size, number of twig ends (T), cards on each (K)
-  plane:    { cy: 0.70, ry: 0.28, rx: 0.195, fork: 0.42, r0: 0.036, cell: 0, size: 0.46, T: 26, K: 16, out: 0.55, rnd: 0.75, up: -0.3, asp: 1.0, c0: '#3f6a2c', c1: '#86a646', bark: ['#cfc7a6', '#a3a47c', '#8b8571', '#b9b08e'], prim: 5, lean: 0.03 },
+  plane:    { cy: 0.72, ry: 0.26, rx: 0.195, fork: 0.5, r0: 0.038, cell: 0, size: 0.5, T: 24, K: 13, out: 0.5, rnd: 0.7, up: -0.25, asp: 1.0, c0: '#3d6a2c', c1: '#86a646', bark: ['#f4f0e4', '#e4e0d2', '#fff8ea'], twig: ['#8d8768', '#7a745c'], barkCell: 16, rings: 5, sides: 8, prim: 5, lean: 0.03,
+              flat: [0.35, 0.6, 0.6], fruit: { cell: 20, size: 0.34, every: 2, out: 0.18, drop: 0.3, low: true } },
   lime:     { cy: 0.68, ry: 0.30, rx: 0.18, fork: 0.38, r0: 0.033, cell: 1, size: 0.39, T: 28, K: 17, out: 0.6, rnd: 0.7, up: -0.35, asp: 1.0, c0: '#2f5f2c', c1: '#6f9c3e', bark: ['#6b5a48', '#5d4e40', '#77664f'], prim: 5, lean: 0.02 },
   olive:    { cy: 0.66, ry: 0.23, rx: 0.21, fork: 0.26, r0: 0.05, cell: 2, size: 0.38, T: 24, K: 14, out: 0.45, rnd: 0.9, up: 0.1, asp: 0.8, c0: '#5c7354', c1: '#a9b596', bark: ['#7a705f', '#8d8472', '#665d50'], prim: 4, lean: 0.10, gnarl: 0.04, scale: 0.9 },
-  fig:      { cy: 0.58, ry: 0.21, rx: 0.23, fork: 0.20, r0: 0.04, cell: 5, size: 0.50, T: 20, K: 12, out: 0.6, rnd: 0.7, up: -0.1, asp: 0.95, c0: '#35662c', c1: '#7aa63c', bark: ['#a39c90', '#8f897e', '#b0aa9c'], prim: 4, lean: 0.08, gnarl: 0.016, scale: 0.9 },
+  fig:      { cy: 0.52, ry: 0.20, rx: 0.25, fork: 0.20, r0: 0.04, cell: 5, size: 0.46, T: 18, K: 8, out: 0.7, rnd: 0.5, up: -0.05, asp: 1.0, c0: '#27491f', c1: '#58803a', bark: ['#b9b4aa', '#a9a49a', '#c6c1b6'], twig: ['#a9a49a', '#9a958b'], prim: 4, lean: 0.05, gnarl: 0.02, scale: 0.9,
+              multi: true, flat: [0.7, 0.45, 0.3], fruit: { cell: 21, size: 0.2, every: 2, out: 0.3, drop: -0.5 } },
   oleander: { cy: 0.58, ry: 0.28, rx: 0.20, fork: 0.0, r0: 0.014, cell: 2, size: 0.40, T: 22, K: 14, out: 0.5, rnd: 0.6, up: 0.45, asp: 0.85, c0: '#2e5a34', c1: '#5f8f48', bark: ['#7d7563', '#6c6555'], prim: 6, lean: 0, scale: 0.85, flower: 0.16 },
   pine:     { cy: 0.80, ry: 0.14, rx: 0.20, fork: 0.66, r0: 0.036, cell: 3, size: 0.42, T: 24, K: 17, out: 0.3, rnd: 0.5, up: 0.85, asp: 1.0, c0: '#24482f', c1: '#5d8440', bark: ['#8a5a40', '#7a4d38', '#9c6a4a', '#5e4334'], prim: 5, lean: 0.07, lens: true },
   cypress:  { cy: 0.56, ry: 0.52, rx: 0.115, fork: 0.1, r0: 0.03, cell: 4, size: 0.44, T: 0, K: 0, c0: '#1f4029', c1: '#4c733c', bark: ['#6d5c4c', '#5d4e42'], lean: 0.0 }
@@ -2920,7 +3420,13 @@ function foliageTree(d, x, z, th) {
   // one card of leaves at p, shaded by how deep in the crown it is. o: outward direction, dep: 0 centre .. 1 outside
   const card = (px, py, pz, ox, oy, oz, dep, kOut, kRnd, kUp, cell, sz, flw) => {   // flw: a blossom colour; blossom faces out of the crown
     let tx = ox * kOut + r(-1, 1) * kRnd, ty = oy * kOut + r(-1, 1) * kRnd + kUp, tz = oz * kOut + r(-1, 1) * kRnd; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-    const qx = flw ? ox : r(-1, 1), qy = flw ? oy + 0.4 : r(-1, 1), qz = flw ? oz : r(-1, 1); let ax = ty * qz - tz * qy, ay = tz * qx - tx * qz, az = tx * qy - ty * qx; const al = Math.hypot(ax, ay, az) || 1, hw = sz * 0.5 * (S.asp || 1) / al; ax *= hw; ay *= hw; az *= hw;
+    let ax, ay, az;
+    if (S.flat && !flw) {   // a broad leaf held flat: the card's own normal m leans to the sky and to the camera, and the tip is laid in that plane
+      const F = S.flat; let mx = r(-1, 1) * F[2] + ox * 0.25, my = F[0] + 0.848 * F[1] + r(-1, 1) * F[2] * 0.6 + oy * 0.15, mz = 0.53 * F[1] + r(-1, 1) * F[2] + oz * 0.25, ml = Math.hypot(mx, my, mz) || 1; mx /= ml; my /= ml; mz /= ml;
+      const dc = my * 0.848 + mz * 0.53; if (dc < 0.55) { my += 0.848 * (0.55 - dc) * 1.3; mz += 0.53 * (0.55 - dc) * 1.3; ml = Math.hypot(mx, my, mz); mx /= ml; my /= ml; mz /= ml; }
+      const dt = tx * mx + ty * my + tz * mz; tx -= mx * dt; ty -= my * dt; tz -= mz * dt; let t2 = Math.hypot(tx, ty, tz); if (t2 < 0.15) { tx = 1 - mx * mx; ty = -mx * my; tz = -mx * mz; t2 = Math.hypot(tx, ty, tz); } tx /= t2; ty /= t2; tz /= t2;
+      const hw = sz * 0.5 * (S.asp || 1); ax = (ty * mz - tz * my) * hw; ay = (tz * mx - tx * mz) * hw; az = (tx * my - ty * mx) * hw;
+    } else { const qx = flw ? ox : r(-1, 1), qy = flw ? oy + 0.4 : r(-1, 1), qz = flw ? oz : r(-1, 1); ax = ty * qz - tz * qy; ay = tz * qx - tx * qz; az = tx * qy - ty * qx; const al = Math.hypot(ax, ay, az) || 1, hw = sz * 0.5 * (S.asp || 1) / al; ax *= hw; ay *= hw; az *= hw; }
     let nx = ox * 0.8, ny = oy * 0.8 + 0.5, nz = oz * 0.8; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
     const ao = (0.5 + 0.5 * Math.pow(dep, 1.6)) * (0.84 + 0.16 * Math.min(1, Math.max(0, oy * 0.6 + 0.6)));
     let ca, cb; if (flw) { ca = dec_k(flw, r(0.85, 1.0)); cb = dec_k(flw, r(1.0, 1.15)); } else { const q = Math.pow(rnd(), 1.4); ca = leafCol(q * 0.8, ao * 0.9); cb = leafCol(Math.min(1, q + 0.15), ao * 1.06); }
@@ -2953,11 +3459,21 @@ function foliageTree(d, x, z, th) {
       for (let i = 0; i < S.prim; i++) { const a = i / S.prim * 6.283 + r(-0.3, 0.3), q = r(0.5, 0.75), ex = x + Math.cos(a) * rx * q, ez = z + Math.sin(a) * rx * q, ey = cy + ry * r(-0.1, 0.4), sx = x + Math.cos(a) * 0.07, sz = z + Math.sin(a) * 0.07;
         const P = [[sx, 0, sz, R0 * 1.3], [sx + Math.cos(a) * 0.03, 0.45, sz + Math.sin(a) * 0.03, R0], [(sx + ex) / 2 + wig(), (0.45 + ey) / 2, (sz + ez) / 2 + wig(), R0 * 0.75], [ex, ey, ez, R0 * 0.35]];
         fol_tube(b, P, 4, barkCol(i * 7), bw, ph); stems.push(P); }
+    } else if (S.multi) {   // fig: thick, smooth, pale limbs sprawl from the foot, each forking once
+      const smooth = sd => (k, j) => { const q = barks[(dec_h(sd + k, sd * 3, 93) * barks.length) | 0], s = 0.9 + 0.14 * dec_h(k + sd, j, 94); return [q[0] * s, q[1] * s, q[2] * s]; };
+      for (let i = 0; i < S.prim; i++) {
+        const a = i / S.prim * 6.283 + ph + r(-0.25, 0.25), ca = Math.cos(a), sa = Math.sin(a), q = r(0.62, 0.85), rr = R0 * r(0.8, 1.05), ey = cy + ry * r(-0.1, 0.3), ex = ccx + ca * rx * q, ez = ccz + sa * rx * q, sx = x + ca * R0 * 0.7, sz = z + sa * R0 * 0.7;
+        const P = [[sx, 0, sz, rr * 1.35], [sx + ca * 0.04, 0.14, sz + sa * 0.04, rr * 1.05], [x + ca * rx * q * 0.5 + wig(), ey * 0.25, z + sa * rx * q * 0.5 + wig(), rr * 0.86], [x + ca * rx * q * 0.9 + wig(), ey * 0.55, z + sa * rx * q * 0.9 + wig(), rr * 0.62], [ex, ey, ez, rr * 0.28]];
+        fol_tube(b, P, 6, smooth(i * 7 + 1), bw, ph, 14); stems.push(P);
+        const fa = a + r(0.5, 0.9) * (i % 2 ? 1 : -1), F = P[2], fy = cy + ry * r(0.0, 0.5);
+        const P2 = [[F[0], F[1], F[2], rr * 0.6], [F[0] + Math.cos(fa) * rx * 0.3 + wig(), (F[1] + fy) / 2, F[2] + Math.sin(fa) * rx * 0.3 + wig(), rr * 0.42], [ccx + Math.cos(fa) * rx * 0.6, fy, ccz + Math.sin(fa) * rx * 0.6, rr * 0.2]];
+        fol_tube(b, P2, 5, smooth(i * 7 + 4), bw, ph, 14); stems.push(P2);
+      }
     } else {
       const P = [[x, 0, z, R0 * 1.6], [x, 0.08, z, R0 * 1.2], [x + wig() * 0.3, 0.3, z + wig() * 0.3, R0]];
-      const ns = 3; for (let k = 1; k <= ns; k++) { const t = k / ns; P.push([x + (fx - x) * t + (k < ns ? wig() : 0), 0.3 + (fk - 0.3) * t, z + (fz - z) * t + (k < ns ? wig() : 0), R0 * (1 - 0.28 * t)]); }
+      const ns = S.rings || 3; for (let k = 1; k <= ns; k++) { const t = k / ns; P.push([x + (fx - x) * t + (k < ns ? wig() : 0), 0.3 + (fk - 0.3) * t, z + (fz - z) * t + (k < ns ? wig() : 0), R0 * (1 - 0.28 * t)]); }
       if (!S.lens) { P.push([(fx + top[0]) / 2 + wig(), (fk + top[1]) / 2, (fz + top[2]) / 2 + wig(), R0 * 0.45]); P.push([top[0], top[1], top[2], R0 * 0.14]); }
-      fol_tube(b, P, 7, barkCol(1), bw, ph);
+      fol_tube(b, P, S.sides || 7, barkCol(1), bw, ph, S.barkCell);
       // main limbs: one to each sector of the crown
       for (let i = 0; i < S.prim; i++) {
         const a0 = i / S.prim * 6.283 + ph; let sx = 0, sy = 0, sz = 0, n = 0;
@@ -2966,11 +3482,11 @@ function foliageTree(d, x, z, th) {
         const by = S.lens ? fk * r(0.93, 1.0) : fk * r(0.72, 1.0), k0 = (by - 0.3) / Math.max(0.01, fk - 0.3), bx = x + (fx - x) * k0, bz = z + (fz - z) * k0;
         const ex = bx + (sx - bx) * 0.82, ey = S.lens ? cy - ry * 0.25 : by + (sy - by) * 0.8, ez = bz + (sz - bz) * 0.82, r1 = R0 * (S.lens ? 0.62 : 0.5);
         const P2 = [[bx, by, bz, r1], [bx + (ex - bx) * 0.45 + wig(), by + (ey - by) * (S.lens ? 0.62 : 0.38), bz + (ez - bz) * 0.45 + wig(), r1 * 0.78], [ex, ey, ez, r1 * 0.42]];
-        fol_tube(b, P2, 5, barkCol(i * 7 + 2), bw, ph); stems.push(P2);
+        fol_tube(b, P2, 5, barkCol(i * 7 + 2), bw, ph, S.barkCell); stems.push(P2);
       }
     }
     // twigs and leaves
-    const dkTw = barkCol(5, 0.8);
+    const twc = S.twig && S.twig.map(dec_c), dkTw = twc ? (k, j) => twc[(k + j) % twc.length] : barkCol(5, 0.8);
     for (let i = 0; i < tg.length; i++) {
       const t = tg[i]; let best = null, bd = 1e9;
       for (const P of stems) for (let k = 1; k < P.length; k++) { const q = P[k], dd = Math.hypot(q[0] - t[0], q[1] - t[1], q[2] - t[2]) + (q[1] > t[1] ? 0.3 : 0); if (dd < bd) { bd = dd; best = q; } }
@@ -2983,6 +3499,12 @@ function foliageTree(d, x, z, th) {
         if (isF) card(px + ox * 0.08, py + oy * 0.08, pz + oz * 0.08, ox, oy, oz, dep, 0.0, 0.35, 1.0, 8, size * 0.6, d.flowers || ['#e8799c', '#f3ecea', '#d6477a', '#f0a3b6'][(dec_h(x, z, 95) * 4) | 0]);
         else card(px, py, pz, ox, oy, oz, dep, S.out, S.rnd, S.up, S.cell, size * r(0.8, 1.15), null);
       }
+    }
+    if (S.fruit) {   // seed balls and figs hang where the camera can see them: the card leans its foot to the south
+      const F = S.fruit, wh = [1, 1, 1], sh = [0.8, 0.8, 0.78];
+      for (let i = 0; i < tg.length; i++) { const t = tg[i]; if (i % F.every || Math.sin(t[3]) < -0.35 || (F.low && t[1] > cy + ry * 0.3)) continue;
+        const sz = F.size * r(0.85, 1.15), px = t[0] + Math.cos(t[3]) * rx * F.out + r(-0.05, 0.05), py = t[1] - ry * F.drop, pz = t[2] + Math.sin(t[3]) * rx * F.out + 0.04, w = bw(py);
+        fol_card(b, px, py, pz, sz * 0.5, 0, 0, r(-0.1, 0.1) * sz, -sz * 0.86, sz * 0.5, F.cell, sh, wh, 0, 0.6, 0.8, w, w, 0.004, ph, rnd() * 6.283); }
     }
   }
   b.cast = 1; if (b !== fol_HC) levelGroup.add(fol_mesh(b, true));   // a tree planted after the district was built keeps its own mesh
@@ -3084,6 +3606,7 @@ function fol_creeper(bd) {
   const kind = bd.creeper === true ? 'ivy' : bd.creeper, W = bd.x1 - bd.x0, at = bd.creeperAt || [0.1, Math.min(1.6, W * 0.35)], top = Math.min(bd.h - 0.35, bd.creeperH || bd.h * 0.7), z = bd.z1 + 0.03;
   const rnd = mulberry32(fol_seed(bd.x0, bd.z1, 98)), r = (a, c) => a + rnd() * (c - a), xa = bd.x0 + at[0], xb = bd.x0 + at[1], wd = xb - xa; if (wd < 0.3 || top < 0.6) return;
   const stemC = dec_c(kind === 'wisteria' ? '#8a7c68' : '#6a5a48'), cell = kind === 'wisteria' ? 2 : 11, c0 = dec_c(kind === 'vine' ? '#5c8a34' : kind === 'wisteria' ? '#5a8a44' : '#2f5a30'), c1 = dec_c(kind === 'vine' ? '#a9b648' : kind === 'wisteria' ? '#9cba5c' : '#5f8a44');
+  if (kind === 'ivy') { fol_ivy(bd, xa, wd, top, z, rnd, r); return; }
   // how high the plant reaches at x: a ragged hump, tallest near the stem
   const xs = xa + wd * r(0.3, 0.6), reach = x => top * (0.55 + 0.45 * Math.cos((x - xs) / wd * 2.2)) * (0.85 + 0.15 * Math.sin(x * 9 + xs));
   fol_HC.cast = 1;
@@ -3096,6 +3619,185 @@ function fol_creeper(bd) {
     const ao = 0.7 + 0.3 * q, ca = dec_k(dec_mix(c0, c1, q * 0.7), ao), cb = dec_k(dec_mix(c0, c1, Math.min(1, q + 0.25)), ao * 1.05);
     fol_card(fol_HC, x, y, z + r(0.0, 0.03), Math.cos(a) * sz / 2, Math.sin(a) * sz / 2, 0, -Math.sin(a) * sz, Math.cos(a) * sz, r(0.02, 0.07), cell, ca, cb, r(-0.2, 0.2), 0.4, 0.9, 0, 0, 0.006, fol_NOCAST, rnd() * 6.283);
   }
+}
+// ivy: a flat mat clinging to the wall, leaves lapping like tiles, a ragged top edge and a few runners feeling their way out of it
+function fol_ivy(bd, xa, wd, top, z, rnd, r) {
+  const b = fol_HC, c0 = dec_c('#21442a'), c1 = dec_c('#56803c'), stemC = dec_c('#5a4a3a'), p1 = r(0, 6.283), p2 = r(0, 6.283), p3 = r(0, 6.283);
+  const edge = x => { const u = (x - xa) / wd; return top * Math.min(1, 0.82 + 0.11 * Math.sin(u * 5.3 + p1) + 0.07 * Math.sin(u * 12.7 + p2) + 0.04 * Math.sin(u * 29 + p3)); };
+  const side = y => 0.10 * Math.sin(y * 3.1 + p2) + 0.06 * Math.sin(y * 7.3 + p1);
+  const xl = bd.x0 + 0.06, xr = bd.x1 - 0.06, sp = Math.max(0.15, Math.sqrt(wd * top / 650)), cols = Math.ceil(wd / sp), rows = Math.ceil(top / sp);
+  b.cast = 1;
+  for (let k = 0; k <= rows; k++) for (let i = 0; i <= cols; i++) {
+    const x = xa + (i + r(-0.4, 0.4)) * sp, a = r(-0.45, 0.45), sz = r(0.3, 0.4), q = rnd(), thin = rnd(), lp = rnd() * 6.283, zz = z + r(0.004, 0.03), lift = r(0.008, 0.04);
+    const y = Math.max(Math.cos(a) * sz + 0.01, 0.06 + (k + r(-0.4, 0.4)) * sp), e = edge(x);
+    if (y > e || (y > e - 0.25 && thin < 0.3) || x < xa + side(y) || x > xa + wd + side(y + 2) || x < xl || x > xr) continue;
+    const n2 = 0.5 + 0.5 * Math.sin(x * 2.3 + p3) * Math.sin(y * 1.9 + p1), ao = 0.7 + 0.2 * n2 + 0.12 * (y / top), ca = dec_k(dec_mix(c0, c1, q * 0.6), ao), cb = dec_k(dec_mix(c0, c1, Math.min(1, q + 0.25)), ao * 1.06);
+    fol_card(b, x, y, zz, Math.cos(a) * sz / 2, Math.sin(a) * sz / 2, 0, Math.sin(a) * sz, -Math.cos(a) * sz, lift, 22, ca, cb, r(-0.2, 0.2), 0.4, 0.9, 0, 0, 0.005, fol_NOCAST, lp);
+  }
+  // runners: thin stems leaving the mat, upwards from its top edge and sideways from its flanks, a single leaf at every node
+  const nt = 5 + ((wd * 1.5) | 0), yMax = bd.h - 0.2;
+  for (let i = 0; i < nt; i++) {
+    const up = i % 3 !== 2, right = rnd() < 0.5; let x, y, dx, dy;
+    if (up) { x = xa + wd * r(0.08, 0.92); y = edge(x) - 0.1; dx = r(-0.4, 0.4); dy = 1; } else { y = top * r(0.2, 0.75); x = right ? xa + wd + side(y + 2) - 0.06 : xa + side(y) + 0.06; dx = right ? 1 : -1; dy = r(0.1, 0.6); }
+    const len = r(0.5, 1.1) * (up ? Math.min(1, Math.max(0.15, (yMax - y) / 0.8)) : 1), seg = 5, P = [];
+    for (let k = 0; k <= seg; k++) {
+      if (x < xl + 0.05 || x > xr - 0.05 || y > yMax) break;
+      P.push([x, y, z + 0.012, 0.011 * (1 - k / seg * 0.6)]);
+      const dl = Math.hypot(dx, dy) || 1, sx = dx / dl * len / seg, sy = dy / dl * len / seg;
+      if (k) for (let j = 0; j < 1; j++) {   // a leaf at each node, on alternate sides, hanging a little
+        const sd = (k + i) % 2 ? 1 : -1, sz = r(0.15, 0.21) * (1 - k / seg * 0.3), q = rnd(); let tx = -sy * sd * 0.9 + r(-0.2, 0.2), ty = sx * sd * 0.9 - 0.55; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+        const ca = dec_k(dec_mix(c0, c1, 0.3 + q * 0.5), 0.9), cb = dec_k(dec_mix(c0, c1, 0.5 + q * 0.5), 1.0), lx = x - sx * j * 0.5, ly = y - sy * j * 0.5;
+        fol_card(b, lx, ly, z + r(0.014, 0.03), -ty * sz / 2, tx * sz / 2, 0, tx * sz, ty * sz, r(0.01, 0.03), 23, ca, cb, 0, 0.4, 0.9, 0, 0, 0.005, fol_NOCAST, rnd() * 6.283);
+      }
+      x += sx + r(-0.05, 0.05); y += sy; dx += r(-0.5, 0.5); if (!up) dy += 0.2;
+    }
+    if (P.length > 1) fol_tube(b, P, 3, () => stemC, null, 0);
+  }
+}
+
+/* ---------- topiary and roses (for a level's decorate) ---------- */
+let fol_kept = null, fol_keptMesh = null, fol_keptGroup = null, fol_dirty = false;
+// the buffer a helper draws into: the district's while it is being built; the kept copy just after (the mesh is then rebuilt once, see
+// fol_flush); null later on (the caller makes its own mesh)
+function fol_into() {
+  fol_check(); if (fol_open) return fol_HC;
+  if (!fol_kept || fol_keptGroup !== levelGroup) return null;
+  if (!fol_dirty) { fol_dirty = true; if (typeof queueMicrotask === 'function') queueMicrotask(fol_flush); }
+  return fol_kept;
+}
+function fol_flush() {
+  if (!fol_dirty) return; fol_dirty = false;
+  if (!fol_kept || fol_keptGroup !== levelGroup || !fol_kept.nv) return;
+  const m = fol_mesh(fol_kept, !!fol_kept.cast);
+  if (fol_keptMesh) { fol_keptMesh.geometry.dispose(); fol_keptMesh.geometry = m.geometry; fol_keptMesh.castShadow = m.castShadow; fol_keptMesh.customDepthMaterial = m.customDepthMaterial; }
+  else levelGroup.add(fol_keptMesh = m);
+}
+// one clipped-leaf card lying on a surface at p whose outward normal is n (the look of a hedge face). Left out where the game camera
+// (south of the scene, looking north and down) can never see it
+function fol_clip(b, rnd, px, py, pz, nx, ny, nz, sz, mid, lite, ao) {
+  const th = rnd() * 6.283, lift = 0.008 + rnd() * 0.03, q = Math.pow(rnd(), 1.3), k = 0.9 + rnd() * 0.15, lp = rnd() * 6.283;
+  if (nz < 0 && ny * 0.848 + nz * 0.53 < -0.12) return;
+  let ux = nz, uz = -nx, ul = Math.hypot(ux, uz); if (ul < 1e-3) { ux = 1; uz = 0; ul = 1; } ux /= ul; uz /= ul;
+  const vx = ny * uz, vy = nz * ux - nx * uz, vz = -ny * ux, du = Math.cos(th), dv = Math.sin(th), hw = sz / 2;
+  const dx = ux * du + vx * dv, dy = vy * dv, dz = uz * du + vz * dv, ax = (-ux * dv + vx * du) * hw, ay = vy * du * hw, az = (-uz * dv + vz * du) * hw;
+  let mx = nx, my = ny + 0.35, mz = nz; const ml = Math.hypot(mx, my, mz) || 1; mx /= ml; my /= ml; mz /= ml;
+  const c0 = dec_k(dec_mix(mid, lite, q * 0.8), ao * k), c1 = dec_k(dec_mix(mid, lite, Math.min(1, q + 0.2)), ao * 1.06);
+  fol_card(b, px - dx * hw, py - dy * hw, pz - dz * hw, ax, ay, az, dx * sz + nx * lift, dy * sz + ny * lift, dz * sz + nz * lift, 6, c0, c1, mx, my, mz, 0, 0, 0.006, fol_NOCAST, lp);
+}
+// a clipped ellipsoid centred (x, cy, z), radii rh across and rv up: a dark core that throws the shadow, leaf cards over it.
+// P = { mid, lite, dark, sp (card spacing), y0, H (foot and height of the whole plant, for shading) }
+function fol_ball(b, rnd, x, cy, z, rh, rv, P) {
+  const n = 6, kh = Math.max(0.02, rh - 0.05), kv = Math.max(0.02, rv - 0.045), core = [], lo = dec_k(P.dark, 0.7), hi = dec_k(P.dark, 1.25);
+  for (let k = 0; k <= n; k++) { const a = Math.PI * (0.02 + 0.96 * k / n); core.push([x, cy - Math.cos(a) * kv, z, Math.max(0.01, Math.sin(a) * kh)]); }
+  fol_tube(b, core, 8, k => dec_mix(lo, hi, k / n), null, 0, 13);
+  const area = 4 * Math.PI * Math.pow((2 * Math.pow(rh * rv, 1.6) + Math.pow(rh * rh, 1.6)) / 3, 1 / 1.6), N = Math.max(10, Math.round(area / (P.sp * P.sp))), szb = Math.min(0.3, Math.max(0.12, Math.min(rh, rv * 1.6) * 0.8));
+  for (let i = 0; i < N; i++) {
+    const dy = 1 - 2 * (i + 0.5) / N, a = i * 2.39996 + rnd() * 0.5, sq = Math.sqrt(1 - dy * dy), ux = Math.cos(a) * sq, uz = Math.sin(a) * sq, sz = szb * (0.85 + 0.3 * rnd());
+    let nx = ux / rh, ny = dy / rv, nz = uz / rh; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    const k = Math.sqrt(Math.max(0.5, 1 - sz * sz / (4 * rh * rh))), py = cy + dy * rv * k + ny * 0.01;
+    fol_clip(b, rnd, x + ux * rh * k + nx * 0.01, py, z + uz * rh * k + nz * 0.01, nx, ny, nz, sz, P.mid, P.lite, 0.74 + 0.26 * Math.min(1, Math.max(0, (py - P.y0) / P.H)));
+  }
+}
+// a clipped cone standing on y0, radius r at the foot, h high
+function fol_cone(b, rnd, x, y0, z, r, h, P) {
+  const R = t => t < 0.05 ? r * 0.955 * (0.75 + 5 * t) : r * Math.pow(1 - t, 0.9), lo = dec_k(P.dark, 0.7), hi = dec_k(P.dark, 1.25), T = [0, 0.05, 0.3, 0.6, 0.85, 1];
+  fol_tube(b, T.map(t => [x, y0 + t * h * 0.95, z, Math.max(0.008, R(t) - 0.05)]), 8, k => dec_mix(lo, hi, T[k]), null, 0, 13);
+  const sl = Math.hypot(r, h), ny = r / sl, nh = h / sl, szb = Math.min(0.3, Math.max(0.12, r * 0.8)), N = Math.round(Math.PI * r * sl / (P.sp * P.sp)) + 6;
+  for (let i = 0; i < N; i++) {
+    const t = 1 - Math.sqrt(1 - (i + 0.5) / N * 0.9985), a = i * 2.39996 + rnd() * 0.5, Rt = R(t), sz = Math.min(szb, 1.5 * Rt + 0.07) * (0.85 + 0.3 * rnd()), rho = Math.sqrt(Math.max(0, Rt * Rt - sz * sz / 4)) + 0.01;
+    fol_clip(b, rnd, x + Math.cos(a) * rho, Math.max(y0 + sz * 0.4, y0 + t * h), z + Math.sin(a) * rho, Math.cos(a) * nh, ny, Math.sin(a) * nh, sz, P.mid, P.lite, 0.74 + 0.26 * Math.min(1, Math.max(0, (t * h + y0 - P.y0) / P.H)));
+  }
+}
+// a clipped spiral: a tapering rope of box wound round a bare stem
+function fol_helix(b, rnd, x, y0, z, r, h, P) {
+  const turns = h / (r * 1.7), A = t => r * 0.5 * (1 - 0.8 * t), Q = t => r * 0.5 * (1 - 0.7 * t), ya = y0 + Q(0) * 0.9, yb = y0 + h - Q(1);
+  const pos = t => { const th = 1.2 + t * turns * 6.283, a = A(t); return [x + Math.cos(th) * a, ya + (yb - ya) * t, z + Math.sin(th) * a, th]; };
+  const M = Math.max(8, Math.round(turns * 10)), core = [], lo = dec_k(P.dark, 0.7), hi = dec_k(P.dark, 1.25); let len = 0, prev = null;
+  for (let k = 0; k <= M; k++) { const t = k / M, q = pos(t), e = Math.min(1, 0.35 + k * 0.65, 0.35 + (M - k) * 0.65); core.push([q[0], q[1], q[2], Math.max(0.015, (Q(t) - 0.045) * e)]); if (prev) len += Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2]); prev = q; }
+  fol_tube(b, core, 6, k => dec_mix(lo, hi, k / M), null, 0, 13);
+  fol_tube(b, [[x, y0, z, 0.03], [x, (y0 + yb) / 2, z, 0.024], [x, yb - Q(1) * 0.5, z, 0.012]], 5, () => P.bark, null, 0);
+  const szb = Math.min(0.26, Math.max(0.11, r * 0.55)), N = Math.round(len * 6.283 * Q(0.45) * 0.85 / (szb * szb * 0.3));
+  for (let i = 0; i < N; i++) {
+    const t = Math.min(0.995, (i + rnd()) / N), q = pos(t), q0 = pos(t - 0.01), q1 = pos(t + 0.01), phi = rnd() * 6.283, Qt = Q(t), sz = Math.min(szb, Qt * 1.6 + 0.05) * (0.85 + 0.3 * rnd());
+    let dx = q1[0] - q0[0], dy = q1[1] - q0[1], dz = q1[2] - q0[2]; const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+    const ex = Math.cos(q[3]), ez = Math.sin(q[3]); let bx = dy * ez, by = dz * ex - dx * ez, bz = -dy * ex; const bl = Math.hypot(bx, by, bz) || 1, sg = by < 0 ? -1 : 1; bx *= sg / bl; by *= sg / bl; bz *= sg / bl;
+    let rx = by * dz - bz * dy, ry = bz * dx - bx * dz, rz = bx * dy - by * dx; if (rx * ex + rz * ez < 0) { rx = -rx; ry = -ry; rz = -rz; }
+    const cp = Math.cos(phi), sn = Math.sin(phi); if (cp < -0.75) continue;   // the side pressed against the stem
+    const nx = rx * cp + bx * sn, ny = ry * cp + by * sn, nz = rz * cp + bz * sn, rho = Math.sqrt(Math.max(0, Qt * Qt - sz * sz / 4)) + 0.01, py = q[1] + ny * rho;
+    fol_clip(b, rnd, q[0] + nx * rho, py, q[2] + nz * rho, nx, ny, nz, sz, P.mid, P.lite, 0.74 + 0.26 * Math.min(1, Math.max(0, (py - P.y0) / P.H)));
+  }
+}
+function foliageTopiary(o) {
+  const tb = fol_into(), b = tb || fol_buf(), x = o.x || 0, z = o.z || 0, r = o.r || 0.36, shape = o.shape || 'ball'; let y = o.y || 0;
+  const rnd = mulberry32(fol_seed(x, z + y * 3, 101)), base = dec_c(o.leaf || '#4b7a40'), bark = dec_c('#6b5a48');
+  const pot = o.pot === undefined ? y < 0.02 : !!o.pot, stem = Math.max(0, o.stem === undefined ? (pot ? r * 0.5 : 0) : o.stem);
+  if (pot) {   // terracotta, with a rolled rim and dark soil
+    const ph = Math.max(0.2, r * 0.85), pr = Math.max(0.14, r * 0.6), tc = dec_c('#c26c44'), soil = dec_c('#3c2e24'), cs = [dec_k(tc, 0.8), tc, dec_k(tc, 1.08), dec_k(tc, 1.08), soil, soil];
+    fol_tube(b, [[x, y, z, pr * 0.7], [x, y + ph * 0.8, z, pr * 0.96], [x, y + ph * 0.82, z, pr * 1.09], [x, y + ph, z, pr * 1.09], [x, y + ph + 0.002, z, pr * 0.9], [x, y + ph + 0.004, z, 0.004]], 10, k => cs[k], null, 0, 14);
+    y += ph;
+  }
+  if (stem > 0.01) fol_tube(b, [[x, y, z, Math.max(0.03, r * 0.1)], [x, y + stem * 0.5, z, Math.max(0.024, r * 0.08)], [x, y + stem + 0.08, z, Math.max(0.02, r * 0.07)]], 5, k => dec_k(bark, 0.85 + 0.15 * k), null, 0);
+  const y0 = y + stem, h = o.h || r * (shape === 'cone' ? 3.2 : shape === 'spiral' ? 3.9 : shape === 'tier' ? 3.5 : 2);
+  const P = { mid: dec_k(base, 0.92), lite: dec_mix(dec_k(base, 1.25), '#9fbe58', 0.4), dark: dec_k(base, 0.52), sp: 0.15, y0: y0, H: h, bark: bark };
+  if (shape === 'cone') fol_cone(b, rnd, x, y0, z, r, h, P);
+  else if (shape === 'spiral') fol_helix(b, rnd, x, y0, z, r, h, P);
+  else if (shape === 'tier') {   // three flattened balls, each smaller, threaded on the stem
+    const k = [1, 0.74, 0.5], gap = h * 0.07, u = (h - 2 * gap) / (2 * 0.5 * (k[0] + k[1] + k[2])); let yy = y0;
+    fol_tube(b, [[x, y0, z, 0.03], [x, y0 + h * 0.9, z, 0.018]], 5, () => bark, null, 0);
+    for (let i = 0; i < 3; i++) { const rv = Math.min(r * k[i] * 0.72, u * k[i] * 0.5); fol_ball(b, rnd, x, yy + rv, z, r * k[i], rv, P); yy += 2 * rv + gap; }
+  } else fol_ball(b, rnd, x, y0 + h / 2, z, r, h / 2, P);
+  b.cast = 1; if (!tb) levelGroup.add(fol_mesh(b, true));
+}
+const fol_ROSE = ['#e2557a', '#f4efe6', '#e9c46a'];
+// one rose at (x, y, z). Open: a card of the rose cell centred there, turned to n (the sky and the camera). A bud stands on its stalk at
+// (x, y, z), leaning back so the camera sees it flat
+function fol_roseHead(b, rnd, x, y, z, col, sz, bud, nx, ny, nz) {
+  const k = 0.95 + rnd() * 0.2, roll = rnd() * 6.283, lp = rnd() * 6.283, c = dec_k(col, k);
+  if (bud) { const lean = 0.55 + rnd() * 0.3; fol_card(b, x, y, z, sz * 0.5, 0, 0, (roll - 3.14) * 0.06 * sz, Math.cos(lean) * sz, -Math.sin(lean) * sz, 18, dec_k(c, 0.8), c, 0, 0.8, 0.6, 0, 0, 0.004, fol_NOCAST, lp); return; }
+  let tx = -nx * ny, ty = 1 - ny * ny, tz = -nz * ny; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+  const cx = ty * nz - tz * ny, cy = tz * nx - tx * nz, cz = tx * ny - ty * nx, cr = Math.cos(roll), sr = Math.sin(roll);
+  const ux = tx * cr + cx * sr, uy = ty * cr + cy * sr, uz = tz * cr + cz * sr, ax = (uy * nz - uz * ny) * sz / 2, ay = (uz * nx - ux * nz) * sz / 2, az = (ux * ny - uy * nx) * sz / 2;
+  fol_card(b, x - ux * sz / 2, y - uy * sz / 2, z - uz * sz / 2, ax, ay, az, ux * sz, uy * sz, uz * sz, 17, c, c, 0, 0.9, 0.44, 0, 0, 0.003, fol_NOCAST, lp);
+}
+function foliageRoses(o) {
+  const tb = fol_into(), b = tb || fol_buf(), x = o.x || 0, y = o.y || 0, z = o.z || 0, w = o.w || 0.3, d = o.d || 0.3;
+  const cols = (o.colours || o.colors || fol_ROSE).map(dec_c), n = o.n === undefined ? Math.max(1, Math.round(w * d * 16)) : o.n, rnd = mulberry32(fol_seed(x, z + y * 3, 102)), r = (a, c) => a + rnd() * (c - a);
+  const lc0 = dec_c('#2c5530'), lc1 = dec_c('#628c44'), along = w >= d, g0 = rnd();
+  for (let i = 0; i < n; i++) {
+    const u = n === 1 ? 0 : ((i + 0.5) / n - 0.5) * 0.86, v = n === 1 ? 0 : (((i * 0.618034 + g0) % 1) - 0.5) * 0.8, px = x + (along ? u * w : v * w), pz = z + (along ? v * d : u * d);
+    const bud = n > 1 && i % 3 === 2, sz = bud ? r(0.1, 0.13) : r(0.15, 0.185) * (i % 2 ? 0.85 : 1), col = cols[i % cols.length];
+    let nx = r(-0.2, 0.2), ny = 0.78, nz = 0.6 + r(-0.1, 0.15); const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    for (let k = 0; k < 3; k++) {   // its leaves, low and spread
+      const a = k * 2.1 + r(0, 6.283), ls = r(0.14, 0.19), q = rnd(), ca = Math.cos(a), sa = Math.sin(a), ly = y + 0.012 + r(0, 0.02);
+      fol_card(b, px + ca * 0.01, ly, pz + sa * 0.01, -sa * ls / 2, 0, ca * ls / 2, ca * ls * 0.92, ls * 0.34, sa * ls * 0.92, 19, dec_mix(lc0, lc1, q * 0.6), dec_mix(lc0, lc1, 0.4 + q * 0.6), 0, 1, 0, 0, 0, 0.004, fol_NOCAST, rnd() * 6.283);
+    }
+    if (bud) fol_roseHead(b, rnd, px, y + 0.02, pz, col, sz, true, nx, ny, nz); else fol_roseHead(b, rnd, px, y + r(0.075, 0.1), pz, col, sz, false, nx, ny, nz);
+  }
+  if (!tb) levelGroup.add(fol_mesh(b, !!b.cast));
+}
+function foliageRoseBush(o) {
+  const tb = fol_into(), b = tb || fol_buf(), x = o.x || 0, y = o.y || 0, z = o.z || 0, rh = o.r || 0.4, h = o.h || 0.7, rv = h * 0.58, cy = y + h * 0.42;
+  const cols = (o.colours || o.colors || fol_ROSE).map(dec_c), rnd = mulberry32(fol_seed(x, z + y * 3, 103)), r = (a, c) => a + rnd() * (c - a), ph = rnd() * 6.283;
+  const lc0 = dec_c('#274e2c'), lc1 = dec_c('#628c44'), dark = dec_c('#2b4a2c'), core = [], n = 5;
+  for (let k = 0; k <= n; k++) { const a = Math.PI * (0.3 + 0.68 * k / n); core.push([x, cy - Math.cos(a) * rv * 0.74, z, Math.max(0.01, Math.sin(a) * rh * 0.72)]); }
+  fol_tube(b, core, 7, k => dec_k(dark, 0.7 + 0.5 * k / n), null, 0, 13);
+  const area = 2.6 * Math.PI * rh * (rh + rv) * 0.5, N = Math.round(area / 0.02), nr = o.n === undefined ? Math.max(3, Math.round(area * 7)) : o.n;
+  for (let i = 0; i < N; i++) {   // leaves: sprigs lying on the mound, tips out and up, each turned to the sky and the camera
+    const dy = 1 - 1.55 * (i + 0.5) / N, a = i * 2.39996 + r(0, 0.6), sq = Math.sqrt(1 - dy * dy), ux = Math.cos(a) * sq, uz = Math.sin(a) * sq, dep = r(0.72, 0.98), sz = r(0.2, 0.27), q = rnd(), lp = rnd() * 6.283;
+    let nx = ux / rh, ny = dy / rv, nz = uz / rh; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    let mx = nx * 0.5 + r(-0.3, 0.3), my = ny * 0.5 + 0.6 + r(-0.2, 0.2), mz = nz * 0.5 + 0.37 + r(-0.3, 0.3), ml = Math.hypot(mx, my, mz) || 1; mx /= ml; my /= ml; mz /= ml;
+    if (nz < 0 && ny * 0.848 + nz * 0.53 < -0.12) continue;
+    let tx = nx + r(-0.4, 0.4), ty = ny + 0.3 + r(-0.4, 0.4), tz = nz + r(-0.4, 0.4); const dt = tx * mx + ty * my + tz * mz; tx -= mx * dt; ty -= my * dt; tz -= mz * dt; let tl = Math.hypot(tx, ty, tz); if (tl < 0.15) { tx = 1 - mx * mx; ty = -mx * my; tz = -mx * mz; tl = Math.hypot(tx, ty, tz); } tx /= tl; ty /= tl; tz /= tl;
+    const hw = sz / 2, py = cy + dy * rv * dep, ao = 0.62 + 0.38 * Math.min(1, Math.max(0, (py - y) / h)) * dep;
+    fol_card(b, x + ux * rh * dep - tx * sz * 0.4, Math.max(y + 0.02, py - ty * sz * 0.4), z + uz * rh * dep - tz * sz * 0.4, (ty * mz - tz * my) * hw, (tz * mx - tx * mz) * hw, (tx * my - ty * mx) * hw, tx * sz, ty * sz, tz * sz, 19, dec_k(dec_mix(lc0, lc1, q * 0.6), ao), dec_k(dec_mix(lc0, lc1, 0.35 + q * 0.65), ao * 1.05), nx * 0.7, ny * 0.7 + 0.5, nz * 0.7, 0, 0.008, 0.01, ph, lp);
+  }
+  for (let i = 0; i < nr; i++) {   // roses over the side the camera sees, buds among them
+    const dy = 0.95 - 1.05 * (i + 0.5) / nr, a = i * 2.39996 + r(0, 0.5), sq = Math.sqrt(1 - dy * dy), ux = Math.cos(a) * sq, uz = Math.sin(a) * sq * (Math.sin(a) < -0.2 ? -1 : 1), bud = i % 4 === 3, sz = bud ? r(0.11, 0.14) : r(0.15, 0.2), col = cols[i % cols.length];
+    let nx = ux / rh, ny = dy / rv, nz = uz / rh; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    let mx = nx * 0.55, my = ny * 0.55 + 0.75, mz = nz * 0.55 + 0.6; const ml = Math.hypot(mx, my, mz) || 1; mx /= ml; my /= ml; mz /= ml;
+    fol_roseHead(b, rnd, x + ux * rh * 1.03, cy + dy * rv * (bud ? 0.95 : 1.03), z + uz * rh * 1.03, col, sz, bud, mx, my, mz);
+  }
+  b.cast = 1; if (!tb) levelGroup.add(fol_mesh(b, true));
 }
 function foliageLevel() {
   fol_check();
@@ -3114,10 +3816,13 @@ function foliageLevel() {
     }
   }
   // the district's static hedges, grass, weeds and climbers become one mesh
-  if (fol_HC.nv) levelGroup.add(fol_mesh(fol_HC, !!fol_HC.cast));
-  fol_HC = fol_buf(); fol_open = false;
+  fol_keptMesh = fol_HC.nv ? fol_mesh(fol_HC, !!fol_HC.cast) : null; if (fol_keptMesh) levelGroup.add(fol_keptMesh);
+  // the buffer is kept until the first frame, so that topiary and roses a level's decorate() adds next still join this one mesh
+  fol_kept = fol_HC; fol_keptGroup = levelGroup; fol_dirty = false; fol_HC = fol_buf(); fol_open = false;
 }
-function foliageFrame(dt) { fol_time.value = T; }
+function foliageFrame(dt) { fol_time.value = T; if (fol_kept) { fol_flush(); fol_kept = null; } }
+// A level file is a classic script and the engine a module, so a level's decorate() cannot see module names: these three are made global.
+Object.assign(window, { foliageTopiary, foliageRoses, foliageRoseBush });
 
 /* PART: water. The surface of the canals, the lagoon and fountain pools.
    Contract (called by the engine core, the decor part or the lighting part):
@@ -3136,17 +3841,21 @@ function foliageFrame(dt) { fol_time.value = T; }
      1  no reflection pass. Instead ONE picture per district (wat_bake), taken the first time the district is drawn: the scenery
         (no boats under way, people or cat) seen along the mirrored view direction with a parallel camera. Because the game camera
         never turns and has a very long lens, that picture stays a convincing mirror wherever the camera pans. Nothing per frame.
-     0  no render targets at all: sky-colour fresnel, ripples, glints and the wall band.
+     0  no render targets at all: sky-colour fresnel, ripples, glints and the wall band (a dark quay colour mirrored against walls).
    All three share one shader: ripple normals from a canvas texture, fresnel tuned for the 58 degree game camera, a green-teal
    body lit by the sun and sky with the sun's shadow, sun glints, a darker band against quay walls. Fountain pools (any water
    above W.waterY) never use the mirror: they get a lighter, simpler look.
+   COLOUR (v0.7): the canals are an opaque jade at every hour. Two things keep them so. The open sky in the water is the per-sky
+   colour wat_SKY[..].sky at all three levels: the lighting part's sky dome is hidden while the mirror or the bake is drawn (its
+   blue-violet zenith, at the old fresnel, turned dusk and night water blue at level 2 only, and it drew as a small stray disc in
+   the parallel-camera bake). And the hemisphere light's colour is nearly greyed out before it lights the body.
 */
 const wat_u = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
   wat_nrm: { value: null }, wat_refl: { value: null }, wat_tm: { value: new THREE.Matrix4() }, wat_bk: { value: new THREE.Vector4(0, 0, 1, 1) },
   wat_t: { value: 0 }, wat_y: { value: -0.6 }, wat_sunDir: { value: new THREE.Vector3(0, 1, 0) },
   wat_sun: { value: new THREE.Color() }, wat_amb: { value: new THREE.Color() }, wat_glint: { value: new THREE.Color() },
   wat_sky: { value: new THREE.Color() }, wat_deep: { value: new THREE.Color() }, wat_shal: { value: new THREE.Color() },
-  wat_tint: { value: new THREE.Color() }, wat_fr: { value: new THREE.Vector2(0.3, 1.5) }
+  wat_tint: { value: new THREE.Color() }, wat_quay: { value: new THREE.Color() }, wat_fr: { value: new THREE.Vector2(0.3, 1.5) }
 }]);
 // ripples: a tileable height field of small sharp-crested wavelets, stored as slope (r, g) and height (b)
 wat_u.wat_nrm.value = canvasTex(256, 256, (g, w, h) => {
@@ -3170,7 +3879,7 @@ wat_u.wat_nrm.value = canvasTex(256, 256, (g, w, h) => {
 wat_u.wat_nrm.value.colorSpace = THREE.NoColorSpace; wat_u.wat_nrm.value.flipY = false;
 
 const wat_mat = shared(new THREE.ShaderMaterial({
-  uniforms: wat_u, lights: true, vertexColors: true, defines: { WAT_MODE: 0 },
+  uniforms: wat_u, lights: true, vertexColors: true, defines: { WAT_MODE: 0, WAT_GS: '0.45', WAT_GW: '28.0' },
   vertexShader: `
     uniform mat4 wat_tm; uniform vec4 wat_bk; uniform float wat_y;
     varying vec3 vW; varying float vShade; varying float vPool; varying vec4 vRefl;
@@ -3191,7 +3900,7 @@ const wat_mat = shared(new THREE.ShaderMaterial({
   fragmentShader: `
     uniform sampler2D wat_nrm; uniform sampler2D wat_refl; uniform vec4 wat_bk;
     uniform float wat_t; uniform vec3 wat_sunDir; uniform vec2 wat_fr;
-    uniform vec3 wat_sun, wat_amb, wat_glint, wat_sky, wat_deep, wat_shal, wat_tint;
+    uniform vec3 wat_sun, wat_amb, wat_glint, wat_sky, wat_deep, wat_shal, wat_tint, wat_quay;
     varying vec3 vW; varying float vShade; varying float vPool; varying vec4 vRefl;
     #include <common>
     #include <packing>
@@ -3223,7 +3932,8 @@ const wat_mat = shared(new THREE.ShaderMaterial({
         vec2 e = smoothstep( vec2( 0.0 ), vec2( 0.02 ), ruv ) * smoothstep( vec2( 0.0 ), vec2( 0.02 ), 1.0 - ruv );
         refl = mix( wat_sky, texture2D( wat_refl, clamp( ruv, 0.002, 0.998 ) ).rgb, e.x * e.y );
       #else
-        refl = wat_sky * mix( 0.5, 1.0, smoothstep( 0.0, 0.8, open + sl.y * 0.6 ) );   // a hint of the dark quay in the band
+        float qb = 1.0 - smoothstep( 0.1, 0.9, open + sl.y * 0.5 );                    // the dark quay wall, mirrored in the band against it
+        refl = mix( wat_sky, wat_quay, qb );
       #endif
       refl = mix( refl, wat_sky, pool ) * wat_tint * mix( 0.7, 1.0, sh );
       // the body of the water: green-teal, paler and greener in the shallows by the walls, lit by sun and sky
@@ -3233,10 +3943,21 @@ const wat_mat = shared(new THREE.ShaderMaterial({
       body *= wat_amb + wat_sun * sh * ( 0.8 + 0.6 * dot( N.xz, wat_sunDir.xz ) );
       vec3 col = mix( body, refl, F * mix( 1.0, 0.7, pool ) );
       col *= mix( 0.74, 1.0, open );                               // the darker band against quay walls
-      // sun glints: only the wavelets tilted towards the sun flash
-      vec3 Hv = normalize( wat_sunDir + V );
-      vec3 Ng = normalize( vec3( -sl.x * 1.5, 1.0, -sl.y * 1.5 ) );
-      float gl = pow( max( dot( Ng, Hv ), 0.0 ), 1000.0 ) * smoothstep( 0.35, 0.6, a.z ) + 0.05 * pow( max( dot( Ng, Hv ), 0.0 ), 40.0 );
+      #if WAT_MODE == 0
+        col = mix( col, wat_quay * wat_tint * mix( 0.7, 1.0, sh ), qb * 0.5 * ( 1.0 - pool ) );   // with no mirror, the band has to say 'wall' by itself
+      #endif
+      // sun glints: a wavelet flashes where its slope is the one that throws the sun at the camera. The camera's own direction is
+      // used for every pixel (not the ray to the pixel), so the sparkle is spread evenly over the screen; and the slope asked for
+      // is capped to one the wavelets often reach, so the flashes are round dabs on the facets, not threads along the steepest crests.
+      vec3 Vc = normalize( vec3( viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2] ) );
+      vec3 Hv = normalize( wat_sunDir + Vc );
+      vec2 hs = Hv.xz / max( Hv.y, 0.3 );
+      hs *= min( 1.0, WAT_GS / max( length( hs ), 1e-4 ) );
+      vec2 gd = -sl * 1.5 - hs;
+      vec2 gp = vW.xz * vec2( 3.4, 8.0 ), gi = floor( gp );          // one possible dab per cell, wider than deep: a short dash
+      vec2 gr = fract( sin( vec2( dot( gi, vec2( 127.1, 311.7 ) ), dot( gi, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
+      float dab = smoothstep( 0.1, 0.0, length( fract( gp ) - 0.3 - 0.4 * gr ) - 0.07 - 0.16 * fract( gr.x * 7.3 + gr.y * 3.1 ) );
+      float gl = dab * exp( -dot( gd, gd ) * WAT_GW ) * smoothstep( 0.3, 0.6, a.z );
       col += wat_glint * gl * sh * ( 0.35 + 0.65 * open );
       gl_FragColor = vec4( col, 1.0 );
       #include <tonemapping_fragment>
@@ -3244,13 +3965,14 @@ const wat_mat = shared(new THREE.ShaderMaterial({
     }`
 }));
 
-// per sky: what the open sky looks like in the water, the deep and shallow body colours, a tint on everything mirrored,
-// fresnel (floor, slope) and glint strength
+// per sky: what the open sky looks like in the water, the deep and shallow body colours, a tint on everything mirrored, the
+// dark quay mirrored in the wall band at level 0, fresnel (floor, slope), glint strength, and how far the sun's colour is greyed
+// before it lights the body (sg: 0 keeps it, 1 is white light)
 const wat_SKY = {
-  day:   { sky: '#c2d8d2', deep: '#1f8672', shal: '#58b088', tint: '#bfe6d2', fr: [0.2, 1.5], gl: 1.0 },
-  gold:  { sky: '#e6cc9c', deep: '#22826a', shal: '#62ae7c', tint: '#c8e6cc', fr: [0.2, 1.5], gl: 1.1 },
-  dusk:  { sky: '#c4a6ac', deep: '#1f7c72', shal: '#52a488', tint: '#bfe4d2', fr: [0.2, 1.5], gl: 0.9 },
-  night: { sky: '#263a5c', deep: '#186a62', shal: '#328e7c', tint: '#d0ecec', fr: [0.32, 1.5], gl: 0.4 }
+  day:   { sky: '#b4cfc8', deep: '#1f8a6e', shal: '#5cb488', tint: '#c4e6d4', quay: '#3a4a40', fr: [0.1, 1.5], gl: 1.0, sg: 0.5 },
+  gold:  { sky: '#c4c4a8', deep: '#1c8474', shal: '#58ae84', tint: '#c8e6d0', quay: '#4a4a36', fr: [0.1, 1.5], gl: 1.1, sg: 0.75 },
+  dusk:  { sky: '#7c7084', deep: '#2a9a80', shal: '#62b892', tint: '#c8e2d0', quay: '#33303a', fr: [0.04, 1.2], gl: 0.9, sg: 0.6 },
+  night: { sky: '#22384a', deep: '#1c7a5c', shal: '#369a78', tint: '#cfeadc', quay: '#0c141a', fr: [0.2, 1.5], gl: 0.4, sg: 0.8 }
 };
 const wat_skyC = new THREE.Color(), wat_white = new THREE.Color(1, 1, 1);
 const wat_cam = new THREE.PerspectiveCamera(), wat_ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
@@ -3281,11 +4003,11 @@ function wat_oblique(cam, drop) {
 }
 // draw the scene through `cam` into `rt` with the water hidden, and put back everything that was touched
 function wat_draw(cam, rt) {
-  const pRT = renderer.getRenderTarget(), pXR = renderer.xr.enabled, pSA = renderer.shadowMap.autoUpdate, pBG = scene.background;
-  wat_mesh.visible = false; scene.background = wat_skyC; renderer.xr.enabled = false;
+  const pRT = renderer.getRenderTarget(), pXR = renderer.xr.enabled, pSA = renderer.shadowMap.autoUpdate, pBG = scene.background, pDome = lit_dome.visible;
+  wat_mesh.visible = false; lit_dome.visible = false; scene.background = wat_skyC; renderer.xr.enabled = false;
   if (sun.shadow.map) renderer.shadowMap.autoUpdate = false;      // reuse the shadow map as it stands
   renderer.setRenderTarget(rt); renderer.render(scene, cam);
-  renderer.setRenderTarget(pRT); renderer.xr.enabled = pXR; renderer.shadowMap.autoUpdate = pSA; scene.background = pBG; wat_mesh.visible = true;
+  renderer.setRenderTarget(pRT); renderer.xr.enabled = pXR; renderer.shadowMap.autoUpdate = pSA; scene.background = pBG; wat_mesh.visible = true; lit_dome.visible = pDome;
 }
 function wat_inView() {
   wat_frustum.setFromProjectionMatrix(wat_m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -3341,7 +4063,7 @@ function waterSurface(g) {
 function waterLevel() {
   wat_mesh = null; wat_canal = false; wat_baked = false;   // the district's water is built later, on its first frame
   const k = wat_SKY[L.sky] || wat_SKY.day;
-  wat_u.wat_sky.value.set(k.sky); wat_skyC.set(k.sky); wat_u.wat_deep.value.set(k.deep); wat_u.wat_shal.value.set(k.shal); wat_u.wat_tint.value.set(k.tint);
+  wat_u.wat_sky.value.set(k.sky); wat_skyC.set(k.sky); wat_u.wat_deep.value.set(k.deep); wat_u.wat_shal.value.set(k.shal); wat_u.wat_tint.value.set(k.tint); wat_u.wat_quay.value.set(k.quay);
   wat_u.wat_fr.value.set(k.fr[0], k.fr[1]); wat_u.wat_y.value = W.waterY;
 }
 function waterFrame(dt) { }
@@ -3351,7 +4073,7 @@ function waterPrepass() {
   const k = wat_SKY[L && L.sky] || wat_SKY.day;
   wat_u.wat_sun.value.copy(sun.color).multiplyScalar(sun.intensity * Math.max(0, wat_v.y) / Math.PI);
   wat_u.wat_amb.value.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI);
-  wat_grey(wat_u.wat_sun.value, 0.5); wat_grey(wat_u.wat_amb.value, 0.6);   // the water keeps its own colour under coloured light
+  wat_grey(wat_u.wat_sun.value, k.sg); wat_grey(wat_u.wat_amb.value, 0.9);   // the water keeps its own colour under coloured light
   wat_u.wat_glint.value.copy(sun.color).lerp(wat_white, 0.45).multiplyScalar(sun.intensity * 0.55 * k.gl);
   wat_u.wat_t.value = T;
   if (!wat_mesh || wat_mesh.parent !== levelGroup) { wat_mesh = null; return; }
@@ -4680,6 +5402,7 @@ function placeChain() {
   placeChain(); poseBones(); rig.updateMatrixWorld(true);
   const mesh = new THREE.SkinnedMesh(geo, mat); mesh.castShadow = true; mesh.frustumCulled = false; scene.add(mesh);
   mesh.bind(new THREE.Skeleton(c.bones), new THREE.Matrix4()); c.mesh = mesh;
+  catFur(mesh);                                     // cat_fur part: the coat
   c.pos.copy(p0); c.yaw = y0; placeChain();
 }
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -6203,7 +6926,7 @@ function update(dt) {
   if (won && $('again').hidden && T - wonAt > CONFIG.win.againDelay) { $('again').hidden = false; $('next').hidden = levelIndex >= LEVELS.length - 1; }
   if (cardUntil && T > cardUntil) { cardUntil = 0; $('card').classList.remove('on'); }
   // dressing
-  animateWorld(dt); foliageFrame(dt); waterFrame(dt);  // decor, foliage and water parts
+  animateWorld(dt); foliageFrame(dt); waterFrame(dt); catFurFrame(dt);  // decor, foliage and water parts
   for (const r of riders) poseRider(r, dt);         // life part: gondoliers
   arrow.visible = loot.state === 'carried' && !!goal;
   if (arrow.visible) { arrow.position.set((goal.x0 + goal.x1) / 2, goal.minY + 0.85 + Math.sin(T * 5) * 0.12, (goal.z0 + goal.z1) / 2); arrow.rotation.y = T * 2; }

@@ -39,3 +39,6 @@ The test needs Chrome or Chromium; set `CHROME=/path/to/chrome` if it is not at 
 a one-off picture at medium, sky fresnel at low), `buildings.js`, `people_rig.js`, `people_life.js`.
 Quality: 2 high, 1 medium (no reflection pass, glow or contact shading), 0 low (no post pass). It steps down by itself on a slow phone and never back up;
 the button cycles it by hand. `BASELINE_COST.txt` holds the v0.6 figures at high quality. `ROUND6.md` is the brief the part owners worked to.
+
+## v0.7
+An eighth part, `engine/cat_fur.js`: shell fur over the cat (8 shells close up, 3 at game distance at high quality; half at medium; none at low) plus fur shading at every level. Shells sit on camera layer 1 so the water's mirror does not draw them.

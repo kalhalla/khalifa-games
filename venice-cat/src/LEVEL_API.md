@@ -171,3 +171,7 @@ A solid that a trigger removes or slides must keep its own mesh: the engine does
 - Building: `brick`, `rustic`, `quoins` (true/false), `awning` (false or '#hex'), `life: false` (no small extras), `creeper: 'ivy' | 'wisteria' | 'vine'` with `creeperAt: [from, to]`, `creeperH`.
 - Stall `wares: 'meat'`.
 - Facades now have real recessed windows on the south face and flat detail on east and west faces. North faces stay plain.
+
+## Added in v0.7
+- Level: `light: { sunAz, sunEl, sun, ambient, fill, exposure, auto }`. `sunAz` is degrees from due south towards east (-90 is a western sun), `sunEl` degrees above the horizon; the rest are multipliers on the sky's values. Without it the lighting part keeps the sky's sun unless under 72% of the play space would be lit, in which case it turns the sun to the best direction (`auto: false` stops that).
+- Greenery helpers callable from `decorate` (they are globals): `foliageTopiary({ x, y, z, r, shape: 'ball'|'cone'|'spiral'|'tier', h, leaf, stem, pot })`, `foliageRoses({ x, y, z, w, d, colours, n })`, `foliageRoseBush({ x, y, z, r, h, colours, n })`.

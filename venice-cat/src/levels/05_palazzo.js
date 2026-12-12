@@ -184,8 +184,8 @@ VENICE_LEVELS.push({
     // quay steps down to the boat
     box(3.5, 5.1, -0.3, -0.02, 7.7, 8.0, lookMat('stone'), { cast: false });
     // topiary balls on the nook hedge corners and roses in the beds
-    for (const [x, z] of [[-4.1, 2.6], [-4.1, 5.7]]) { const b = blob(0.36, 0.36, 0.36, lookMat('hedge'), 1); b.position.set(x, 2.35, z); group.add(b); }
+    for (const [x, z] of [[-4.1, 2.6], [-4.1, 5.7]]) foliageTopiary({ x, y: 1.99, z, r: 0.36, shape: 'ball' });
     const rc = ['#e2557a', '#f4efe6', '#e9c46a'];
-    for (const [bx, bz] of [[-3.7, -2.35], [3.7, -2.35], [-3.7, 0.75], [3.7, 0.75]]) for (let i = 0; i < 5; i++) { const f = blob(0.09, 0.09, 0.09, M(rc[i % 3]), 0); f.position.set(bx - 0.9 + i * 0.45, 0.56, bz + (i % 2 ? 0.3 : -0.3)); group.add(f); }
+    for (const [bx, bz] of [[-3.7, -2.35], [3.7, -2.35], [-3.7, 0.75], [3.7, 0.75]]) for (let i = 0; i < 5; i++) foliageRoses({ x: bx - 0.9 + i * 0.45, y: 0.5, z: bz + (i % 2 ? 0.3 : -0.3), w: 0.3, d: 0.2, colours: [rc[i % 3]], n: 3 });
   }
 });
