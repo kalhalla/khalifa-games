@@ -157,6 +157,14 @@
   #scorecard.show .score-card { animation: cardslam 0.26s cubic-bezier(.2, 1.5, .4, 1); }
   @keyframes cardslam { from { transform: scale(1.35) rotate(-2deg); opacity: 0; } to { transform: none; opacity: 1; } }
   #scShare:disabled { opacity: 0.55; cursor: default; }
+  /* Planet replay plays bare; trailer mode hides every overlay unless &hud=1 */
+  body.planet-replay #hud, body.planet-replay #callout, body.planet-replay #tutHint, body.planet-replay #touch,
+  body.planet-replay #runupHint, body.planet-replay #meter, body.planet-replay #trainBoard { display: none !important; }
+  #planetSkip { display: none; position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 70;
+    font-family: inherit; font-size: 12px; letter-spacing: 2px; padding: 6px 14px; border: 2px solid #2a1a10; background: rgba(242,224,213,0.85); color: #2a1a10; }
+  body.planet-replay #planetSkip { display: block; }
+  @media (max-aspect-ratio: 4/5) { body.menu-planet #menu { padding-top: 36vh; } }   /* phones: the planet turns above the card */
+  body.trailer:not(.trailer-hud) > :not(canvas) { display: none !important; }
   /* Score callout */
   #callout { display: none; position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 40; pointer-events: none;
     text-align: center; background: #F2E0D5; border: 3px solid #2a1a10; box-shadow: 5px 5px 0 #2a1a10; padding: 10px 26px 12px; min-width: 240px; }
@@ -378,7 +386,7 @@
 </head>
 <body>
 
-<div id="version">STUNTMANIA '76 — Build 0.30.0</div>
+<div id="version">STUNTMANIA '76 — Build 0.31.0</div>
 
 <canvas id="canvas"></canvas>
 
@@ -518,6 +526,8 @@
   </div>
 </div>
 
+<button id="planetSkip">TAP TO SKIP</button>
+
 <!-- SCORECARD -->
 <div id="scorecard">
   <div class="score-card panel">
@@ -532,6 +542,7 @@
     <div class="score-actions">
       <button id="scRetry">RETRY</button>
       <button id="scShare" style="display:none" disabled>⇪ SHARE</button>
+      <button id="scPlanet" style="display:none">◉ PLANET</button>
       <button class="primary" id="scMenu">▶ SETUP</button>
     </div>
   </div>
@@ -556,9 +567,56 @@ rocketcar: "Z2xURgIAAAA8RwQA+BIAAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6ImdsVEYtVHJh
 // ============================================================================
 // STUNTMANIA '76 — Canyon One
 // Build 0.2.0  —  Active runup (throttle + steering), camera snap on launch.
+// Build 0.31.0 —  Planet cam: the world wraps into a tiny planet (menu backdrop,
+//                 PLANET replay on the score card) and ?trailer=1, a stepped,
+//                 seeded, silent build for filming frame by frame.
 // ============================================================================
 
-const BUILD_VERSION = '0.30.0';
+const BUILD_VERSION = '0.31.0';
+
+// ---------- TRAILER MODE (?trailer=1) ----------------------------------------
+// A filming build. The rAF loop never starts: window.__trailer.step(dt) runs
+// the whole game one fixed step and renders one frame, so headless Chromium
+// can capture canvas.toDataURL() after every step. Math.random is seeded
+// (&seed=, default 1976), performance.now and setTimeout run on the stepped
+// clock, so the same calls give the same frames every time. Silent, no
+// overlays unless &hud=1, and nothing is read from or written to a real save.
+const TRAILER = (() => {
+  let q = null; try { q = new URLSearchParams(location.search); } catch (e) {}
+  const T = { on: !!(q && q.get('trailer') === '1'), hud: !!(q && q.get('hud') === '1'), clock: 0, timers: [], seq: 0 };
+  if (!T.on) return T;
+  let a = (+(q.get('seed') || 1976)) >>> 0;
+  Math.random = function () {   // mulberry32, as the world builder uses
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  performance.now = () => T.clock;
+  const realST = window.setTimeout.bind(window), realCT = window.clearTimeout.bind(window);
+  window.setTimeout = (fn, ms, ...args) => {
+    if (typeof fn !== 'function' || !(ms > 0)) return realST(fn, 0, ...args);   // zero delay: let awaits resolve
+    const id = 1e9 + (++T.seq);
+    T.timers.push({ id, at: T.clock + ms, fn, args, seq: T.seq });
+    return id;
+  };
+  window.clearTimeout = id => {
+    const i = T.timers.findIndex(t => t.id === id);
+    if (i >= 0) T.timers.splice(i, 1); else realCT(id);
+  };
+  T.advance = ms => {
+    T.clock += ms;
+    for (;;) {
+      let due = null;
+      for (const t of T.timers) if (t.at <= T.clock && (!due || t.at < due.at || (t.at === due.at && t.seq < due.seq))) due = t;
+      if (!due) break;
+      T.timers.splice(T.timers.indexOf(due), 1);
+      try { due.fn(...due.args); } catch (e) { console.error(e); }
+    }
+  };
+  return T;
+})();
+
 
 // ---------- PLATFORM LAYER --------------------------------------------------
 // One file, every flavour. PLATFORM_ID is set by stuntmania/tools/build_portal.py
@@ -626,12 +684,14 @@ const PF = (() => {
   // Storage: the platform's own where it has one, then localStorage, then memory (incognito, blocked storage)
   const mem = {}, cg = () => S.sdk && S.sdk.data;
   S.get = k => {
+    if (TRAILER.on) return k in mem ? mem[k] : null;   // filming: a fresh player every time, and no writes to a real save
     try { if (cg()) { const v = S.sdk.data.getItem(k); if (v != null) return v; } } catch (e) {}
     try { const v = window.localStorage.getItem(k); if (v != null) return v; } catch (e) {}
     return k in mem ? mem[k] : null;
   };
   S.set = (k, v) => {
     mem[k] = String(v);
+    if (TRAILER.on) return;
     try { if (cg()) S.sdk.data.setItem(k, String(v)); } catch (e) {}
     try { window.localStorage.setItem(k, String(v)); } catch (e) {}
   };
@@ -1351,10 +1411,12 @@ const SFX = (() => {
 // ============================================================================
 function init() {
   if (!PF.links) document.body.classList.add('portal');   // portal builds: no links out, a quieter build tag
+  if (PLANET.menu) document.body.classList.add('menu-planet');
   scene = new THREE.Scene();
   // Background is drawn un-encoded; fog and the sky dome go through the sRGB
   // output, so they're given the linear version of the same haze colour.
   scene.background = new THREE.Color(ENV.haze);
+  _bgHaze.set(ENV.haze); _bgSky.set(ENV.skyMid);   // the planet's clear sky
   scene.fog = new THREE.Fog(linCol(ENV.haze), 110, 700);   // play space stays crisp; far mesas go lavender
 
   buildSkyDome();
@@ -1366,8 +1428,9 @@ function init() {
   camera.lookAt(8, 4, 0);
 
   const canvas = document.getElementById('canvas');
-  renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias:true, preserveDrawingBuffer: TRAILER.on });   // trailer: toDataURL after each step
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  PLANET.baseRatio = renderer.getPixelRatio();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1463,6 +1526,7 @@ function buildVenue() {
   sc.updateProjectionMatrix();
   scene.fog.near = 110 + Math.max(0, CANYON_WIDTH - 34);
   scene.fog.far = 700 + Math.max(0, CANYON_WIDTH - 34);
+  PLANET.fogNear = scene.fog.near; PLANET.fogFar = scene.fog.far;   // the planet pushes fog out and puts these back
   // Landing ramp back at the rim: the old placement may sit off a new mesa
   G.landingRampDist = Math.min(G.landingRampDist, VENUES[G.venue].distMax);
   if (isBargeVenue()) G.landingRampZ = LAUNCH_RAMP_OFFSET;   // the barge drifts across the lane; you only pick how far out
@@ -1479,6 +1543,7 @@ function setVenue(i) {
   for (const o of WORLD) {
     scene.remove(o);
     o.traverse(c => {
+      planetForget(c);
       if (c.geometry) c.geometry.dispose();
       if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => m.dispose());
     });
@@ -1545,6 +1610,574 @@ const ENV = {
   shrubDk:   0x7E7E3A,
 };
 const linCol = hex => new THREE.Color(hex).convertSRGBToLinear();
+
+// ============================================================================
+// PLANET CAM (0.31.0) — the world wraps into a tiny planet under the rider
+// ============================================================================
+// Every material's vertex shader gets a world-space spherical wrap, switched by
+// one shared uniform block. Off (uPlanetOn = 0) the shader runs the original
+// three.js projection line for line, so the game renders exactly as before.
+// On, a ground point at horizontal distance r from the pivot C sits at angle
+// θ = π·tanh(r/πR) round a ball of radius R whose top is C (θ ≈ r/R close in;
+// the tanh folds the far desert onto the back of the ball instead of letting
+// it wrap past the antipode and come round again). Height h above C stands
+// out along the radius; anything below C (the gorge) is eased in so a 45 m
+// canyon can't punch through a 30 m planet.
+//
+// Shadows aren't wrapped on either side: the depth pass renders the flat
+// world and every receiver looks its shadow up at its flat-world position, so
+// the shadows land on the ball exactly where they'd be on the flat ground.
+// Lighting follows the wrap: flat-shaded faces take their normal from the
+// wrapped surface, and smooth normals are turned by the same rotation.
+//
+// One parameter k drives the camera: 0 is the normal camera, 1 is a planet of
+// the venue's radius with the camera straight above the rider. Plays on the
+// menu (a slowly turning planet behind the UI, diving into the run on LAUNCH),
+// as the PLANET replay on the score card, and from the trailer hook.
+const PLANET_OFF = /[?&]planet=0/.test(location.search);   // kill switch (and the 0.30.0 comparison)
+const PLANET_U = { uPlanetR: { value: 1e6 }, uPlanetC: { value: new THREE.Vector3() }, uPlanetOn: { value: 0 } };
+const PLANET_GLSL_HEAD = [
+  'uniform float uPlanetR;', 'uniform vec3 uPlanetC;', 'uniform float uPlanetOn;',
+  // tanh isn't in GLSL ES 1.0; the series keeps small arguments exact (R = 1e6 at the ends of a dive)
+  'float planetTanh( float x ) { if ( x < 0.1 ) return x * ( 1.0 - x * x / 3.0 ); float e = exp( -2.0 * x ); return ( 1.0 - e ) / ( 1.0 + e ); }',
+  '',
+].join('\n');
+function planetProjectChunk(turnNormal, phongNormal) {
+  return [
+    'vec4 mvPosition = vec4( transformed, 1.0 );',
+    '#ifdef USE_INSTANCING',
+    '\tmvPosition = instanceMatrix * mvPosition;',
+    '#endif',
+    'if ( uPlanetOn > 0.5 ) {',
+    '\tvec4 pWorld = modelMatrix * mvPosition;',
+    '\tvec2 pD = pWorld.xz - uPlanetC.xz;',
+    '\tfloat pR = length( pD );',
+    '\tvec2 pE = pR > 1e-4 ? pD / pR : vec2( 1.0, 0.0 );',
+    '\tfloat pH = pWorld.y - uPlanetC.y;',
+    '\tfloat pDeep = 0.75 * uPlanetR;',
+    '\tif ( pH < 0.0 ) pH = -pDeep * planetTanh( -pH / pDeep );',
+    '\tfloat pTh = 3.14159265 * planetTanh( pR / ( 3.14159265 * uPlanetR ) );',
+    '\tfloat pS = sin( pTh ), pC = cos( pTh ), pHalf = sin( 0.5 * pTh );',
+    // (R + h)cosθ − R, written so R = 1e6 doesn't cancel away in float32
+    '\tvec2 pXZ = pE * ( ( uPlanetR + pH ) * pS );',
+    '\tpWorld.xyz = uPlanetC + vec3( pXZ.x, pH * pC - 2.0 * uPlanetR * pHalf * pHalf, pXZ.y );',
+    '\tmvPosition = viewMatrix * pWorld;',
+    turnNormal ? [
+      '\tvec3 pN = ( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz;',   // view → world (viewMatrix is a rotation here)
+      '\tfloat pNe = dot( pN.xz, pE );',
+      '\tvec2 pNp = pN.xz - pNe * pE;',
+      '\tvec2 pNxz = ( pNe * pC + pN.y * pS ) * pE + pNp;',
+      '\ttransformedNormal = ( viewMatrix * vec4( pNxz.x, -pNe * pS + pN.y * pC, pNxz.y, 0.0 ) ).xyz;',
+      phongNormal ? '\t#ifndef FLAT_SHADED\n\tvNormal = normalize( transformedNormal );\n\t#endif' : '',
+    ].join('\n') : '',
+    '} else {',
+    '\tmvPosition = modelViewMatrix * mvPosition;',
+    '}',
+    'gl_Position = projectionMatrix * mvPosition;',
+  ].join('\n');
+}
+function planetSkip(m) {
+  return PLANET_OFF || (m.userData && m.userData.noPlanet) || m.isMeshDepthMaterial || m.isMeshDistanceMaterial;
+}
+if (!PLANET_OFF) {
+  // Every material, including the ones built at runtime (particles, debris,
+  // rebuilt ramps, a new venue): patched once per program, not per material.
+  THREE.Material.prototype.onBeforeCompile = function (shader) {
+    if (planetSkip(this) || shader.vertexShader.indexOf('#include <project_vertex>') < 0) return;
+    Object.assign(shader.uniforms, PLANET_U);
+    const turn = !!(this.isMeshPhongMaterial || this.isMeshLambertMaterial);
+    shader.vertexShader = PLANET_GLSL_HEAD + shader.vertexShader.replace('#include <project_vertex>',
+      planetProjectChunk(turn, !!this.isMeshPhongMaterial));
+  };
+  THREE.Material.prototype.customProgramCacheKey = function () { return planetSkip(this) ? 'flat' : 'planet1'; };
+}
+
+const PLANET = {
+  off: PLANET_OFF, menu: !PLANET_OFF,      // menu: the turning planet behind the menu
+  k: PLANET_OFF ? 0 : 1, ease: null,       // ease: { from, to, t, dur }
+  mode: 'auto',                            // 'auto' (menu + dives), 'manual' (trailer), 'replay'
+  spin: 0, spinRate: 0, anchorW: 1, R1: 32, R: 1e6, rPow: 0.55,
+  pivot: new THREE.Vector3(), anchor: new THREE.Vector3(), want: null,
+  live: false, sky: [], fogNear: 110, fogFar: 700,
+  culled: new Map(), swapped: new Map(), tess: new WeakMap(),
+  slowEMA: 0, lowRes: false, baseRatio: 1, baseCam: [0, 0, 0, 0, 0, 0, 1, 42],
+};
+const planetSmooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+
+// The venue's planet: the canyon, both ramps and the grandstands on the visible cap
+function planetRadius() {
+  const span = isLorryVenue() ? 40 : CANYON_WIDTH;
+  return THREE.MathUtils.clamp((span + 40) / 2.3, 26, 72);
+}
+function planetAnchor(out) {   // the middle of the jump: where the menu planet is centred
+  const Wf = isLorryVenue() ? 40 : CANYON_WIDTH;
+  return out.set(11 + (Wf - 34) * 0.5, 0, LAUNCH_RAMP_OFFSET);
+}
+function planetFollow(out) {   // ground under the rider (or the wreck)
+  if (G.phase === 'crashed') return out.set(G.crashType === 'wall' ? G.splatX : G.crashX, 0, G.crashZ);
+  if (vehicleGroup) return out.set(vehicleGroup.position.x, 0, vehicleGroup.position.z);
+  return planetAnchor(out);
+}
+function planetEaseTo(k, dur) {
+  if (dur > 0) PLANET.ease = { from: PLANET.k, to: k, t: 0, dur };
+  else { PLANET.ease = null; PLANET.k = k; }
+}
+// Advance k one frame. Auto mode: up on the menu, down into a run.
+function planetTick(dt) {
+  if (PLANET.off) return;
+  if (PLANET.mode === 'auto') {
+    const want = (PLANET.menu && G.phase === 'menu') ? 1 : 0;
+    if (want !== PLANET.want) {
+      if (PLANET.want !== null) planetEaseTo(want, want ? 2.0 : 1.6);   // out to the menu; dive into the run
+      PLANET.want = want;
+    }
+    if (G.phase === 'menu') PLANET.spin += dt * 0.09;
+    PLANET.anchorW = PLANET.k;              // the menu planet sits on the middle of the jump, a run's on the rider
+  } else if (PLANET.mode === 'manual') {
+    PLANET.spin += dt * PLANET.spinRate;
+  }
+  if (PLANET.ease) {
+    const E = PLANET.ease;
+    E.t += dt;
+    const u = Math.min(1, E.t / E.dur);
+    PLANET.k = E.from + (E.to - E.from) * u;   // linear in k: the camera eases inside planetCamera
+    if (u >= 1) PLANET.ease = null;
+  }
+}
+
+// ---- tessellation: a flat 175 m rock slab can't bend round a ball ----------
+// Edges longer than the local limit are split at their midpoints. The split
+// test depends only on the edge's own two ends, so neighbouring triangles cut
+// a shared edge identically and the ball has no cracks. Only meshes drawn
+// while the planet is on get a copy; the flat originals go back afterwards.
+function planetEdgeLimit(x, z) {
+  const W = CANYON_WIDTH;
+  const dx = Math.max(0, -70 - x, x - (W + 70)), dz = Math.max(0, Math.abs(z) - 50);
+  return 6 + 0.16 * Math.hypot(dx, dz);   // 6 m: a third of a pixel of sag on the smallest ball
+}
+function planetTessellate(mesh) {
+  let g = mesh.geometry;
+  if (!g || g.groups.length > 1 || g.morphAttributes.position) return null;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  const sc = mesh.matrixWorld.getMaxScaleOnAxis();
+  if (g.boundingSphere.radius * sc < 3) return null;                     // small things bend fine as they are
+  const src = g.index ? g.toNonIndexed() : g;
+  const names = Object.keys(src.attributes).filter(n => n !== 'skinIndex' && n !== 'skinWeight');
+  const attrs = names.map(n => src.attributes[n]);
+  if (attrs.some(a => a.isInterleavedBufferAttribute || a.normalized || !(a.array instanceof Float32Array))) return null;
+  const sizes = attrs.map(a => a.itemSize), stride = sizes.reduce((s, n) => s + n, 0);
+  const m = mesh.matrixWorld.elements, n = src.attributes.position.count;
+  // A vertex is either an index into the source (most of them: untouched) or a
+  // Float32Array of every attribute (a midpoint)
+  const pos = src.attributes.position.array, W = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    W[i * 2] = m[0] * x + m[4] * y + m[8] * z + m[12]; W[i * 2 + 1] = m[2] * x + m[6] * y + m[10] * z + m[14];
+  }
+  const full = v => {
+    if (typeof v !== 'number') return v;
+    const f = new Float32Array(stride + 2); let o = 0;
+    for (let a = 0; a < attrs.length; a++) { const sz = sizes[a], arr = attrs[a].array; for (let c = 0; c < sz; c++) f[o + c] = arr[v * sz + c]; o += sz; }
+    f[stride] = W[v * 2]; f[stride + 1] = W[v * 2 + 1];
+    return f;
+  };
+  const wx = v => typeof v === 'number' ? W[v * 2] : v[stride];
+  const wz = v => typeof v === 'number' ? W[v * 2 + 1] : v[stride + 1];
+  const split = (a, b) => {
+    const ax = wx(a), az = wz(a), bx = wx(b), bz = wz(b);
+    return Math.hypot(bx - ax, bz - az) > planetEdgeLimit((ax + bx) / 2, (az + bz) / 2);
+  };
+  const mid = (a, b) => { a = full(a); b = full(b); const v = new Float32Array(stride + 2); for (let i = 0; i < stride + 2; i++) v[i] = (a[i] + b[i]) * 0.5; return v; };
+  const out = []; let grew = false;
+  const emit = (a, b, c) => out.push(a, b, c);
+  const refine = (a, b, c, depth) => {
+    const s0 = depth < 12 && split(a, b), s1 = depth < 12 && split(b, c), s2 = depth < 12 && split(c, a);
+    const ns = s0 + s1 + s2;
+    if (!ns) return emit(a, b, c);
+    grew = true; depth++;
+    if (ns === 3) {
+      const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+      refine(a, ab, ca, depth); refine(ab, b, bc, depth); refine(ca, bc, c, depth); refine(ab, bc, ca, depth);
+    } else if (ns === 1) {
+      const [x, y, z] = s0 ? [a, b, c] : s1 ? [b, c, a] : [c, a, b];   // the split edge is x→y
+      const xy = mid(x, y);
+      refine(x, xy, z, depth); refine(xy, y, z, depth);
+    } else {
+      const [x, y, z] = !s2 ? [a, b, c] : !s0 ? [b, c, a] : [c, a, b];  // x→y and y→z split, z→x whole
+      const xy = mid(x, y), yz = mid(y, z);
+      refine(xy, y, yz, depth); refine(x, xy, yz, depth); refine(x, yz, z, depth);
+    }
+  };
+  for (let i = 0; i < n; i += 3) refine(i, i + 1, i + 2, 0);
+  if (!grew) { if (src !== g) src.dispose(); return null; }
+  const tg = new THREE.BufferGeometry();
+  let o = 0;
+  for (let a = 0; a < attrs.length; a++) {
+    const sz = sizes[a], arr = new Float32Array(out.length * sz), sa = attrs[a].array;
+    for (let v = 0; v < out.length; v++) {
+      const V = out[v];
+      if (typeof V === 'number') for (let c = 0; c < sz; c++) arr[v * sz + c] = sa[V * sz + c];
+      else for (let c = 0; c < sz; c++) arr[v * sz + c] = V[o + c];
+    }
+    tg.setAttribute(names[a], new THREE.BufferAttribute(arr, sz));
+    o += sz;
+  }
+  if (src !== g) src.dispose();
+  tg.computeBoundingSphere();
+  return tg;
+}
+// A venue change disposes the old world: take its planet copies with it
+function planetForget(o) {
+  const t = PLANET.tess.get(o);
+  if (t && t !== 'none') t.dispose();
+  PLANET.tess.delete(o);
+  const orig = PLANET.swapped.get(o);
+  if (orig) { orig.dispose(); PLANET.swapped.delete(o); }
+  PLANET.culled.delete(o);
+}
+
+// ---- per frame: uniforms, sky, fog, culling, geometry -----------------------
+function planetApply() {
+  const on = !PLANET.off && PLANET.k > 0.0005;
+  if (!on) { if (PLANET.live) planetRestore(); return; }
+  const e = planetSmooth(PLANET.k);
+  PLANET.live = true;
+  // Radius: log-space from 1e6 (flat to the eye) down to the venue's ball
+  PLANET.R1 = planetRadius();
+  const lo = Math.log(1e6), hi = Math.log(PLANET.R1);
+  PLANET.R = Math.exp(lo + (hi - lo) * Math.pow(e, PLANET.rPow));
+  planetFollow(_pf);
+  if (PLANET.mode === 'auto' && PLANET.anchorW > 0) planetAnchor(_pa), _pf.lerp(_pa, PLANET.anchorW);
+  PLANET.pivot.copy(_pf);
+  PLANET_U.uPlanetOn.value = 1;
+  PLANET_U.uPlanetR.value = PLANET.R;
+  PLANET_U.uPlanetC.value.copy(PLANET.pivot);
+  // Sky: the dome isn't wrapped; it fades out over a clear sky colour
+  const fade = planetSmooth((e - 0.12) / 0.6);
+  for (const s of PLANET.sky) {
+    s.m.transparent = true;
+    s.m.opacity = s.base * (1 - fade);
+    s.o.visible = fade < 0.999;
+  }
+  scene.background.copy(_bgHaze).lerp(_bgSky, fade);
+  // Fog: pushed out of the way, or the ball greys over
+  const fl = Math.min(1, e * 1.6);
+  scene.fog.near = Math.exp(Math.log(PLANET.fogNear) + (Math.log(2e4) - Math.log(PLANET.fogNear)) * fl);
+  scene.fog.far = Math.exp(Math.log(PLANET.fogFar) + (Math.log(4e4) - Math.log(PLANET.fogFar)) * fl);
+  // Culling and geometry: wrapped vertices leave their bounding spheres, and long faces must bend
+  scene.traverse(o => {
+    if (!(o.isMesh || o.isPoints || o.isLine)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some(m => planetSkip(m))) return;
+    if (!PLANET.culled.has(o)) { PLANET.culled.set(o, o.frustumCulled); o.frustumCulled = false; }
+    if (o.isSkinnedMesh || !o.isMesh || PLANET.swapped.has(o)) return;
+    let t = PLANET.tess.get(o);
+    if (t === undefined) { o.updateMatrixWorld(); t = planetTessellate(o) || 'none'; PLANET.tess.set(o, t); }
+    if (t !== 'none') { PLANET.swapped.set(o, o.geometry); o.geometry = t; }
+  });
+  // Phones: if the shot can't hold 60, drop resolution before the effect
+  if (PLANET.lowRes && !TRAILER.on && renderer.getPixelRatio() > 1) renderer.setPixelRatio(1);
+}
+function planetRestore() {
+  PLANET.live = false;
+  PLANET_U.uPlanetOn.value = 0;
+  PLANET_U.uPlanetR.value = 1e6;
+  for (const s of PLANET.sky) { s.m.opacity = s.base; s.m.transparent = s.trans; s.o.visible = true; }
+  scene.background.copy(_bgHaze);
+  scene.fog.near = PLANET.fogNear; scene.fog.far = PLANET.fogFar;
+  for (const [o, f] of PLANET.culled) o.frustumCulled = f;
+  PLANET.culled.clear();
+  for (const [o, g] of PLANET.swapped) o.geometry = g;
+  PLANET.swapped.clear();
+  if (renderer.getPixelRatio() !== PLANET.baseRatio) renderer.setPixelRatio(PLANET.baseRatio);
+}
+const _pf = new THREE.Vector3(), _pa = new THREE.Vector3();
+const _bgHaze = new THREE.Color(), _bgSky = new THREE.Color();
+
+// ---- camera: one continuous move between the normal camera and the ball ----
+// Takes whatever camera this frame already has (chase, broadcast, menu, a
+// replay's recorded shot) and swings it, about a target that slides from the
+// old aim point to the pivot, up and over until it looks straight down.
+const _pc = { P0: new THREE.Vector3(), F0: new THREE.Vector3(), T0: new THREE.Vector3(), T: new THREE.Vector3(),
+  V: new THREE.Vector3(), U1: new THREE.Vector3(), up: new THREE.Vector3(), s0: new THREE.Spherical() };
+function planetCamera(aimDist) {
+  if (!PLANET.live) return;
+  const e = planetSmooth(PLANET.k), P = _pc;
+  const B = PLANET.baseCam;                     // the camera before the swing (the replay tape records this)
+  B[0] = camera.position.x; B[1] = camera.position.y; B[2] = camera.position.z;
+  B[3] = camera.quaternion.x; B[4] = camera.quaternion.y; B[5] = camera.quaternion.z; B[6] = camera.quaternion.w; B[7] = camera.fov;
+  P.P0.copy(camera.position);
+  camera.getWorldDirection(P.F0);
+  P.T0.copy(P.P0).addScaledVector(P.F0, Math.max(4, aimDist));
+  // Where the ball sits at k = 1 and how big: fitted to the narrower side of the
+  // screen, or (on the menu) into the space the menu card leaves free
+  const fov1 = BASE_FOV + 10, vHalf = THREE.MathUtils.degToRad(fov1 / 2);
+  const tv = Math.tan(vHalf), th = tv * camera.aspect;
+  const L = planetLayout(tv, th, PLANET.mode === 'auto' && (!TRAILER.on || TRAILER.hud) ? PLANET.anchorW : 0);   // a bare trailer frame has no card to dodge
+  const R1 = PLANET.R1, D = R1 / Math.sin(Math.atan(L.tanR)), height1 = D - R1;
+  P.U1.set(Math.cos(PLANET.spin), 0, Math.sin(PLANET.spin));       // screen-up at k = 1 (screen-right is (-U1.z, 0, U1.x))
+  const up = L.oy * D * tv, rt = L.ox * D * th;
+  const T1x = PLANET.pivot.x - P.U1.x * up + P.U1.z * rt;
+  const T1z = PLANET.pivot.z - P.U1.z * up - P.U1.x * rt;
+  P.T.set(P.T0.x + (T1x - P.T0.x) * e, P.T0.y + (PLANET.pivot.y - P.T0.y) * e, P.T0.z + (T1z - P.T0.z) * e);
+  P.s0.setFromVector3(P.V.subVectors(P.P0, P.T0));
+  const r = Math.exp(Math.log(Math.max(1, P.s0.radius)) * (1 - e) + Math.log(height1) * e);
+  const phi = P.s0.phi * (1 - e) + 1e-4 * e;
+  const th1 = Math.atan2(-P.U1.x, -P.U1.z);                           // behind the ball's "up"
+  let dth = th1 - P.s0.theta;
+  dth = Math.atan2(Math.sin(dth), Math.cos(dth));
+  P.V.setFromSphericalCoords(r, phi, P.s0.theta + dth * e);
+  camera.position.copy(P.T).add(P.V);
+  P.up.set(0, 1, 0).multiplyScalar(1 - e).addScaledVector(P.U1, e).normalize();
+  camera.up.copy(P.up);
+  camera.lookAt(P.T);
+  camera.up.set(0, 1, 0);
+  const fov = camera.fov + (fov1 - camera.fov) * e;
+  if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
+// tanR: tan of the ball's angular radius; ox, oy: its centre, in half-screens from the middle
+function planetLayout(tv, th, menuW) {
+  const std = Math.tan(0.8 * Math.atan(Math.min(tv, th)));
+  let mt = std, mx = 0, my = 0;
+  if (menuW > 0) {
+    const W = window.innerWidth, H = window.innerHeight, side = (W - Math.min(560, W * 0.92)) / 2;
+    if (camera.aspect < 0.8) { mt = 0.25 * tv; my = 0.56; }                    // portrait: the band above the card
+    else if (side >= 220) { mt = Math.min(0.36 * side / (W / 2) * th, 0.8 * tv); mx = (side - W) / W; }   // landscape: beside it
+  }
+  return { tanR: std + (mt - std) * menuW, ox: mx * menuW, oy: my * menuW };
+}
+
+// ---- PLANET replay: a tape of everything that moved, played back on the ball
+// Records every object's transform, visibility, parent and opacity when it
+// changes, plus the camera, for the whole attempt. Playing it back touches no
+// game state: the live scene is set aside and put back exactly at the end.
+const TAPE = { on: false, init: null, frames: [], last: new Map(), stamp: 0, take: -1, land: -1, endAt: 0, play: null };
+const TAPE_MAX = 1800;   // 30 s at 60 fps
+function tapeState(o, s) {
+  s[0] = o.position.x; s[1] = o.position.y; s[2] = o.position.z;
+  s[3] = o.quaternion.x; s[4] = o.quaternion.y; s[5] = o.quaternion.z; s[6] = o.quaternion.w;
+  s[7] = o.scale.x; s[8] = o.scale.y; s[9] = o.scale.z;
+  s[10] = o.visible ? 1 : 0;
+  s[11] = (o.material && !Array.isArray(o.material)) ? o.material.opacity : 1;
+  return s;
+}
+function tapeSet(o, v, i, parent) {
+  if (parent !== undefined && o.parent !== parent) { if (parent) parent.add(o); else if (o.parent) o.parent.remove(o); }
+  o.position.set(v[i], v[i + 1], v[i + 2]);
+  o.quaternion.set(v[i + 3], v[i + 4], v[i + 5], v[i + 6]);
+  o.scale.set(v[i + 7], v[i + 8], v[i + 9]);
+  o.visible = v[i + 10] > 0.5;
+  if (o.material && !Array.isArray(o.material)) o.material.opacity = v[i + 11];
+}
+// The live scene is put back exactly: doubles, the quaternion and the Euler
+// angles both as they were (the rig works in quaternions; other code adds to
+// rotation.z frame by frame), without one being re-derived from the other
+function liveState(o) {
+  const p = o.position, q = o.quaternion, r = o.rotation, s = o.scale;
+  return [o.parent, p.x, p.y, p.z, q.x, q.y, q.z, q.w, r.x, r.y, r.z, s.x, s.y, s.z, o.visible,
+    (o.material && !Array.isArray(o.material)) ? o.material.opacity : 1];
+}
+function liveSet(o, v) {
+  if (o.parent !== v[0]) { if (v[0]) v[0].add(o); else if (o.parent) o.parent.remove(o); }
+  o.position.set(v[1], v[2], v[3]);
+  o.quaternion.set(v[4], v[5], v[6], v[7]);
+  o.rotation._x = v[8]; o.rotation._y = v[9]; o.rotation._z = v[10];   // silently: no round trip through the quaternion
+  o.scale.set(v[11], v[12], v[13]);
+  o.visible = v[14];
+  if (o.material && !Array.isArray(o.material)) o.material.opacity = v[15];
+}
+function tapeStart() {
+  if (PLANET.off || SIM) return;
+  TAPE.on = true; TAPE.init = null; TAPE.frames = []; TAPE.last = new Map(); TAPE.take = TAPE.land = -1; TAPE.endAt = 0;
+  setPlanetBtn();
+}
+function tapeRecord(rawDt) {
+  if (!TAPE.on || TAPE.play) return;
+  const stamp = ++TAPE.stamp, L = TAPE.last;
+  const objs = [], parents = [], vals = [];
+  const s = _tapeS;
+  const first = !TAPE.init;
+  scene.traverse(o => {
+    if (o === scene) return;
+    tapeState(o, s);
+    let rec = L.get(o);
+    if (!rec) { rec = { s: new Float32Array(12), p: null, seen: 0 }; L.set(o, rec); rec.s.fill(NaN); }
+    let diff = rec.p !== o.parent;
+    if (!diff) for (let i = 0; i < 12; i++) if (rec.s[i] !== s[i]) { diff = true; break; }
+    rec.seen = stamp;
+    if (diff) { rec.s.set(s); rec.p = o.parent; objs.push(o); parents.push(o.parent); for (let i = 0; i < 12; i++) vals.push(s[i]); }
+  });
+  for (const [o, rec] of L) if (rec.seen !== stamp) {   // left the scene this frame
+    L.delete(o); objs.push(o); parents.push(null); vals.push(0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1);
+  }
+  const F = { dt: rawDt, objs, parents, vals: new Float32Array(vals),
+    cam: PLANET.live ? PLANET.baseCam.concat(camPos.distanceTo(camTarget))
+      : [camera.position.x, camera.position.y, camera.position.z, camera.quaternion.x, camera.quaternion.y,
+         camera.quaternion.z, camera.quaternion.w, camera.fov, camPos.distanceTo(camTarget)],
+    piv: planetFollow(_pf).toArray(), y: G.posY, air: G.phase === 'airborne' };
+  if (first) { TAPE.init = F; return; }
+  TAPE.frames.push(F);
+  const i = TAPE.frames.length - 1;
+  if (F.air && TAPE.take < 0) TAPE.take = i;
+  if (!F.air && TAPE.take >= 0 && TAPE.land < 0) { TAPE.land = i; setPlanetBtn(); }
+  if (TAPE.land >= 0) TAPE.endAt += rawDt;
+  if (TAPE.endAt > 4.5 || TAPE.frames.length >= TAPE_MAX) TAPE.on = false;
+}
+const _tapeS = new Float32Array(12);
+function tapeApply(F) {
+  for (let j = 0; j < F.objs.length; j++) tapeSet(F.objs[j], F.vals, j * 12, F.parents[j]);
+}
+function setPlanetBtn() {
+  const b = document.getElementById('scPlanet');
+  if (b) b.style.display = (!PLANET.off && TAPE.land > TAPE.take && TAPE.take >= 0) ? '' : 'none';
+}
+function tapeTimes() { let t = 0; return TAPE.frames.map(F => (t += F.dt)); }
+function tapePlay() {
+  if (TAPE.play || TAPE.take < 0 || TAPE.land < 0 || !TAPE.init) return false;
+  TAPE.on = false;
+  const times = tapeTimes(), fr = TAPE.frames;
+  // Shot plan: zoom out to the top of the jump, dive back in for the landing
+  let apex = TAPE.take;
+  for (let i = TAPE.take; i < TAPE.land; i++) if (fr[i].y > fr[apex].y) apex = i;
+  const tTake = times[TAPE.take], tApex = times[apex], tLand = times[TAPE.land];
+  const outAt = Math.min(tTake, tApex - 1.0);
+  let start = 0; while (start < fr.length - 1 && times[start] < outAt - 1.2) start++;
+  // The live scene, to put back afterwards
+  const live = new Map();
+  const keep = o => { if (!live.has(o)) live.set(o, liveState(o)); };
+  scene.traverse(o => { if (o !== scene) keep(o); });
+  for (const o of TAPE.init.objs) keep(o);
+  for (const F of fr) for (const o of F.objs) keep(o);
+  // Rewind: the recorded start, then forward to the first frame of the shot
+  const atStart = new Set(TAPE.init.objs);
+  for (const [o] of live) if (!atStart.has(o) && o.parent) o.parent.remove(o);
+  tapeApply(TAPE.init);
+  for (let i = 0; i < start; i++) tapeApply(fr[i]);
+  TAPE.play = { i: start, acc: 0, live, times, outAt, tApex, tLand, end: fr.length,
+    hold: 0.35, wasMode: PLANET.mode, wasK: PLANET.k };
+  PLANET.mode = 'replay'; PLANET.ease = null; PLANET.spin = 0;
+  document.body.classList.add('planet-replay');
+  document.getElementById('scorecard').classList.remove('show');
+  return true;
+}
+// k along the shot: out by the apex, a beat at the top, back in on the landing
+function tapeK(t) {
+  const P = TAPE.play;
+  const up = planetSmooth((t - P.outAt) / Math.max(0.6, P.tApex - P.outAt));
+  const down = 1 - planetSmooth((t - P.tApex) / Math.max(0.6, P.tLand - P.tApex));
+  return t < P.tApex ? up : down;
+}
+function tapeTick(rawDt) {
+  const P = TAPE.play, fr = TAPE.frames;
+  P.acc += rawDt * (1 - 0.55 * PLANET.k);        // slower out on the ball: savour it
+  while (P.i < P.end - 1 && P.acc >= fr[P.i].dt) { P.acc -= fr[P.i].dt; P.i++; tapeApply(fr[P.i]); }
+  const F = fr[P.i];
+  camera.position.set(F.cam[0], F.cam[1], F.cam[2]);
+  camera.quaternion.set(F.cam[3], F.cam[4], F.cam[5], F.cam[6]);
+  if (camera.fov !== F.cam[7]) { camera.fov = F.cam[7]; camera.updateProjectionMatrix(); }
+  const t = P.times[P.i] + Math.min(P.acc, F.dt);
+  PLANET.k = tapeK(t);
+  PLANET.anchorW = 0;
+  planetApply();
+  PLANET.pivot.fromArray(F.piv);            // the recorded rider, not the live one
+  PLANET_U.uPlanetC.value.copy(PLANET.pivot);
+  planetCamera(F.cam[8]);
+  if (P.i >= P.end - 1) tapeStop();
+}
+function tapeStop() {
+  const P = TAPE.play;
+  if (!P) return;
+  TAPE.play = null;
+  for (const [o, st] of P.live) liveSet(o, st);
+  PLANET.mode = P.wasMode; PLANET.k = 0; PLANET.ease = null;
+  planetApply();
+  camera.fov = BASE_FOV; camera.updateProjectionMatrix();
+  document.body.classList.remove('planet-replay');
+  if (G.phase === 'landed' || G.phase === 'crashed') document.getElementById('scorecard').classList.add('show');
+}
+
+// ---------- TRAILER HOOK ------------------------------------------------------
+function trailerBoot() {
+  document.body.classList.add('trailer');
+  if (TRAILER.hud) document.body.classList.add('trailer-hud');
+  SFX.setMuted(true);
+  REC.ok = false;
+  DEV.on = true;                                     // the scenario autopilot steers in frame(); its panel stays hidden
+  G.tutorialDone = true; G.allVenues = true;         // no ghost rider, every venue open
+  VEHICLE_DEFS.forEach(d => G.unlocked.add(d.id));
+  CAM.yaw = 0; CAM.pitch = 0; CAM.zoom = 1;
+  const venueOf = id => typeof id === 'number' ? id : venueIdx(id);
+  const vehOf = id => typeof id === 'number' ? id : VEHICLE_DEFS.findIndex(d => d.id === id);
+  const toMenu = () => { if (TAPE.play) tapeStop(); if (G.phase !== 'menu') backToMenu(); };
+  // Physics runs in steps of at most 1/60 s (as the game does on a phone, and as the
+  // scenario search assumed), so a 30 fps take lands the same jump; one render per call
+  const step = dt => {
+    dt = Math.max(0, +dt || 0);
+    const n = Math.max(1, Math.ceil(dt * 60 - 1e-6)), sub = dt / n;
+    for (let i = 0; i < n; i++) {
+      TRAILER.advance(sub * 1000);
+      frame(sub, i < n - 1);
+    }
+  };
+  const grab = (type, q) => renderer.domElement.toDataURL(type || 'image/jpeg', q == null ? 0.92 : q);
+  const api = {
+    get ready() { return !!ASSETS.ready; },
+    whenReady() { return new Promise(res => { const t = () => ASSETS.ready ? res(true) : setTimeout(t, 0); t(); }); },
+    setVenue(id) {
+      const i = venueOf(id);
+      if (!(i >= 0 && i < VENUES.length)) throw new Error('unknown venue ' + id);
+      toMenu(); setVenue(i); return VENUES[i].id;
+    },
+    setVehicle(id) {
+      const i = vehOf(id);
+      if (!(i >= 0 && i < VEHICLE_DEFS.length)) throw new Error('unknown vehicle ' + id);
+      toMenu(); setVehicle(i); return VEHICLE_DEFS[i].id;
+    },
+    // The dev scenario autopilot: 'perfect', 'rough', 'wall', 'canyon', 'rampface', 'short', 'long', 'lane', 'flip', 'yard'
+    async runScenario(id) {
+      const sc = DEV_SCENARIOS.find(s => s.id === id);
+      if (!sc) throw new Error('unknown scenario ' + id + ' (' + DEV_SCENARIOS.map(s => s.id).join(', ') + ')');
+      toMenu();
+      await devRunScenario(sc);
+      return G.phase === 'menu' ? { ok: false, status: document.getElementById('devStatus').textContent }
+                                : { ok: true, status: document.getElementById('devStatus').textContent };
+    },
+    // k: 0 = normal camera, 1 = the planet. seconds > 0 eases there; spin in rad/s turns the ball
+    setPlanet(k, seconds, spin) {
+      PLANET.mode = 'manual';
+      if (spin != null) PLANET.spinRate = +spin;
+      planetEaseTo(Math.min(1, Math.max(0, +k)), +seconds || 0);
+    },
+    // 'planet' hands k to setPlanet; 'auto' gives it back to the game (menu planet, dive on launch)
+    setCamMode(m) {
+      if (m === 'planet') { PLANET.mode = 'manual'; return; }
+      PLANET.mode = 'auto'; PLANET.want = null;
+      if (m && m !== 'auto') G.camMode = m;
+    },
+    replay() { return tapePlay(); },        // the PLANET replay of the last attempt
+    menu() { toMenu(); },
+    step,
+    // n steps at fps. Resolves to every frame as a JPEG data URL ({ capture: false } to just
+    // advance, { type, quality } for the format, onFrame(i, dataURL) to stream them out).
+    // Yields to the browser every few frames so a long take doesn't trip the GPU watchdog.
+    async stepFrames(n, fps, opts) {
+      opts = opts || {};
+      const out = [], dt = 1 / (fps || 30);
+      for (let i = 0; i < n; i++) {
+        step(dt);
+        const img = opts.capture === false ? null : grab(opts.type, opts.quality);
+        if (opts.onFrame) opts.onFrame(i, img);
+        if (img && !opts.onFrame) out.push(img);
+        if (i % 8 === 7) await new Promise(r => setTimeout(r, 0));
+      }
+      return out;
+    },
+    capture: grab,
+    get state() { return { phase: G.phase, k: PLANET.k, mode: PLANET.mode, R: PLANET.R, clock: TRAILER.clock, venue: VENUES[G.venue].id, vehicle: VEHICLE_DEFS[G.vehicleIdx].id }; },
+  };
+  window.__trailer = api;
+  frame(0);   // one frame so the canvas isn't blank before the first step
+}
 
 // ---------- deterministic RNG ----------------------------------------------
 function mulberry32(a) {
@@ -1640,6 +2273,8 @@ function buildSkyDome() {
     vertexColors: true, side: THREE.BackSide, fog: false,
   }));
   scene.add(sky);
+  const skyPart = o => { o.material.userData.noPlanet = true; PLANET.sky.push({ o, m: o.material, base: o.material.opacity, trans: o.material.transparent }); };
+  skyPart(sky);
 
   // Sun disc, upper right down the canyon (as in the reference), with a soft halo
   const dir = new THREE.Vector3(0.42, 0.36, -0.83).normalize();
@@ -1647,12 +2282,12 @@ function buildSkyDome() {
     new THREE.MeshBasicMaterial({ color: linCol(ENV.sun), fog: false }));
   disc.position.copy(dir).multiplyScalar(1100);
   disc.lookAt(0, 0, 0);
-  scene.add(disc);
+  scene.add(disc); skyPart(disc);
   const halo = new THREE.Mesh(new THREE.CircleGeometry(90, 28),
     new THREE.MeshBasicMaterial({ color: linCol(ENV.sun), fog: false, transparent: true, opacity: 0.22, depthWrite: false }));
   halo.position.copy(dir).multiplyScalar(1105);
   halo.lookAt(0, 0, 0);
-  scene.add(halo);
+  scene.add(halo); skyPart(halo);
 
   // Thin streak clouds
   const cloudMat = new THREE.MeshBasicMaterial({
@@ -1666,6 +2301,7 @@ function buildSkyDome() {
     c.position.copy(d);
     c.lookAt(0, d.y, 0);
     scene.add(c);
+    if (!PLANET.sky.some(p => p.m === cloudMat)) skyPart(c); else { c.material.userData.noPlanet = true; PLANET.sky.push({ o: c, m: cloudMat, base: 0.55, trans: true }); }
   }
 }
 
@@ -2346,6 +2982,7 @@ function buildTrestleRamp(angle, sheathLip, len, opts) {
 
 function disposeGroup(grp) {
   grp.traverse(o => {
+    planetForget(o);
     if (o.geometry) o.geometry.dispose();
     if (o.material) o.material.dispose();
   });
@@ -3735,7 +4372,7 @@ function setVehicle(idx) {
 
 // First visit: straight into a BMX run at the bus jump once the models load.
 function firstRunIfNew() {
-  if (SAVE_FOUND || G.phase !== 'menu') return;
+  if (SAVE_FOUND || G.phase !== 'menu' || TRAILER.on) return;
   G.busCount = 4;
   G.venue = -1; setVenue(venueIdx('buses'));
   setVehicle(0);
@@ -5293,6 +5930,7 @@ function startLaunch() {
   G.quickRun = !SIM && G.quick && !timingVenue();
   if (G.quickRun) quickSetup();
   if (!SIM) { recAbort(); G.runId = (G.runId || 0) + 1; PF.runs++; PF.gameplayStart(); }
+  if (!SIM) { tapeStop(); tapeStart(); }   // the PLANET replay's tape
   document.body.classList.toggle('quick', !!G.quickRun);
   document.body.classList.toggle('noboost', !(VEHICLE_DEFS[G.vehicleIdx].boost > 0));
   // Freight Line: held at the line until you rev and let go
@@ -5903,7 +6541,7 @@ function finishJump(where) {
     : celebrating ? 4200 : (where === 'wall' ? 4800 : 3200));
   const runId = G.runId;
   setTimeout(() => {
-    if ((G.phase === 'crashed' || G.phase === 'landed') && G.runId === runId) {
+    if ((G.phase === 'crashed' || G.phase === 'landed') && G.runId === runId && !TAPE.play) {   // a PLANET replay shows it when it ends
       hideCallout();
       document.getElementById('scorecard').classList.add('show');
       countUp(document.getElementById('scCash'), cash, 0.9, 0);
@@ -6639,6 +7277,9 @@ function updateCamera(dt) {
     _punchV.copy(camTarget).lerp(vehicleGroup.position, G.punch);
     camera.lookAt(_punchV);
   }
+  // Planet ('planet' cam): swing this frame's camera out over the ball by k
+  planetApply();
+  planetCamera(camPos.distanceTo(camTarget));
 }
 const BASE_FOV = 42;
 const _punchV = new THREE.Vector3();
@@ -6648,8 +7289,8 @@ const _punchV = new THREE.Vector3();
 // angle. Drag orbits around the current target, wheel / pinch zooms, double
 // click / double tap resets. Applied after the smoothing so dragging is instant.
 const CAM = { yaw: 0, pitch: 0, zoom: 1 };
-try { Object.assign(CAM, JSON.parse(localStorage.getItem('sm76cam') || '{}')); } catch (e) {}
-function saveCam() { try { localStorage.setItem('sm76cam', JSON.stringify(CAM)); } catch (e) {} }
+try { if (!TRAILER.on) Object.assign(CAM, JSON.parse(localStorage.getItem('sm76cam') || '{}')); } catch (e) {}
+function saveCam() { if (TRAILER.on) return; try { localStorage.setItem('sm76cam', JSON.stringify(CAM)); } catch (e) {} }
 
 const _uc = new THREE.Vector3(), _us = new THREE.Spherical();
 function applyUserCam() {
@@ -6763,6 +7404,9 @@ function setupInput() {
   updateCorkRow();
   const sh = document.getElementById('scShare');
   if (sh) sh.addEventListener('click', shareReplay);
+  const pb = document.getElementById('scPlanet');
+  if (pb) pb.addEventListener('click', () => { SFX.click(); tapePlay(); });
+  document.getElementById('planetSkip').addEventListener('click', () => tapeStop());
 }
 
 // ============================================================================
@@ -6986,6 +7630,7 @@ function rebuildVehicleGrid() {
 }
 
 function backToMenu() {
+  tapeStop(); TAPE.on = false;
   G.phase = 'menu';
   endDaily();
   PF.gameplayStop();
@@ -7020,6 +7665,22 @@ function animate() {
   const now = performance.now();
   const rawDt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
+  frame(rawDt);
+}
+
+// One frame of the whole game: the rAF loop above, or the trailer's step()
+// (noRender: one of its 1/60 s sub-steps)
+function frame(rawDt, noRender) {
+  if (TAPE.play) {   // PLANET replay: the live game holds still underneath
+    tapeTick(rawDt);
+    if (!noRender) renderer.render(scene, camera);
+    return;
+  }
+  planetTick(rawDt);
+  if (PLANET.live && !TRAILER.on) {   // a phone that can't hold the shot at 60 drops resolution, not the effect
+    PLANET.slowEMA += (rawDt - PLANET.slowEMA) * 0.05;
+    if (PLANET.slowEMA > 1 / 45) PLANET.lowRes = true;
+  }
 
   // Bullet-time on impact: heavy slow-mo, then ramp back to normal speed.
   if (G.phase === 'crashed') {
@@ -7187,6 +7848,8 @@ function animate() {
     }
   }
 
+  tapeRecord(rawDt);
+  if (noRender) return;
   renderer.render(scene, camera);
   recFrame();
 }
@@ -7195,7 +7858,7 @@ function animate() {
 // GO
 // ============================================================================
 init();
-animate();
+if (TRAILER.on) trailerBoot(); else animate();
 console.log('STUNTMANIA \'76 — Build ' + BUILD_VERSION + ' — Ready.');
 </script>
 </body>
