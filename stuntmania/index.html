@@ -386,7 +386,7 @@
 </head>
 <body>
 
-<div id="version">STUNTMANIA '76 — Build 0.31.0</div>
+<div id="version">STUNTMANIA '76 — Build 0.32.0</div>
 
 <canvas id="canvas"></canvas>
 
@@ -570,9 +570,13 @@ rocketcar: "Z2xURgIAAAA8RwQA+BIAAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6ImdsVEYtVHJh
 // Build 0.31.0 —  Planet cam: the world wraps into a tiny planet (menu backdrop,
 //                 PLANET replay on the score card) and ?trailer=1, a stepped,
 //                 seeded, silent build for filming frame by frame.
+// Build 0.32.0 —  One run-up scheme: ▲ power, ▼ brake everywhere (the timing
+//                 venues start when you press ▲). Lorry: cab off to the side,
+//                 ride off the front. Barge: runoff deck, lower flood that fills
+//                 the whole basin, and a splashdown that sinks without a trace.
 // ============================================================================
 
-const BUILD_VERSION = '0.31.0';
+const BUILD_VERSION = '0.32.0';
 
 // ---------- TRAILER MODE (?trailer=1) ----------------------------------------
 // A filming build. The rAF loop never starts: window.__trailer.step(dt) runs
@@ -784,7 +788,7 @@ const VENUES = [
   { id: 'train',   name: 'FREIGHT LINE',  width: 0,   tag: 'TIMING',  seed: 1980, rampLen: 14, distMax: 65,  need: 'LAND THE NARROWS', kind: 'train' },
   { id: 'lorry',   name: 'THE LORRY',     width: 0,   tag: 'MOVING RAMP', seed: 1981, rampLen: 12, distMax: 0, need: 'LAND THE FREIGHT LINE', kind: 'lorry' },
   { id: 'wide',    name: 'THE WIDE SPOT', width: 55,  tag: 'CARS',    seed: 1977, rampLen: 20, distMax: 60,  need: 'LAND THE NARROWS' },
-  { id: 'barge',   name: 'FLOODED REACH', width: 110, tag: 'MOVING RAMP', seed: 1982, rampLen: 14, distMax: 80, need: 'LAND THE LORRY', kind: 'barge' },
+  { id: 'barge',   name: 'FLOODED REACH', width: 110, tag: 'MOVING RAMP', seed: 1982, rampLen: 14, distMax: 76, need: 'LAND THE LORRY', kind: 'barge' },
   { id: 'drop',    name: 'THE BIG DROP',  width: 130, tag: 'ROCKETS', seed: 1978, rampLen: 40, distMax: 110, need: 'LAND THE WIDE SPOT' },
 ];
 const venueIdx = id => VENUES.findIndex(v => v.id === id);
@@ -1757,7 +1761,7 @@ function planetEdgeLimit(x, z) {
 }
 function planetTessellate(mesh) {
   let g = mesh.geometry;
-  if (!g || g.groups.length > 1 || g.morphAttributes.position) return null;
+  if (!g || (g.groups.length > 1 && Array.isArray(mesh.material)) || g.morphAttributes.position) return null;   // one material: a box's face groups don't matter
   if (!g.boundingSphere) g.computeBoundingSphere();
   const sc = mesh.matrixWorld.getMaxScaleOnAxis();
   if (g.boundingSphere.radius * sc < 3) return null;                     // small things bend fine as they are
@@ -4742,8 +4746,8 @@ function updateTrain(dt) {
   setTrainBoard(G.phase === 'runup' || G.phase === 'airborne');
 }
 
-// The signal board: the open car slides toward the GO line; let go of the
-// throttle as it crosses. GO sits at your full-throttle travel time.
+// The signal board: the open car slides toward the GO line; hit the power
+// (▲) as it crosses and keep it pinned. GO sits at your full-throttle travel time.
 function setTrainBoard(show) {
   const el = document.getElementById('trainBoard');
   if (!el) return;
@@ -4932,8 +4936,8 @@ function buildTrain() {
 // The board on screen is the Freight Line's: the marker reaches GO when
 // letting go now puts you on the bullseye. It allows for the wind.
 // ============================================================================
-const LORRY = { RIM: 10, BED: 1.3, A: 2.2, VMAX: 12, HZ: 2.3, tGo: 1.5, bedLen: 13, group: null, honked: false };
-const BARGE = { RIM: 8, WATER: -10, DECK: 1.0, V: 3.2, HZ: 4.2, tDoor: 8, len: 17, group: null, ripples: [] };
+const LORRY = { RIM: 10, BED: 1.3, A: 2.2, VMAX: 12, HZ: 2.3, tGo: 1.5, bedLen: 13, TAIL: 3.2, RUN: 5, CABZ: -4.0, group: null, honked: false };
+const BARGE = { RIM: 8, WATER: -14, DECK: 1.0, V: 3.2, HZ: 4.2, tDoor: 8, len: 17, RUN: 11, group: null, ripples: [], fizz: null };
 const isLorryVenue = () => !!VENUES[G.venue] && VENUES[G.venue].kind === 'lorry';
 const isBargeVenue = () => !!VENUES[G.venue] && VENUES[G.venue].kind === 'barge';
 const isMoverVenue = () => isLorryVenue() || isBargeVenue();
@@ -4954,14 +4958,21 @@ function lorrySInv(s) {   // run time at which the lorry has travelled s metres
 }
 
 // What stands under (x, z) on a carrier, apart from the ramp itself
+// 0.32: a loader, not a tractor unit. The deck runs on past the ramp and drops
+// to the ground over a tail ramp at the front; the cab sits off to the side.
 function lorryPart(x, z) {
-  if (!isLorryVenue() || Math.abs(z - landLaneZ()) > LORRY.HZ) return null;
-  const r = x - landFaceX();
-  if (r >= -0.6 && r < LORRY.bedLen) return 'flatbed';
-  if (r >= LORRY.bedLen + 0.3 && r < LORRY.bedLen + 5.3) return 'cabroof';
+  if (!isLorryVenue()) return null;
+  const r = x - landFaceX(), dz = z - landLaneZ();
+  if (Math.abs(dz - LORRY.CABZ) <= 1.3 && r >= LORRY.bedLen - 5.6 && r < LORRY.bedLen - 0.6) return 'cabroof';
+  if (Math.abs(dz) > LORRY.HZ) return null;
+  if (r >= -0.6 && r < LORRY.bedLen + LORRY.TAIL) return 'flatbed';
   return null;
 }
-const lorryPartY = p => p === 'cabroof' ? LORRY.BED + 3.0 : LORRY.BED;
+function lorryPartY(p, x) {
+  if (p === 'cabroof') return LORRY.BED + 3.0;
+  const r = x === undefined ? 0 : x - landFaceX() - LORRY.bedLen;
+  return r > 0 ? LORRY.BED * Math.max(0, 1 - r / LORRY.TAIL) : LORRY.BED;   // the tail ramp down to the lot
+}
 function bargeDeckAt(x, z) {
   if (!isBargeVenue() || Math.abs(z - landLaneZ()) > BARGE.HZ) return null;
   const r = x - landFaceX();
@@ -5106,9 +5117,9 @@ function buildLorry() {
   if (LORRY.group) { scene.remove(LORRY.group); disposeGroup(LORRY.group); LORRY.group = null; }
   if (!isLorryVenue()) return;
   const S = rampShape(G.landingRampAngleDeg * Math.PI / 180, landingLen());
-  LORRY.bedLen = S.foot + 1.2;
+  LORRY.bedLen = S.foot + LORRY.RUN;                      // ramp, then a runoff deck
   const g = new THREE.Group(); g.name = 'lorry';
-  const L = LORRY.bedLen, B = LORRY.BED, W = LORRY.HZ * 2;
+  const L = LORRY.bedLen, B = LORRY.BED, W = LORRY.HZ * 2, T = LORRY.TAIL, CZ = LORRY.CABZ;
   const box = (sx, sy, sz, x, y, z, col) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), matPhong(col));
     m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
@@ -5119,29 +5130,39 @@ function buildLorry() {
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r * 0.45, 0.52, 8), matPhong(COL.chrome));
     hub.rotation.x = Math.PI / 2; hub.position.set(x, r, z); g.add(hub);
   };
-  // Lowboy trailer: deck, red side skirts with a cream stripe, tandem axles at the back
+  // Low deck the length of the ramp and its runoff, red skirts with a cream stripe
   box(L + 0.6, 0.35, W, (L - 0.6) / 2, B - 0.17, 0, COL.woodDark);
   for (const sd of [-1, 1]) {
     box(L + 0.6, 0.45, 0.12, (L - 0.6) / 2, B - 0.5, sd * (W / 2 - 0.05), COL.desertRed);
     box(L + 0.6, 0.1, 0.13, (L - 0.6) / 2, B - 0.4, sd * (W / 2 - 0.05), COL.cream);
   }
-  for (const wx of [0.9, 2.2]) for (const sd of [-1, 1]) wheel(wx, sd * (W / 2 - 0.4), 0.52);
+  // Tail ramp off the front: plank deck sloping to the lot, hazard stripes
+  const ang = Math.atan2(B, T), len = Math.hypot(B, T);
+  const tail = box(len, 0.2, W - 0.3, L + T / 2, B / 2 - 0.05, 0, COL.wood);
+  tail.rotation.z = -ang;
+  for (let i = 0; i < 3; i++) {
+    const st = box(0.35, 0.22, W - 0.3, 0, 0, 0, i % 2 ? COL.cream : COL.mustard);
+    const u = (i + 0.5) / 3;
+    st.position.set(L + T * u, B * (1 - u) + 0.02, 0); st.rotation.z = -ang;
+  }
+  for (const wx of [0.9, 2.2, L - 2.4]) for (const sd of [-1, 1]) wheel(wx, sd * (W / 2 - 0.4), 0.52);
   box(0.3, 0.3, W, -0.55, 0.55, 0, 0x222222);                                       // rear bumper
   for (const sd of [-1, 1]) box(0.08, 0.22, 0.4, -0.66, 0.6, sd * (W / 2 - 0.4), 0xC8301E);   // tail lights
-  box(1.4, 0.5, 1.4, L - 0.4, B - 0.6, 0, 0x333333);                                // gooseneck to the fifth wheel
-  // 1970s cab-over tractor: mustard with a red band, chrome grille, twin stacks
-  const cx = L + 0.3, C = COL.mustard;
-  box(5.0, 0.4, 2.5, cx + 2.5, 0.85, 0, 0x2A2A2A);                                  // chassis
-  box(2.6, 2.8, 2.5, cx + 3.6, 2.6, 0, C);                                          // cab
-  box(2.62, 0.5, 2.52, cx + 3.6, 2.1, 0, COL.desertRed);
-  box(0.06, 1.0, 2.1, cx + 4.92, 3.2, 0, 0x2E3A44);                                 // windscreen
-  for (const sd of [-1, 1]) box(1.2, 0.8, 0.06, cx + 4.0, 3.25, sd * 1.26, 0x2E3A44);   // side windows
-  box(0.08, 0.9, 1.8, cx + 4.93, 1.6, 0, COL.chrome);                               // grille
-  for (const sd of [-1, 1]) box(0.08, 0.28, 0.4, cx + 4.94, 1.15, sd * 0.85, COL.cream);   // headlights
-  box(0.3, 0.3, 2.6, cx + 5.0, 0.75, 0, COL.chrome);                                // bumper
-  box(2.5, 0.15, 2.5, cx + 3.6, 4.05, 0, COL.cream);                                // roof
-  for (const sd of [-1, 1]) box(0.22, 2.6, 0.22, cx + 2.15, 3.0, sd * 1.05, COL.chrome);   // stacks
-  for (const [wx, r] of [[cx + 0.8, 0.55], [cx + 1.9, 0.55], [cx + 4.1, 0.55]]) for (const sd of [-1, 1]) wheel(wx, sd * 1.1, r);
+  // 1970s cab off to the side, like an airport loader: mustard, red band, chrome
+  const cx = L - 3.1, C = COL.mustard;
+  const sg = Math.sign(CZ), aZ = Math.abs(CZ);   // far side from the camera, so the rider stays in view
+  box(1.4, 0.4, aZ - W / 2 + 0.6, cx, 0.9, sg * (W / 2 + (aZ - W / 2) / 2 - 0.3), 0x2A2A2A);   // outrigger to the deck
+  box(5.0, 0.4, 2.4, cx, 0.85, CZ, 0x2A2A2A);                                       // cab chassis
+  box(3.0, 2.8, 2.4, cx + 0.4, 2.6, CZ, C);                                          // cab
+  box(3.02, 0.5, 2.42, cx + 0.4, 2.1, CZ, COL.desertRed);
+  box(0.06, 1.0, 2.0, cx + 1.92, 3.2, CZ, 0x2E3A44);                                 // windscreen
+  for (const sd of [-1, 1]) box(1.4, 0.8, 0.06, cx + 0.6, 3.25, CZ + sd * 1.21, 0x2E3A44);   // side windows
+  box(0.08, 0.9, 1.7, cx + 1.93, 1.6, CZ, COL.chrome);                               // grille
+  for (const sd of [-1, 1]) box(0.08, 0.28, 0.4, cx + 1.94, 1.15, CZ + sd * 0.8, COL.cream);   // headlights
+  box(0.3, 0.3, 2.5, cx + 2.0, 0.75, CZ, COL.chrome);                                // bumper
+  box(2.9, 0.15, 2.4, cx + 0.4, 4.05, CZ, COL.cream);                                // roof
+  box(0.22, 2.6, 0.22, cx - 1.2, 3.0, CZ - sg * 1.0, COL.chrome);                         // stack
+  for (const wx of [cx - 1.6, cx + 1.4]) for (const sd of [-1, 1]) wheel(wx, CZ + sd * 1.05, 0.55);
   scene.add(g);
   LORRY.group = g;
   placeCarrier();
@@ -5151,9 +5172,11 @@ function buildLorry() {
 function buildBargeArena() {
   buildCanyon();
   buildTopDressing();
-  // The flood: one sheet of muddy turquoise from wall to wall, a long way up and down the gulch
+  // The flood: one sheet of muddy turquoise over the whole basin. Everything below
+  // the mesa tops is under it — the gorge, the side gully, the far flats — so no
+  // dry canyon shows round the corner (or on the planet).
   const W = CANYON_WIDTH;
-  const water = new THREE.Mesh(new THREE.BoxGeometry(W + 6, 1.0, 1400), matPhong(0x4E9A92));
+  const water = new THREE.Mesh(new THREE.BoxGeometry(2400, 1.0, 2400), matPhong(0x4E9A92));
   water.position.set(W / 2, BARGE.WATER - 0.5, -250); water.receiveShadow = true; scene.add(water);
   BARGE.ripples = [];
   const rr = mulberry32(1982);
@@ -5167,7 +5190,7 @@ function buildBarge() {
   if (BARGE.group) { scene.remove(BARGE.group); disposeGroup(BARGE.group); BARGE.group = null; }
   if (!isBargeVenue()) return;
   const S = rampShape(G.landingRampAngleDeg * Math.PI / 180, landingLen());
-  BARGE.len = S.foot + 3.4;
+  BARGE.len = S.foot + BARGE.RUN;      // the ramp, then a runoff deck to pull up on
   const g = new THREE.Group(); g.name = 'barge';
   const L = BARGE.len, Wd = BARGE.HZ * 2, y0 = BARGE.WATER, D = BARGE.DECK;
   const box = (sx, sy, sz, x, y, z, col) => {
@@ -5203,6 +5226,42 @@ function spawnSplash(x, y, z, n) {
     scene.add(dot); dustParticles.push(dot);
   }
 }
+// Splashdown (0.32): straight in and gone. A plume, a ring of spray, then
+// bubbles coming up for a couple of seconds. No bounce, no bobbing.
+function splashdown() {
+  const x = G.posX, z = G.zPos, y = BARGE.WATER;
+  if (vehicleGroup) vehicleGroup.visible = false;
+  if (SIM) return;
+  for (let i = 0; i < 46; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.random();
+    const big = i < 16;
+    const dot = new THREE.Mesh(new THREE.BoxGeometry(big ? 0.55 : 0.32, big ? 0.55 : 0.32, big ? 0.55 : 0.32),
+      new THREE.MeshBasicMaterial({ color: i % 3 ? 0xE6F0EA : 0x9CCFC4, transparent: true, opacity: 0.9, fog: true }));
+    dot.position.set(x + Math.cos(a) * r * 0.8, y + 0.1, z + Math.sin(a) * r * 0.8);
+    const up = big ? 11 + Math.random() * 7 : 4 + Math.random() * 5, out = big ? 1.5 : 4 + Math.random() * 4;
+    dot.userData = { life: 0, maxLife: 1.1 + Math.random() * 0.6, vy: up, vx: Math.cos(a) * out + G.vx * 0.15, vz: Math.sin(a) * out, g: 16 };
+    scene.add(dot); dustParticles.push(dot);
+  }
+  BARGE.fizz = { x, z, t: 0, acc: 0 };
+}
+function updateFizz(dt) {
+  const F = BARGE.fizz;
+  if (!F) return;
+  F.t += dt;
+  if (F.t > 3.2) { BARGE.fizz = null; return; }
+  F.z += BARGE.V * 0.6 * dt;                                  // the current takes it
+  F.acc += dt * (F.t < 1.2 ? 26 : 26 * Math.max(0, 1 - (F.t - 1.2) / 2));
+  while (F.acc >= 1) {
+    F.acc -= 1;
+    const s = 0.12 + Math.random() * 0.22;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(s, s, s),
+      new THREE.MeshBasicMaterial({ color: 0xEAF6F0, transparent: true, opacity: 0.85, fog: true }));
+    b.position.set(F.x + (Math.random() - 0.5) * 1.6, BARGE.WATER - 0.3, F.z + (Math.random() - 0.5) * 1.6);
+    b.userData = { life: 0, maxLife: 0.5 + Math.random() * 0.5, vy: 0.9 + Math.random() * 0.8, vx: (Math.random() - 0.5) * 0.3, vz: BARGE.V * 0.6, g: -0.6 };
+    scene.add(b); dustParticles.push(b);
+  }
+}
+
 // Wreckage in the river: the rider bobs and drifts, the rest goes to the bottom
 function waterDebris(d, dt) {
   const p = d.mesh.position;
@@ -5935,6 +5994,7 @@ function startLaunch() {
   document.body.classList.toggle('noboost', !(VEHICLE_DEFS[G.vehicleIdx].boost > 0));
   // Freight Line: held at the line until you rev and let go
   G.hold = (timingVenue() && !SIM) ? 'wait' : null;
+  BARGE.fizz = null;
   G.releaseT = undefined; G.revT = 0; G.recStarted = false;
   G.trainLine = 'none'; G.trainMiss = 99; G.splatOnTrain = false;
   if (isTrainVenue() && !SIM) startTrain();
@@ -5970,7 +6030,7 @@ function startLaunch() {
   document.getElementById('hud').classList.remove('hidden');
   document.getElementById('scorecard').classList.remove('show');
   document.getElementById('runupHint').innerHTML = G.hold
-    ? '▲ HOLD TO REV · LET GO TO LAUNCH<small>' + (isLorryVenue() ? 'CATCH THE LORRY AS IT PULLS AWAY' : isBargeVenue() ? 'TIME IT FOR THE BARGE' : 'TIME IT FOR THE OPEN BOXCAR') + '</small>'
+    ? '▲ POWER ON THE SIGNAL · ▼ BRAKE<small>' + (isLorryVenue() ? 'CATCH THE LORRY AS IT PULLS AWAY' : isBargeVenue() ? 'TIME IT FOR THE BARGE' : 'TIME IT FOR THE OPEN BOXCAR') + '</small>'
     : '▲ HOLD TO THROTTLE<small>◀ ▶ STEER</small>';
   document.getElementById('runupHint').classList.toggle('show', !G.quickRun);
   if (!G.quickRun && !G.hold && !SIM) recStart();   // classic: record the whole run
@@ -5988,9 +6048,9 @@ function updateRunup(dt) {
   const coastDecel  = def.maxSpeed * 0.5;
 
   if (G.hold === 'wait' || G.hold === 'rev') {
-    // HELD START — rev against the brake; the moment you let go, you're off.
-    if (keys.up) { G.hold = 'rev'; G.revT += dt; G.playerActed = true; }
-    else if (G.hold === 'rev') { G.hold = 'go'; G.releaseT = isMoverVenue() ? MOV.t : TRAIN.t; SFX.click(); }
+    // WAITING AT THE LINE — the same controls as everywhere: press ▲ for power
+    // (the signal board says when), ▼ brakes once you're rolling.
+    if (keys.up) { G.hold = 'go'; G.releaseT = isMoverVenue() ? MOV.t : TRAIN.t; G.playerActed = true; SFX.click(); }
     if (G.hold !== 'go') {
       const sx = -RAMP_LEN * Math.cos(G.rampAngleRad) - RUNWAY_LEN;
       const shake = G.hold === 'rev' ? 1 : 0;
@@ -6001,7 +6061,7 @@ function updateRunup(dt) {
     }
   }
   if (G.hold === 'go' && G.releaseT !== undefined && !G.recStarted) { G.recStarted = true; recStart(); }
-  const autoThrottle = G.hold === 'go' && !keys.down;   // once released it's flat out; ▼ still brakes
+  const autoThrottle = false;   // 0.32: no auto throttle; ▲ is power and ▼ is brake at every venue
   if (G.meter === 'swing') {
     G.meterT += dt; G.runupSpeed = 0;
     if (!SIM) drawMeter();
@@ -6286,7 +6346,7 @@ function getGroundAt(x, z) {
       const L = landingRampLocal(x);
       if (x >= L.faceX && x < L.faceX + L.S.foot && inLandLane(z)) return landBaseY() + rampYAt(L.S, L.xl);
       const lp = lorryPart(x, z);
-      if (lp) return lorryPartY(lp);
+      if (lp) return lorryPartY(lp, x);
     }
     return 0;                          // flat lot everywhere else
   }
@@ -6568,9 +6628,9 @@ function finishJump(where) {
     } else {
       // Far side (ramp face, plateau) and the yard: the bike bursts into
       // chunks and the rider ragdolls. The canyon floor keeps the classic scatter.
-      disassemble(vehicleGroup, G.crashType === 'plateau' ? 'explode' : 'scatter');
+      if (G.crashType === 'water') splashdown(); else disassemble(vehicleGroup, G.crashType === 'plateau' ? 'explode' : 'scatter');
       SFX.engineStop('cut');
-      SFX.crash();
+      if (G.crashType === 'water') { SFX.splash && SFX.splash(); } else SFX.crash();
     }
   } else {
     SFX.land();
@@ -6765,6 +6825,7 @@ function spawnSmoke(x, y) {
 }
 
 function updateParticles(dt) {
+  updateFizz(dt);
   for (let i = dustParticles.length - 1; i >= 0; i--) {
     const d = dustParticles[i];
     d.userData.life += dt;
@@ -7742,11 +7803,16 @@ function frame(rawDt, noRender) {
         wheelie = G.landPitch * (1 - ramp) + amp * Math.sin(t * 13) * decay;
         weave = 0.3 * Math.sin(t * 9.5) * decay * (fw ? 0.3 : 1);
       }
-      if (isMoverVenue() && !G.bounceDoom) {
-        // Carried off: ride down the ramp onto the deck, stop, and let the carrier take you away
-        G.rideV *= Math.exp(-0.75 * dt);
-        const stopX = landFaceX() + landingRampLocal(G.posX).S.foot + (isLorryVenue() ? 0.8 : 1.4);
-        G.posX = Math.min(G.posX + (G.rideV + MOV.vx) * dt, stopX);
+      if (isLorryVenue() && !G.bounceDoom) {
+        // Down the ramp, along the deck, off the tail ramp and away across the lot
+        const onDeck = G.posX - landFaceX() < LORRY.bedLen + LORRY.TAIL;
+        G.rideW = onDeck ? 8 + MOV.vx : (G.rideW || 8) + (8 - (G.rideW || 8)) * Math.min(1, dt * 1.2);
+        G.posX += G.rideW * dt;
+      } else if (isBargeVenue() && !G.bounceDoom) {
+        // Run out along the deck and pull up before the bow; the barge carries you off
+        const stopX = landFaceX() + BARGE.len - 3.2;
+        G.rideV = Math.min(G.rideV, Math.sqrt(2 * 3.2 * Math.max(0, stopX - G.posX)));
+        G.posX = Math.min(G.posX + G.rideV * dt, stopX);
         G.zPos += MOV.vz * dt;
       } else G.posX += 8 * dt;  // ride off along the far side
 
@@ -7757,7 +7823,9 @@ function frame(rawDt, noRender) {
       const onRampLane = inLandLane(G.zPos);
       const onSlope = onRampLane && G.posX >= LR.faceX && G.posX < LR.faceX + LR.S.foot;
       const slopeBlend = Math.min(1, G.celebrateTimer / 0.2);
-      const slopeTilt = onSlope ? -rampSlopeAt(LR.S, LR.xl) * slopeBlend : 0;
+      const tailR = isLorryVenue() ? G.posX - landFaceX() - LORRY.bedLen : -1;
+      const slopeTilt = onSlope ? -rampSlopeAt(LR.S, LR.xl) * slopeBlend
+        : (tailR >= 0 && tailR < LORRY.TAIL && onRampLane) ? -Math.atan2(LORRY.BED, LORRY.TAIL) : 0;
 
       const surfaceY = getGroundAt(G.posX, G.zPos);
       // Landing bounce: ballistic hops off the surface, each about half the last
