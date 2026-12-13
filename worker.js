@@ -16,7 +16,7 @@ var g=(L.pathname.split('/')[1]||'home').slice(0,24),pid=S.getItem('kg_pid');
 if(!pid){pid=id();S.setItem('kg_pid',pid);}
 var vk='kg_v_'+g,v=(+S.getItem(vk)||0)+1;S.setItem(vk,String(v));
 var clean=function(x){return String(x||'').replace(/[^A-Za-z0-9_.-]/g,'').slice(0,40);};
-var r=clean(q.get('r')||q.get('utm_campaign')),src=clean(q.get('utm_source'));
+var r=clean(q.get('src')||q.get('r')||q.get('utm_campaign')),src=clean(q.get('utm_source'));
 if(!src&&document.referrer){try{var rh=new URL(document.referrer).hostname.replace(/^www\\./,'');if(!/khalifa\\.games$/.test(rh))src=clean(rh);}catch(e){}}
 if(r)S.setItem('kg_fr',S.getItem('kg_fr')||r);
 var fr=S.getItem('kg_fr')||'',sid=id(),act=0,played=0,lastIn=-1e9;
