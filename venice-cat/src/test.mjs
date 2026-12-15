@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const three = fs.readFileSync(path.join(here, 'node_modules/three/build/three.module.js'));
+const three = fs.readFileSync(path.join(here, 'node_modules/three/build/three.module.min.js'));
 const args = process.argv.slice(2), which = args.find(a => !a.startsWith('--')) || 'all', shots = args.includes('--shots'), overview = args.includes('--overview');
 const outDir = process.env.OUT ? path.join(here, process.env.OUT) : path.join(here, '..');
 const shotDir = process.env.OUT ? outDir : path.join(here, '.tmp'); fs.mkdirSync(shotDir, { recursive: true });
@@ -18,7 +18,7 @@ const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bi
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1.5 });
 const p = await ctx.newPage();
 const logs = []; p.on('console', m => { if (!/ReadPixels|GPU stall/.test(m.text())) logs.push(m.type() + ': ' + m.text()); }); p.on('pageerror', e => logs.push('PAGEERROR ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
-await p.route('**/three.module.js', r => r.fulfill({ body: three, contentType: 'application/javascript' }));
+await p.route('**/three.module.min.js', r => r.fulfill({ body: three, contentType: 'application/javascript' }));
 await p.goto('file://' + outDir + '/index.html?test');
 try { await p.waitForFunction(() => window.VC, null, { timeout: 20000 }); } catch (e) { console.log('GAME DID NOT START'); console.log(logs.join('\n')); await b.close(); process.exit(1); }
 await p.evaluate(() => { window.requestAnimationFrame = () => 0; VC.CONFIG.lens.minFps = 0; });

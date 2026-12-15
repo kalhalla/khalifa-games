@@ -358,7 +358,10 @@ function dec_flush() {
 }
 /* decals. Every colour is a multiplier; dec_ONE (white) leaves the ground as it is. Safe to call after the first frame (then they do nothing). */
 const dec_ONE = [1, 1, 1], dec_AO = [0.66, 0.63, 0.62], dec_AO2 = [0.78, 0.76, 0.75], dec_DAMP = [0.75, 0.745, 0.72], dec_MOSS = [0.5, 0.68, 0.32];
-function dec_isLand(x, z) { const B = L.bounds; return (x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1) ? !inWater(x, z) : L.outside !== 'water'; }
+// Beyond the district: is (x, z) water? All of it where the level says outside: 'water'. Otherwise a canal that reaches the edge of the
+// district carries on past it, so a wide screen never shows a canal stopping dead against bare ground.
+function outWet(x, z) { if (L.outside === 'water') return true; const B = L.bounds; return inWater(clamp(x, B.x0 + 0.05, B.x1 - 0.05), clamp(z, B.z0 + 0.05, B.z1 - 0.05)); }
+function dec_isLand(x, z) { const B = L.bounds; return (x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1) ? !inWater(x, z) : !outWet(x, z); }
 function dec_dv(P, c) { dec_D.p.push(P[0], P[1], P[2]); dec_D.c.push(c[0], c[1], c[2]); }
 function dec_dq(A, B, C, D, ca, cb, cc, cd) { if (!dec_D) return; dec_dv(A, ca); dec_dv(B, cb); dec_dv(C, cc); dec_dv(A, ca); dec_dv(C, cc); dec_dv(D, cd); }
 // a band along the edge a -> b that fades to nothing wd away on the (nx, nz) side
@@ -960,10 +963,10 @@ function buildGround() {
   const B = L.bounds, xs = new Set([B.x0, B.x1]), zs = new Set([B.z0, B.z1]), OUT = 40;
   for (const w of waters) { xs.add(clamp(w.x0, B.x0, B.x1)); xs.add(clamp(w.x1, B.x0, B.x1)); zs.add(clamp(w.z0, B.z0, B.z1)); zs.add(clamp(w.z1, B.z0, B.z1)); }
   const X = [B.x0 - OUT, ...[...xs].sort((a, b) => a - b), B.x1 + OUT], Z = [B.z0 - OUT, ...[...zs].sort((a, b) => a - b), B.z1 + OUT], pos = [], uv = [], nrm = [], col = [], idx = [];
-  const NX = X.length - 1, NZ = Z.length - 1, outW = L.outside === 'water';
+  const NX = X.length - 1, NZ = Z.length - 1; waterOut.length = 0;
   const outer = (i, j) => i === 0 || j === 0 || i === NX - 1 || j === NZ - 1;
-  const wet = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ && (outer(i, j) ? outW : inWater((X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2));
-  const land = (x, z) => (x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1) ? !inWater(x, z) : !outW;
+  const wet = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ && (outer(i, j) ? outWet((X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2) : inWater((X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2));
+  const land = dec_isLand;
   const near = (x, z) => (land(x - 0.02, z - 0.02) || land(x + 0.02, z - 0.02) || land(x - 0.02, z + 0.02) || land(x + 0.02, z + 0.02)) ? 0 : 1;
   // how far dry land runs from (x, z) towards (nx, nz), up to max: decals must not hang out over a canal
   const reach = (x, z, nx, nz, max) => { let d = 0; while (d < max - 1e-6 && land(x + nx * (d + 0.2), z + nz * (d + 0.2))) d += 0.2; return Math.min(d, max); };
@@ -975,13 +978,17 @@ function buildGround() {
     const x0 = X[i], x1 = X[i + 1], z0 = Z[j], z1 = Z[j + 1], out = outer(i, j);
     if (wet(i, j)) {                                   // water, darker in a band against whatever bounds it (the water part draws it)
       const bx = Math.min(0.55, (x1 - x0) / 3), bz = Math.min(0.55, (z1 - z0) / 3), xa = [x0, x0 + bx, x1 - bx, x1], za = [z0, z0 + bz, z1 - bz, z1], S = (a, c) => (a === 0 || a === 3 || c === 0 || c === 3) ? near(xa[a], za[c]) : 1;
+      if (out) waterOut.push({ x0, x1, z0, z1 });
       for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) dec_wq([xa[a], wy, za[c]], [xa[a], wy, za[c + 1]], [xa[a + 1], wy, za[c + 1]], [xa[a + 1], wy, za[c]], S(a, c), S(a, c + 1), S(a + 1, c + 1), S(a + 1, c));
       continue;
     }
     const sides = [[wet(i - 1, j), 'w'], [wet(i + 1, j), 'e'], [wet(i, j - 1), 'n'], [wet(i, j + 1), 's']];
     if (out) {                                         // the land beyond the district, and its bank
-      dec_quad(G, [x0, -0.02, z0], [x0, -0.02, z1], [x1, -0.02, z1], [x1, -0.02, z0], um);
-      for (const [wt, sd] of sides) if (wt) { if (sd === 'w') dec_wall(G, x0, z1, x0, z0, wy - 0.05, -0.02, dec_QUAY, dec_ONE, -z1); else if (sd === 'e') dec_wall(G, x1, z0, x1, z1, wy - 0.05, -0.02, dec_QUAY, dec_ONE, z0); else if (sd === 'n') dec_wall(G, x1, z0, x0, z0, wy - 0.05, -0.02, dec_QUAY, dec_ONE, -x1); else dec_wall(G, x0, z1, x1, z1, wy - 0.05, -0.02, dec_QUAY, dec_ONE, x0); }
+      // paved like the district itself (it was one flat colour, which a wide screen showed as bare ground)
+      { const nx = Math.max(1, Math.ceil((x1 - x0) / 2.5)), nz = Math.max(1, Math.ceil((z1 - z0) / 2.5)), o = pos.length / 3;
+        for (let a = 0; a <= nx; a++) for (let c = 0; c <= nz; c++) { const x = x0 + (x1 - x0) * a / nx, z = z0 + (z1 - z0) * c / nz; pos.push(x, 0, z); nrm.push(0, 1, 0); uv.push(x / 8, z / 8); tone(x, z); }
+        for (let a = 0; a < nx; a++) for (let c = 0; c < nz; c++) { const q = o + a * (nz + 1) + c; idx.push(q, q + 1, q + nz + 2, q, q + nz + 2, q + nz + 1); } }
+      for (const [wt, sd] of sides) if (wt) { if (sd === 'w') dec_wall(G, x0, z1, x0, z0, wy - 0.05, 0, dec_QUAY, dec_ONE, -z1); else if (sd === 'e') dec_wall(G, x1, z0, x1, z1, wy - 0.05, 0, dec_QUAY, dec_ONE, z0); else if (sd === 'n') dec_wall(G, x1, z0, x0, z0, wy - 0.05, 0, dec_QUAY, dec_ONE, -x1); else dec_wall(G, x0, z1, x1, z1, wy - 0.05, 0, dec_QUAY, dec_ONE, x0); }
       continue;
     }
     { const nx = Math.max(1, Math.ceil((x1 - x0) / 1.25)), nz = Math.max(1, Math.ceil((z1 - z0) / 1.25)), o = pos.length / 3;
@@ -1034,7 +1041,8 @@ function buildGround() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   const landM = new THREE.Mesh(g, groundMat); landM.receiveShadow = true; levelGroup.add(landM);
-  (L.ground || []).forEach(dec_patch);
+  // a patch laid wholly beyond the district over what is now open water (older districts painted the far side of an edge canal that way) is left out
+  (L.ground || []).filter(p => { const B = L.bounds, out = p.x1 <= B.x0 || p.x0 >= B.x1 || p.z1 <= B.z0 || p.z0 >= B.z1; return !(out && outWet((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2)); }).forEach(dec_patch);
   // where walls meet the ground: a contact shadow, and under north walls, where the sun never reaches, a broad damp one
   const SHADE = [0.78, 0.795, 0.75];
   for (const b of (L.buildings || [])) for (const [ax, az, bx, bz, nx, nz, wd, c] of [[b.x0, b.z1, b.x1, b.z1, 0, 1, 0.55, dec_AO], [b.x1, b.z0, b.x0, b.z0, 0, -1, 1.5, SHADE], [b.x1, b.z1, b.x1, b.z0, 1, 0, 0.5, dec_AO], [b.x0, b.z0, b.x0, b.z1, -1, 0, 0.5, dec_AO]]) {
@@ -1043,7 +1051,7 @@ function buildGround() {
   }
   // a bricola or two out in open water, clear of every boat's way and with only water behind it
   if (L.bricole !== false) {
-    const wetAt = (x, z) => (x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1) ? inWater(x, z) : (outW && x > B.x0 - 3 && x < B.x1 + 3 && z > B.z0 - 3 && z < B.z1 + 1), put = [];
+    const wetAt = (x, z) => (x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1) ? inWater(x, z) : (L.outside === 'water' && x > B.x0 - 3 && x < B.x1 + 3 && z > B.z0 - 3 && z < B.z1 + 1), put = [];
     for (let x = B.x0 - 2.2; x < B.x1 + 2.2 && put.length < 2; x += 1.3) for (let z = B.z0 - 2.2; z < B.z1 + 0.5 && put.length < 2; z += 1.3) {
       const cx = x + dec_h(x, z, 76) * 0.8, cz = z + dec_h(x, z, 77) * 0.8;
       if (dec_h(x, z, 78) > 0.4 || ![[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, -2.5], [1, 1], [-1, 1], [1, -1], [-1, -1], [0.8, -2.2], [-0.8, -2.2]].every(o => wetAt(cx + o[0], cz + o[1])) || !dec_clear(cx - 1.2, cx + 1.2, cz - 1.2, cz + 1.2) || put.some(q => Math.hypot(q[0] - cx, q[1] - cz) < 7)) continue;

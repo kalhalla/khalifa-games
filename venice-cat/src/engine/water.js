@@ -187,7 +187,8 @@ function wat_inView() {
   wat_frustum.setFromProjectionMatrix(wat_m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const y = W.waterY;
   for (let i = 0; i < waters.length; i++) { const w = waters[i]; wat_bx.min.set(w.x0, y - 0.01, w.z0); wat_bx.max.set(w.x1, y + 0.01, w.z1); if (wat_frustum.intersectsBox(wat_bx)) return true; }
-  return L.outside === 'water' && wat_frustum.intersectsBox(wat_all);
+  for (let i = 0; i < waterOut.length; i++) { const w = waterOut[i]; wat_bx.min.set(w.x0, y - 0.01, w.z0); wat_bx.max.set(w.x1, y + 0.01, w.z1); if (wat_frustum.intersectsBox(wat_bx)) return true; }
+  return false;
 }
 // level 2: the mirror, every frame
 function wat_mirror() {

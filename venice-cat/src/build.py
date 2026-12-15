@@ -28,5 +28,5 @@ open(target, 'w', encoding='utf-8').write(html)
 # the module script on its own, with a bare import, so `node --check` can syntax-check it
 mod = re.findall(r'<script type="module">(.*?)</script>', src, re.S)[0]
 chk = os.path.join(here, out or '.tmp', 'engine.check.mjs'); os.makedirs(os.path.dirname(chk), exist_ok=True)
-open(chk, 'w', encoding='utf-8').write(re.sub(r"from 'https://cdn\.jsdelivr\.net/npm/three@[^']+'", "from 'three'", mod))
+open(chk, 'w', encoding='utf-8').write(mod.replace("from './three.module.min.js'", "from 'three'"))
 print('built', os.path.relpath(target, here), len(html), 'bytes; districts:', [os.path.basename(n) for n in names])

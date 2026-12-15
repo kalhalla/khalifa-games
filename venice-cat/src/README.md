@@ -42,3 +42,12 @@ the button cycles it by hand. `BASELINE_COST.txt` holds the v0.6 figures at high
 
 ## v0.7
 An eighth part, `engine/cat_fur.js`: shell fur over the cat (8 shells close up, 3 at game distance at high quality; half at medium; none at low) plus fur shading at every level. Shells sit on camera layer 1 so the water's mirror does not draw them.
+
+## v0.8: the desktop (jam) build, branch `venice-cat-jam`
+Everything here applies only when the window is wider than it is tall; a portrait phone plays as v0.7 did.
+- **Three.js is shipped beside the game** (`../three.module.min.js`, r160) and nothing is fetched from another server. The game is now two files. Opening `index.html` straight from disk no longer works (browsers block module imports from `file://`); serve the folder instead, e.g. `python3 -m http.server` in `venice-cat/`.
+- **Camera.** `CONFIG.cam.distWide` (32) replaces `dist` (40), so the cat is larger. A district's `cam` limits are still written for a portrait phone; the engine moves them so a wide picture stops at the same edges of the world. The view leans towards the loot, or the getaway once the loot is carried (`lean`, `leanMax`). A district opens on its loot for `introSecs`, then glides to the cat; any key or click cuts that short.
+- **Beyond the bounds.** A canal that reaches the edge of a district carries on past it (`outWet` in `engine/decor.js`); the land out there is paved like the district; `outskirts()` in `engine.src.html` builds houses with no collision against the north, west and east edges and a low row set back from the south. `outskirts: false` on a level turns the houses off. A ground patch lying wholly outside the bounds over what is now water is not drawn (district 5 used one as painted water).
+- **Keys.** WASD or arrows walk. Space grabs the loot if in reach, else bats the prop in front, else pounces ahead. A controls line shows for the first quarter of a minute on a device with a mouse.
+- **Debug text** (version, frame rate) shows only with `?test`.
+- Cost at 1920x1080, start view, high quality (triangles / draw calls): pesce 114,410 / 105, salumi 149,788 / 151, gondole 172,474 / 311, rialto 120,472 / 193, palazzo 105,178 / 117, carnevale 117,144 / 210. Measured in software rendering; frame rate on a real desktop is not known.

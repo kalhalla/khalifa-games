@@ -12,12 +12,12 @@ const a = 'headless = true; ptr.bot = true;', b = 'while (n-- > 0) { update(1 / 
 if (!s.includes(a) || !s.includes(b)) { console.log('this build has no bot loop to hook'); process.exit(1); }
 s = s.replace(a, 'headless = !window.__film; ptr.bot = true;').replace(b, 'while (n-- > 0) { update(1 / 60); if (window.__film) window.__film(); if (until');
 const tmp = path.join(os.tmpdir(), 'vc_film_' + process.pid + '.html'); fs.writeFileSync(tmp, s);
-const three = fs.readFileSync(new URL('../node_modules/three/build/three.module.js', import.meta.url), 'utf8');
+const three = fs.readFileSync(new URL('../node_modules/three/build/three.module.min.js', import.meta.url), 'utf8');
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 const br = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
 const p = await (await br.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: 1 })).newPage();
 p.on('pageerror', e => console.log('PAGEERROR', e.message));
-await p.route('**/three.module.js', r => r.fulfill({ body: three, contentType: 'application/javascript' }));
+await p.route('**/three.module.min.js', r => r.fulfill({ body: three, contentType: 'application/javascript' }));
 await p.goto('file://' + tmp + '?test'); await p.waitForFunction(() => window.VC, null, { timeout: 30000 });
 await p.evaluate(() => { window.requestAnimationFrame = () => 0; VC.CONFIG.lens.minFps = 0; if (VC.setQuality) VC.setQuality(2); });
 await p.evaluate(i => VC.loadLevel(i), +lvl - 1);
