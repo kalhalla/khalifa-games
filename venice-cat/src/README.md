@@ -60,3 +60,7 @@ On a landscape screen at load (`rig_HI`), people, dogs, pigeons, props and stree
 - **Roof shapes.** Roofs are still flat planes the cat walks on. Each face now has its own baked light, and about half the gabled roofs are drawn hipped (ends turned down, hip ridges to the corners). `hip: true` or `hip: false` on a building forces it.
 - **Water.** Darker body colours at every hour (`wat_SKY`), wavelets about two and a half times as fast and a little steeper, a visible swell, and crests lighter than troughs.
 - **Light.** The day sun stands at 31 degrees (was 49) with less sky and fill light; gold has a little less sky light. Shadows are longer and deeper. The automatic sun fit in `lit_pickSun` still moves the sun where a district would be left in shade.
+
+## v0.8.3: the walk, and a pixel cap
+- **Walk.** Strides are longer and slower (`stepTime` 0.26, `stepTimeFast` 0.14, `stepMin` 0.12), paws stay low (`stepLift` 0.055), the spine bends more and sways (`spineStiff` 6.5, `sway` 0.042), the back rides lower with less bounce, and starts and turns are gentler (`accel` 9, `turnRate` 10). Top speed is unchanged at 3.1: at 2.6 the bot could no longer finish district 2. Keys now walk at `keyWalk` (0.68) of top speed and Shift runs.
+- **Pixel cap.** `CONFIG.maxPixels` (2.4 million) limits how many pixels are drawn; a Retina laptop was drawing up to four times that.

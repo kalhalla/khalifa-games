@@ -46,7 +46,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2a2622;touch-action:n
 <button class="btn" id="next" hidden>Next district</button>
 <div id="card"><div id="cardName"></div><div id="cardIntro"></div></div>
 <div id="mapPanel" hidden><div id="mapTitle">Venice</div><div id="mapList"></div><button class="btn" id="restart">Restart this district</button></div>
-<div id="hint"><b>WASD</b> or hold the mouse to walk &nbsp;·&nbsp; <b>Click</b> to pounce &nbsp;·&nbsp; <b>Space</b> to grab, bat or jump</div>
+<div id="hint"><b>WASD</b> or hold the mouse to walk &nbsp;·&nbsp; <b>Click</b> to pounce &nbsp;·&nbsp; <b>Shift</b> to run &nbsp;·&nbsp; <b>Space</b> to grab, bat or jump</div>
 <div id="ver"></div>
 <div id="err"></div>
 <script>
@@ -63,8 +63,9 @@ import * as THREE from './three.module.min.js';   // three r160, shipped beside 
    Every tunable number lives here.
    ============================================================ */
 const CONFIG = {
-  version: '0.8.2',
+  version: '0.8.3',
   maxPixelRatio: 2,
+  maxPixels: 2.4e6,    // the picture is never drawn with more pixels than this (a 1080p screen is 2.1 million): a Retina laptop asked for up to 8 million
   audio: { volume: 0.5 },
   cam: {
     fov: 16,            // long lens
@@ -92,10 +93,11 @@ const CONFIG = {
   world: { waterY: -0.6, gravity: 18 },
   cat: {
     start: [0.5, 4.2],
-    walkSpeed: 3.1, accel: 14, turnRate: 14,
+    walkSpeed: 3.1, accel: 9, turnRate: 10,   // v0.8.3: gentler starts and turns (accel and turnRate were 14)
     radius: 0.2, step: 0.3, headroom: 0.6,   // the cat fits under anything at least `headroom` above its feet
     stopDist: 0.2, slowDist: 1.3,
-    stride: 4.6
+    keyWalk: 0.68,      // share of walkSpeed the keys give without Shift (the mouse sets speed by how far ahead it is held)
+    stride: 3.3
   },
   slink: {               // the cat's body: a spine chain with planted paws, wearing the Meshy model as a skin
     // measured from the model (model scale 0.68); change these only with a new model
@@ -104,15 +106,15 @@ const CONFIG = {
     hipWidthF: 0.0517, hipWidthH: 0.0592, footFwdF: 0.0272, footFwdH: -0.0238,
     upper: 0.2133, lower: 0.2133, tailLink: 0.0847, headReach: 0.1496, headLift: 0.1768,
     // feel
-    spineStiff: 9,        // how fast the body straightens behind the chest; lower = bendier
+    spineStiff: 6.5,        // how fast the body straightens behind the chest; lower = bendier
     airStiff: 4,
     heightRate: 16,
-    runH: 0.385, stalkH: 0.282,                // back height running and creeping (standing is standH)
+    runH: 0.368, stalkH: 0.282,                // back height running and creeping (standing is standH)
     stalkBelow: 0.6,      // creeps low under this fraction of full speed (thumb close to the cat)
-    sway: 0.02,           // side-to-side shoulder roll
-    gallop: 0.03,         // spine flex at full speed
-    stepTime: 0.16, stepTimeFast: 0.085, stepLift: 0.08, stepMin: 0.09,
-    tailStiff: 5, tailSway: 0.45,
+    sway: 0.042,           // side-to-side shoulder roll
+    gallop: 0.016,         // spine flex at full speed
+    stepTime: 0.26, stepTimeFast: 0.14, stepLift: 0.055, stepMin: 0.12,   // longer, slower strides with the paws kept low
+    tailStiff: 4.2, tailSway: 0.6,
     sitAfter: 1.3,        // seconds of standing still before the cat sits
     scareTime: 1.6        // arched back and bottlebrush tail after the broom
   },
@@ -850,7 +852,7 @@ function updateCat(dt) {
         if (d > C.stopDist) { const sp = C.walkSpeed * clamp(d / C.slowDist, 0.3, 1); wx = dx / d * sp; wz = dz / d * sp; }
       } else {
         const kx = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0), kz = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
-        if (kx || kz) { const d = Math.hypot(kx, kz); wx = kx / d * C.walkSpeed; wz = kz / d * C.walkSpeed; }
+        if (kx || kz) { const d = Math.hypot(kx, kz), sp = C.walkSpeed * (keys.ShiftLeft || keys.ShiftRight ? 1 : C.keyWalk); wx = kx / d * sp; wz = kz / d * sp; }   // keys walk; Shift runs
       }
     }
     const a = Math.min(1, C.accel * dt);
