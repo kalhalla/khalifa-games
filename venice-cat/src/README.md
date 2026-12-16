@@ -51,3 +51,6 @@ Everything here applies only when the window is wider than it is tall; a portrai
 - **Keys.** WASD or arrows walk. Space grabs the loot if in reach, else bats the prop in front, else pounces ahead. A controls line shows for the first quarter of a minute on a device with a mouse.
 - **Debug text** (version, frame rate) shows only with `?test`.
 - Cost at 1920x1080, start view, high quality (triangles / draw calls): pesce 114,410 / 105, salumi 149,788 / 151, gondole 172,474 / 311, rialto 120,472 / 193, palazzo 105,178 / 117, carnevale 117,144 / 210. Measured in software rendering; frame rate on a real desktop is not known.
+
+## v0.8.1: more detail on desktop
+On a landscape screen at load (`rig_HI`), people, dogs, pigeons, props and street furniture are built with about twice the facets (`rig_ico`, `rig_tube`, `rig_lathe`, `dec_lathe`, `dec_rod`, `dec_blob`, `blob`) and shaded smooth across edges gentler than 52 degrees (`rig_smooth`), so round things are round and boxes keep their corners. People are shaded smooth on a phone too, at their old facet count. The outskirts houses now carry the full set of small extras (flower boxes, signs, awnings, drainpipes).

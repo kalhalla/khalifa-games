@@ -46,7 +46,28 @@ const HUMAN = { hip: 0.86, shoulder: 1.36, shoulderX: 0.3, head: 1.62, upperArm:
 
 /* ---------------- rig helpers (everything here is prefixed rig_) ---------------- */
 const rig_SKIN = true;
-const rig_mat = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide }));
+const rig_mat = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, flatShading: false }));
+// v0.8: on a landscape (desktop) screen every round part is built with about twice the facets. Everywhere, surfaces are shaded smooth
+// across edges gentler than rig_CREASE, so a sleeve or a skirt is round and a box or a hat brim keeps its hard edge.
+const rig_CREASE = Math.cos(52 * Math.PI / 180);
+function rig_smooth(p) {
+  const n = p.length / 9, fn = new Float32Array(n * 3), map = new Map(), at = new Int32Array(n * 3), groups = [], out = new Float32Array(p.length);
+  for (let f = 0; f < n; f++) {
+    const o = f * 9, ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2];
+    fn[f * 3] = ay * bz - az * by; fn[f * 3 + 1] = az * bx - ax * bz; fn[f * 3 + 2] = ax * by - ay * bx;      // length = twice the area, so big faces weigh more
+    for (let k = 0; k < 3; k++) { const key = Math.round(p[o + k * 3] * 2000) + '_' + Math.round(p[o + k * 3 + 1] * 2000) + '_' + Math.round(p[o + k * 3 + 2] * 2000); let g = map.get(key); if (g === undefined) { g = groups.length; groups.push([]); map.set(key, g); } groups[g].push(f); at[f * 3 + k] = g; }
+  }
+  for (let f = 0; f < n; f++) {
+    const nx = fn[f * 3], ny = fn[f * 3 + 1], nz = fn[f * 3 + 2], nl = Math.hypot(nx, ny, nz) || 1;
+    for (let k = 0; k < 3; k++) {
+      let sx = 0, sy = 0, sz = 0; const l = groups[at[f * 3 + k]];
+      if (l.length > 24) { sx = nx; sy = ny; sz = nz; }      // a pole or a busy corner: leave it faceted
+      else for (let i = 0; i < l.length; i++) { const g = l[i], gx = fn[g * 3], gy = fn[g * 3 + 1], gz = fn[g * 3 + 2], gl = Math.hypot(gx, gy, gz) || 1; if ((nx * gx + ny * gy + nz * gz) / (nl * gl) >= rig_CREASE) { sx += gx; sy += gy; sz += gz; } }
+      const sl = Math.hypot(sx, sy, sz) || 1; out[f * 9 + k * 3] = sx / sl; out[f * 9 + k * 3 + 1] = sy / sl; out[f * 9 + k * 3 + 2] = sz / sl;
+    }
+  }
+  return out;
+}
 const rig_cache = {}, rig_colCache = {};
 const rig_m4 = new THREE.Matrix4(), rig_e = new THREE.Euler(), rig_q = new THREE.Quaternion(), rig_v = new THREE.Vector3(), rig_s = new THREE.Vector3();
 function rig_c(c) { return c.isColor ? c : (rig_colCache[c] || (rig_colCache[c] = new THREE.Color(c))); }
@@ -57,12 +78,12 @@ function rig_isGrey(a) { if (!a) return false; const h = rig_hsl(a); return h.s 
 function rig_hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 // place a geometry: scale, then turn, then move
 function rig_tf(g, px = 0, py = 0, pz = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) { rig_m4.compose(rig_v.set(px, py, pz), rig_q.setFromEuler(rig_e.set(rx, ry, rz)), rig_s.set(sx, sy, sz)); return g.applyMatrix4(rig_m4); }
-function rig_ico(detail, sx, sy, sz, px, py, pz, rx, ry, rz) { return rig_tf(new THREE.IcosahedronGeometry(1, detail), px, py, pz, sx, sy, sz, rx, ry, rz); }
+function rig_ico(detail, sx, sy, sz, px, py, pz, rx, ry, rz) { return rig_tf(new THREE.IcosahedronGeometry(1, rig_HI ? Math.min(2, detail + 1) : detail), px, py, pz, sx, sy, sz, rx, ry, rz); }
 function rig_box(w, h, d, px, py, pz, rx, ry, rz) { return rig_tf(new THREE.BoxGeometry(w, h, d), px, py, pz, 1, 1, 1, rx, ry, rz); }
 // a limb segment: top at y = 0, hanging to y = -len
-function rig_tube(r0, r1, len, seg = 6, hseg = 1, open = false) { return new THREE.CylinderGeometry(r0, r1, len, seg, hseg, open).translate(0, -len / 2, 0); }
+function rig_tube(r0, r1, len, seg = 6, hseg = 1, open = false) { if (rig_HI) seg = Math.round(seg * 1.67); return new THREE.CylinderGeometry(r0, r1, len, seg, hseg, open).translate(0, -len / 2, 0); }
 // surface of revolution from [[radius, y], ...]; zs flattens it front to back; phi 0 is the front (+z)
-function rig_lathe(pts, seg = 8, zs = 1, phi0 = 0, phiLen = Math.PI * 2) { return new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(Math.max(0, p[0]), p[1])), seg, phi0, phiLen).scale(1, 1, zs); }
+function rig_lathe(pts, seg = 8, zs = 1, phi0 = 0, phiLen = Math.PI * 2) { if (rig_HI) seg = seg * 2; return new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(Math.max(0, p[0]), p[1])), seg, phi0, phiLen).scale(1, 1, zs); }
 function rig_rAt(prof, y) { for (let i = 1; i < prof.length; i++) { const a = prof[i - 1], b = prof[i]; if (y <= b[1] && b[1] > a[1]) return a[0] + (b[0] - a[0]) * clamp((y - a[1]) / (b[1] - a[1]), 0, 1); } return prof[prof.length - 1][0]; }
 // add a ring at every multiple of `step` so that colour bands (stripes) fall on ring edges
 function rig_bands(prof, step) { const out = [prof[0]]; for (let i = 1; i < prof.length; i++) { const a = prof[i - 1], b = prof[i]; for (let k = Math.floor(a[1] / step) + 1; k * step < b[1] - 1e-6; k++) { const t = (k * step - a[1]) / (b[1] - a[1]); if (t > 1e-6) out.push([a[0] + (b[0] - a[0]) * t, k * step]); } out.push(b); } return out; }
@@ -94,7 +115,7 @@ function rig_builder(root, joints) {
         }
         if (g !== part.geo) g.dispose(); part.geo.dispose();
       }
-      const finish = (p, c) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; };
+      const finish = (p, c) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(rig_smooth(p), 3)); return g; };
       if (!skinned) return per.map((o, j) => o.p.length ? finish(o.p, o.c).applyMatrix4(rig_m4.copy(mats[j]).invert()) : null);
       const p = [], cc = [], si = [], sw = [];
       per.forEach((o, j) => { for (let i = 0; i < o.p.length; i++) { p.push(o.p[i]); cc.push(o.c[i]); } for (let i = 0; i < o.p.length / 3; i++) { si.push(j, 0, 0, 0); sw.push(1, 0, 0, 0); } });
