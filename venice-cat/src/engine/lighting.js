@@ -91,9 +91,9 @@ const quality = { level: 2, auto: false, low: 0, manual: false, grace: 0 };
    bg: horizon haze (background, fog and the sky's horizon). zen: zenith. exp: exposure. glowAt/glow: glow threshold and strength.
    lamp: point-light strength on lit lamps (0 = none). stars: 0..1. disc: brightness of the sun or moon disc in the sky. */
 const SKIES = {
-  day:   { bg: '#d6cab2', zen: '#5f96d2', sun: '#ffe3ba', sunI: 3.15, sky: '#eaf0ff', gnd: '#a98f6c', skyI: 1.3, fill: '#cfe0ff', fillI: 0.34, dir: [-8, 13, 8],
+  day:   { bg: '#d6cab2', zen: '#5f96d2', sun: '#ffdfb0', sunI: 3.5, sky: '#eaf0ff', gnd: '#a98f6c', skyI: 1.06, fill: '#cfe0ff', fillI: 0.27, dir: [-10.5, 8, 7],   // v0.8.2: a lower sun (31 degrees, was 49) and less sky light, for longer and deeper shadows
            exp: 1.04, glowAt: 1.05, glow: 0.5, fog: 0.6, lamp: 0, stars: 0, disc: 9 },
-  gold:  { bg: '#e0b98a', zen: '#6f93c0', sun: '#ffbe70', sunI: 3.6, sky: '#f3dccb', gnd: '#96684a', skyI: 1.05, fill: '#c9cdea', fillI: 0.36, dir: [-12, 6.4, 6.6],
+  gold:  { bg: '#e0b98a', zen: '#6f93c0', sun: '#ffbe70', sunI: 3.75, sky: '#f3dccb', gnd: '#96684a', skyI: 0.92, fill: '#c9cdea', fillI: 0.3, dir: [-12, 6.4, 6.6],
            exp: 1.04, glowAt: 0.98, glow: 0.6, fog: 0.9, lamp: 0, stars: 0, disc: 10 },
   dusk:  { bg: '#9c84a4', zen: '#3d477e', sun: '#ff9360', sunI: 1.35, sky: '#9ea4ee', gnd: '#5b4a66', skyI: 1.32, fill: '#8f9be0', fillI: 0.36, dir: [-13, 4.6, 5.4],
            exp: 1.04, glowAt: 0.6, glow: 0.8, fog: 1.0, lamp: 5.0, stars: 0.25, disc: 5 },
