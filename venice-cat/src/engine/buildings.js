@@ -156,7 +156,7 @@ function bld_roofFree(d, x, z, r) {
   return true;
 }
 // ---------------- shared textures (made once, kept for the whole game) ----------------
-// Roofs. Tiles: 512 px = 4 units; a roll of tiles every 32 px (0.25), a tile every 64 px. Light is baked as if from -u (the sun is always in the west).
+// Roofs. Tiles: 1024 px = 8 units; a roll of tiles every 32 px (0.25), a tile every 50 to 78 px. Light is baked as if from -u (the sun is always in the west).
 function bld_roofMat(flat) {
   return bld_mat(flat ? 'terrace' : 'tile', () => {
     const r = mulberry32(flat ? 4242 : 1717), rr = (a, b) => a + r() * (b - a);
@@ -170,24 +170,36 @@ function bld_roofMat(flat) {
       }
       for (let i = 0; i < 16; i++) { const x = rr(0, w), y = rr(0, h), q = rr(10, 36), gr = g.createRadialGradient(x, y, 0, x, y, q); gr.addColorStop(0, `rgba(70,62,48,${rr(.08, .2)})`); gr.addColorStop(1, 'rgba(70,62,48,0)'); g.fillStyle = gr; g.fillRect(x - q, y - q, q * 2, q * 2); }
       for (let i = 0; i < 9; i++) { g.fillStyle = `rgba(${r() < .5 ? '96,110,70' : '190,180,120'},${rr(.15, .3)})`; g.beginPath(); g.ellipse(rr(0, w), rr(0, h), rr(3, 9), rr(2, 6), rr(0, 3), 0, 6.3); g.fill(); }
-    }, [1, 1]) : canvasTex(512, 512, (g, w, h) => {
-      g.fillStyle = '#6e3524'; g.fillRect(0, 0, w, h);
-      for (let c = 0; c < 16; c++) {
-        const x = c * 32, base = rr(-3, 3);
-        for (let y = -32 * (c % 2); y < h; y += 64) {
-          const old = r(), hue = rr(11, 22), sat = old < 0.09 ? rr(20, 28) : rr(32, 44), lig = base + (old < 0.09 ? rr(58, 64) : old > 0.93 ? rr(38, 43) : rr(47, 56));
-          g.fillStyle = `hsl(${hue},${sat}%,${lig * 0.58}%)`; g.fillRect(x, y, 32, 64);                          // the pan tile lying in the channel
-          const cg = g.createLinearGradient(x + 4, 0, x + 28, 0);                                                 // the cover tile: a half cylinder lit from the left
-          cg.addColorStop(0, `hsl(${hue},${sat}%,${lig * 0.8}%)`); cg.addColorStop(.3, `hsl(${hue + 2},${sat}%,${lig * 1.2}%)`); cg.addColorStop(.62, `hsl(${hue},${sat}%,${lig * 0.95}%)`); cg.addColorStop(1, `hsl(${hue - 2},${sat + 4}%,${lig * 0.6}%)`);
-          g.fillStyle = cg; g.fillRect(x + 4, y, 24, 64);
-          g.fillStyle = 'rgba(30,10,4,.36)'; g.fillRect(x + 28, y, 3, 64);                                         // its shadow in the channel
-          g.fillStyle = 'rgba(46,18,8,.3)'; g.fillRect(x + 4, y + 61, 24, 3);                                     // the lip where the next tile laps over
-          g.fillStyle = 'rgba(255,228,196,.16)'; g.fillRect(x + 6, y, 18, 2);
-          if (r() < 0.12) { g.fillStyle = 'rgba(226,214,190,.5)'; g.fillRect(x + rr(6, 18), y + rr(4, 50), rr(3, 8), rr(2, 5)); }   // a dab of mortar
-        }
+    }, [1, 1]) : canvasTex(1024, 1024, (g, w, h) => {
+      // v0.8.2: hand-laid, much-mended tiles. 1024 px = 8 units; a roll every 32 px. Tiles differ in length, lap, colour and age, courses do
+      // not line up from one roll to the next, and whole patches have been relaid in newer or older clay.
+      g.fillStyle = '#5e2c1e'; g.fillRect(0, 0, w, h);
+      const patches = []; for (let i = 0; i < 26; i++) patches.push([Math.floor(rr(0, 32)), rr(0, h), 2 + Math.floor(rr(0, 6)), rr(90, 300), rr(-7, 7), rr(-9, 9), rr(-10, 6)]);   // col, y, cols, height, hue, light, sat
+      const clay = (c, y) => { let dh = 0, dl = 0, ds = 0; for (const p of patches) { const dc = (c - p[0] + 32) % 32, dy = (y - p[1] + h) % h; if (dc < p[2] && dy < p[3]) { dh += p[4]; dl += p[5]; ds += p[6]; } } return [dh, dl, ds]; };
+      for (let c = 0; c < 32; c++) {
+        const x = c * 32, base = rr(-4, 4), tiles = []; let y = -rr(0, 70);
+        while (y < h) { const len = rr(50, 78); tiles.push([y, len]); y += len; }
+        const draw = (ty, len) => {
+          const old = r(), pc = clay(c, (ty + h) % h), jx = rr(-1.6, 1.6), cw = rr(21, 26);
+          let hue = rr(9, 24) + pc[0], sat = rr(34, 52) + pc[2], lig = base + rr(44, 57) + pc[1];
+          if (old < 0.08) { sat = rr(18, 32); lig = rr(58, 66); hue = rr(14, 30); }            // bleached, limed or lichened pale
+          else if (old < 0.2) { lig = rr(30, 38); sat = rr(26, 40); }                           // sooty brown
+          else if (old < 0.27) { hue = rr(14, 20); sat = rr(58, 70); lig = rr(52, 60); }        // a new tile, still bright orange
+          else if (old < 0.32) { hue = rr(2, 8); sat = rr(36, 48); lig = rr(40, 48); }          // a red one
+          g.fillStyle = `hsl(${hue},${sat}%,${lig * 0.55}%)`; g.fillRect(x, ty, 32, len);                              // the pan tile lying in the channel
+          const x0 = x + 16 - cw / 2 + jx, cg = g.createLinearGradient(x0, 0, x0 + cw, 0);                             // the cover tile: a half cylinder lit from the left
+          cg.addColorStop(0, `hsl(${hue},${sat}%,${lig * 0.78}%)`); cg.addColorStop(.3, `hsl(${hue + 2},${sat}%,${lig * 1.2}%)`); cg.addColorStop(.62, `hsl(${hue},${sat}%,${lig * 0.95}%)`); cg.addColorStop(1, `hsl(${hue - 2},${sat + 4}%,${lig * 0.58}%)`);
+          g.fillStyle = cg; g.fillRect(x0, ty, cw, len);
+          g.fillStyle = 'rgba(30,10,4,.4)'; g.fillRect(x0 + cw, ty, 3, len);                                           // its shadow in the channel
+          g.fillStyle = 'rgba(40,14,6,.42)'; g.fillRect(x0 - 1, ty + len - 3.5, cw + 2, 3.5);                          // the lip where the next tile laps over
+          g.fillStyle = 'rgba(255,228,196,.2)'; g.fillRect(x0 + 2, ty, cw - 6, 2);
+          if (r() < 0.14) { g.fillStyle = `rgba(226,214,190,${rr(.35, .6)})`; g.fillRect(x0 + rr(2, 12), ty + rr(4, len - 8), rr(3, 9), rr(2, 6)); }   // a dab of mortar
+          if (r() < 0.035) { g.fillStyle = 'rgba(24,10,6,.55)'; g.fillRect(x0 + 1, ty + len - rr(8, 16), cw - 2, rr(5, 9)); }                          // a slipped tile leaves a dark gap
+        };
+        for (const [ty, len] of tiles) { draw(ty, len); if (ty + len > h) draw(ty - h, len); }
       }
-      for (let i = 0; i < 30; i++) {                                                                              // lichen and soot, wrapped
-        const x = rr(0, w), y = rr(0, h), q = rr(9, 30), c = r() < .45 ? '214,200,132' : r() < .5 ? '56,42,36' : '126,134,92', a = rr(.12, .3);
+      for (let i = 0; i < 110; i++) {                                                                             // lichen, soot and rain streaks, wrapped
+        const x = rr(0, w), y = rr(0, h), q = rr(9, 44), c = r() < .4 ? '214,200,132' : r() < .5 ? '50,38,32' : '126,134,92', a = rr(.1, .3);
         for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { if (x + dx + q < 0 || x + dx - q > w || y + dy + q < 0 || y + dy - q > h) continue; const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, q); gr.addColorStop(0, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x + dx - q, y + dy - q, q * 2, q * 2); }
       }
     }, [1, 1]);
@@ -795,15 +807,37 @@ function bld_build(d, B) {
 
   // ---------- roof ----------
   const ax = d.ridge === 'x' || d.ridge === 'z' ? d.ridge : (Math.abs(W - D) < 0.6 ? (seed % 2 ? 'x' : 'z') : W > D ? 'x' : 'z');    // the way the ridge runs
-  const run = ax === 'x' ? W : D, nR = Math.floor(run / 0.25), off = (run - nR * 0.25) / 2, Rf = flat ? B.Rx : B.Rt;
-  Rf.uvf = B.Rr.uvf = flat ? p => [(p[0] - x0) / 4, (p[2] - z0) / 4] : ax === 'x' ? p => [(p[0] - x0 - off) / 4, (z0 - p[2]) / 4 + (seed % 8) / 8] : p => [(z0 + off - p[2]) / 4, (p[0] - x0) / 4 + (seed % 8) / 8];
-  const tint = d.tiles || (flat ? pick(['#ffffff', '#f4ead8', '#efe6dc']) : pick(['#ffffff', '#fff0e0', '#f3dccc', '#ffe6d0', '#ecd9cf', '#fff6ea']));
+  const run = ax === 'x' ? W : D, nR = Math.floor(run / 0.25), off = (run - nR * 0.25) / 2, Rf = flat ? B.Rx : B.Rt, ruo = ((seed >> 3) % 32) / 32, rvo = (seed % 16) / 16;   // each roof takes its own piece of the tile picture
+  Rf.uvf = B.Rr.uvf = flat ? p => [(p[0] - x0) / 4, (p[2] - z0) / 4] : ax === 'x' ? p => [(p[0] - x0 - off) / 8 + ruo, (z0 - p[2]) / 8 + rvo] : p => [(z0 + off - p[2]) / 8 + ruo, (p[0] - x0) / 8 + rvo];
+  const tint = d.tiles || (flat ? pick(['#ffffff', '#f4ead8', '#efe6dc']) : pick(['#ffffff', '#fff0e0', '#f3dccc', '#ffe6d0', '#ecd9cf', '#fff6ea', '#e9cdb6', '#f1d3c6', '#e2d2c2', '#ffdcc0', '#e6c2aa', '#f7e2d2']));
   const tA = mul(bld_rgb(tint), flat ? 1 : 1.06), tB = mul(tA, 0.9), under = mul(tA, 0.36), fascia = mul(tA, 0.62);
   const fS = bld_free(d, 's', h - 0.3), fN = bld_free(d, 'n', h - 0.3), fE = bld_free(d, 'e', h - 0.3), fW = bld_free(d, 'w', h - 0.3);
   const ovS = flat ? 0 : ax === 'x' ? 0.2 : 0.1, ovN = ovS, ovE = flat ? 0 : ax === 'z' ? 0.2 : 0.1, ovW = ovE, th = 0.07;
+  // v0.8.2: the roof is still one flat plane (the cat walks on it), but it is drawn as slopes: each face has its own baked light (the sun is
+  // always in the west), and about half the gabled roofs are drawn hipped, with their ends turned down and hip ridges to the corners.
+  const across = ax === 'x' ? D : W, u0 = ax === 'x' ? x0 : z0, u1 = ax === 'x' ? x1 : z1, w0 = ax === 'x' ? z0 : x0, w1 = ax === 'x' ? z1 : x1, wm = (w0 + w1) / 2;
+  const RP = (u, v) => ax === 'x' ? [u, h, v] : [v, h, u];
+  const upTri = (a, b, c, col, uv) => { const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0; if (up) Rf.tri(a, b, c, col, uv); else Rf.tri(a, c, b, col, uv && [uv[0], uv[2], uv[1]]); };
+  const upQuad = (a, b, c, e, col, uvf) => { upTri(a, b, c, col, uvf && [uvf(a), uvf(b), uvf(c)]); upTri(a, c, e, col, uvf && [uvf(a), uvf(c), uvf(e)]); };
+  const hipOK = !flat && d.hip !== false && style !== 'tower' && run >= 4 && across >= 2.4 && (d.hip === true || bld_hash(x0, z0, 77) % 100 < 55);
+  const hipT = hipOK ? Math.min(run * 0.3, across / 2 * rr(0.75, 1.1)) : 0;
+  // face tints: [first slope, second slope, low end, high end]. Ridge along x: south, north, west end, east end. Along z: west, east, north end, south end.
+  const tS1 = ax === 'x' ? tA : mul(tA, 1.05), tS2 = ax === 'x' ? mul(tA, 0.8) : mul(tA, 0.74), tE0 = ax === 'x' ? mul(tA, 1.1) : mul(tA, 0.8), tE1 = ax === 'x' ? mul(tA, 0.7) : mul(tA, 0.96);
+  const uvEnd = p => ax === 'x' ? [(p[2] - z0) / 8 + rvo, (p[0] - x0) / 8 + ruo] : [(p[0] - x0) / 8 + rvo, (p[2] - z0) / 8 + ruo];   // the ends are tiled the other way
   if (flat) Rf.quad([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], tA);
-  else if (ax === 'x') { const zm = (z0 + z1) / 2; Rf.quad([x0, h, z1], [x1, h, z1], [x1, h, zm], [x0, h, zm], tA); Rf.quad([x0, h, zm], [x1, h, zm], [x1, h, z0], [x0, h, z0], tB); }
-  else { const xm = (x0 + x1) / 2; Rf.quad([x0, h, z1], [xm, h, z1], [xm, h, z0], [x0, h, z0], tA); Rf.quad([xm, h, z1], [x1, h, z1], [x1, h, z0], [xm, h, z0], tB); }
+  else {
+    const sFirst = ax === 'x' ? w1 : w0, sSecond = ax === 'x' ? w0 : w1;                       // first slope: south (ridge along x) or west (along z)
+    upQuad(RP(u0, sFirst), RP(u1, sFirst), RP(u1 - hipT, wm), RP(u0 + hipT, wm), tS1);
+    upQuad(RP(u0, sSecond), RP(u1, sSecond), RP(u1 - hipT, wm), RP(u0 + hipT, wm), tS2);
+    if (hipT) {
+      upTri(RP(u0, w0), RP(u0, w1), RP(u0 + hipT, wm), tE0, [uvEnd(RP(u0, w0)), uvEnd(RP(u0, w1)), uvEnd(RP(u0 + hipT, wm))]);
+      upTri(RP(u1, w0), RP(u1, w1), RP(u1 - hipT, wm), tE1, [uvEnd(RP(u1, w0)), uvEnd(RP(u1, w1)), uvEnd(RP(u1 - hipT, wm))]);
+      // hip ridges from the four corners up to the ends of the ridge: a low bar of capping tiles
+      const bar = (p, q, col) => { const dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l * 0.11, nz = dx / l * 0.11, t = 0.06;
+        upQuad([p[0] - nx, h, p[2] - nz], [q[0] - nx, h, q[2] - nz], [q[0], h + t, q[2]], [p[0], h + t, p[2]], col); upQuad([p[0] + nx, h, p[2] + nz], [q[0] + nx, h, q[2] + nz], [q[0], h + t, q[2]], [p[0], h + t, p[2]], mul(col, 0.86)); };
+      for (const [uu, e] of [[u0, 1], [u1, -1]]) for (const vv of [w0, w1]) bar(RP(uu, vv), RP(uu + e * hipT, wm), mul(tA, 1.14));
+    }
+  }
   if (!flat) {
     // eaves: the roof plane carries on past the wall, with a dark edge and soffit
     for (const [a, b] of fS) { const a2 = a <= x0 + 1e-3 && bld_in(fW, z1) ? a - ovW : a, b2 = b >= x1 - 1e-3 && bld_in(fE, z1) ? b + ovE : b; Rf.quad([a2, h, z1 + ovS], [b2, h, z1 + ovS], [b2, h, z1], [a2, h, z1], tA); Rf.box(a2, b2, h - th, h, z1, z1 + ovS, fascia, 'nt'); Rf.quad([a2, h - th, z1], [b2, h - th, z1], [b2, h - th, z1 + ovS], [a2, h - th, z1 + ovS], under);
@@ -813,13 +847,24 @@ function bld_build(d, B) {
     for (const [a, b] of fW) { Rf.quad([x0 - ovW, h, b], [x0, h, b], [x0, h, a], [x0 - ovW, h, a], tA); Rf.box(x0 - ovW, x0, h - th, h, a, b, fascia, 'et'); }
     // rolls of tiles across the whole roof, at right angles to the ridge
     for (let i = 0; i < nR; i++) {
-      const c = (ax === 'x' ? x0 : z0) + off + (i + 0.5) * 0.25, k = 0.94 + rnd() * 0.12, lo = ax === 'x' ? z0 - (bld_in(fN, c) ? ovN : 0) : x0 - (bld_in(fW, c) ? ovW : 0), hi = ax === 'x' ? z1 + (bld_in(fS, c) ? ovS : 0) : x1 + (bld_in(fE, c) ? ovE : 0);
-      B.Rr.prism(ax === 'x' ? 'z' : 'x', c, lo, hi, 0.085, h, 0.05, mul(tA, k), 0, ax === 'x' ? 1 : 0, mul(tA, k * 0.94));
+      const c = (ax === 'x' ? x0 : z0) + off + (i + 0.5) * 0.25, lo = ax === 'x' ? z0 - (bld_in(fN, c) ? ovN : 0) : x0 - (bld_in(fW, c) ? ovW : 0), hi = ax === 'x' ? z1 + (bld_in(fS, c) ? ovS : 0) : x1 + (bld_in(fE, c) ? ovE : 0);
+      // each roll is laid in lengths of differently weathered tiles, and stops short of the ridge where the roof is drawn hipped
+      const e = Math.min(c - u0, u1 - c), gap = hipT && e < hipT ? across / 2 * (1 - e / hipT) : 0;
+      for (const [pa, pb, tn] of gap ? [[lo, wm - gap, wm - gap < wm && ax === 'x' ? tS2 : tS1], [wm + gap, hi, ax === 'x' ? tS1 : tS2]] : [[lo, wm, ax === 'x' ? tS2 : tS1], [wm, hi, ax === 'x' ? tS1 : tS2]]) {
+        let p = pa; while (pb - p > 0.04) { const q = Math.min(pb, p + 0.5 + rnd() * rnd() * 2.6), k = 0.89 + rnd() * 0.24, kc = [tn[0] * k, tn[1] * k * (0.95 + rnd() * 0.09), tn[2] * k * (0.9 + rnd() * 0.15)];
+          B.Rr.prism(ax === 'x' ? 'z' : 'x', c, p, q, 0.085, h, 0.05, kc, 0, 0, mul(kc, 0.92)); p = q; }
+      }
+    }
+    if (hipT) {   // the turned-down ends carry their own rolls, running the other way
+      const sv = B.Rr.uvf; B.Rr.uvf = uvEnd;
+      for (let j = 0; (j + 0.5) * 0.25 < across; j++) { const v = w0 + (j + 0.5) * 0.25, len = hipT * (1 - Math.abs(v - wm) / (across / 2)); if (len < 0.2) continue;
+        for (const [a, b, tn] of [[u0, u0 + len, tE0], [u1 - len, u1, tE1]]) { const k = 0.86 + rnd() * 0.28; B.Rr.prism(ax === 'x' ? 'x' : 'z', v, a, b, 0.085, h, 0.05, mul(tn, k), 0, 0, mul(tn, k * 0.92)); } }
+      B.Rr.uvf = sv;
     }
     // verge tiles along the gable ends, and the ridge
-    if (ax === 'x') { for (const [a, b] of fE) Rf.prism('z', x1 + ovE - 0.06, a - (bld_in(fN, x1) ? ovN : 0), b + (bld_in(fS, x1) ? ovS : 0), 0.07, h, 0.065, mul(tA, 1.08)); for (const [a, b] of fW) Rf.prism('z', x0 - ovW + 0.06, a - (bld_in(fN, x0) ? ovN : 0), b + (bld_in(fS, x0) ? ovS : 0), 0.07, h, 0.065, mul(tA, 1.08)); }
+    if (hipT) {} else if (ax === 'x') { for (const [a, b] of fE) Rf.prism('z', x1 + ovE - 0.06, a - (bld_in(fN, x1) ? ovN : 0), b + (bld_in(fS, x1) ? ovS : 0), 0.07, h, 0.065, mul(tA, 1.08)); for (const [a, b] of fW) Rf.prism('z', x0 - ovW + 0.06, a - (bld_in(fN, x0) ? ovN : 0), b + (bld_in(fS, x0) ? ovS : 0), 0.07, h, 0.065, mul(tA, 1.08)); }
     else { for (const [a, b] of fS) Rf.prism('x', z1 + ovS - 0.06, a - (bld_in(fW, z1) ? ovW : 0), b + (bld_in(fE, z1) ? ovE : 0), 0.07, h, 0.065, mul(tA, 1.08)); for (const [a, b] of fN) Rf.prism('x', z0 - ovN + 0.06, a - (bld_in(fW, z0) ? ovW : 0), b + (bld_in(fE, z0) ? ovE : 0), 0.07, h, 0.065, mul(tA, 1.08)); }
-    if (d.ridge !== false) { if (ax === 'x') Rf.prism('x', (z0 + z1) / 2, x0 + 0.04, x1 - 0.04, 0.12, h + 0.02, 0.06, mul(tA, 1.12), 0.045); else Rf.prism('z', (x0 + x1) / 2, z0 + 0.04, z1 - 0.04, 0.12, h + 0.02, 0.06, mul(tA, 1.12), 0.045); }
+    if (d.ridge !== false) { if (ax === 'x') Rf.prism('x', (z0 + z1) / 2, x0 + 0.04 + hipT, x1 - 0.04 - hipT, 0.12, h + 0.02, 0.06, mul(tA, 1.12), 0.045); else Rf.prism('z', (x0 + x1) / 2, z0 + 0.04 + hipT, z1 - 0.04 - hipT, 0.12, h + 0.02, 0.06, mul(tA, 1.12), 0.045); }
   } else {
     // stone terrace: a low parapet with a coping at the very edge
     const pc = mul(tA, 1.12);

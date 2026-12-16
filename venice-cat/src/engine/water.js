@@ -85,12 +85,13 @@ const wat_mat = shared(new THREE.ShaderMaterial({
       float pool = step( 0.5, vPool );
       vec2 p = vW.xz * mix( 1.0, 2.6, pool );
       // two layers of wavelets crossing each other (the second turned a quarter), and a slow broad swell
-      vec3 a = texture2D( wat_nrm, p * 0.23 + wat_t * vec2( 0.016, 0.027 ) ).xyz;
-      vec3 b = texture2D( wat_nrm, vec2( p.y, -p.x ) * 0.41 + wat_t * vec2( 0.034, -0.012 ) ).xyz;
-      vec3 c = texture2D( wat_nrm, p * 0.061 + wat_t * vec2( -0.006, 0.004 ) ).xyz;
+      // v0.8.2: livelier. The wavelets run about two and a half times as fast, a little steeper, and the swell rolls through visibly
+      vec3 a = texture2D( wat_nrm, p * 0.23 + wat_t * vec2( 0.041, 0.066 ) ).xyz;
+      vec3 b = texture2D( wat_nrm, vec2( p.y, -p.x ) * 0.41 + wat_t * vec2( 0.083, -0.031 ) ).xyz;
+      vec3 c = texture2D( wat_nrm, p * 0.061 + wat_t * vec2( -0.017, 0.012 ) ).xyz;
       float open = smoothstep( 0.0, 1.0, vShade );                 // 0 against a wall, 1 in open water
       float amp = mix( 0.4, 1.0, open ) * mix( 1.0, 0.6, pool );  // calmer in the lee of the quays
-      vec2 sl = ( ( a.xy - 0.5 ) * 1.1 + vec2( -( b.y - 0.5 ), b.x - 0.5 ) * 0.9 + ( c.xy - 0.5 ) * 0.5 ) * 2.0 * amp;
+      vec2 sl = ( ( a.xy - 0.5 ) * 1.35 + vec2( -( b.y - 0.5 ), b.x - 0.5 ) * 1.1 + ( c.xy - 0.5 ) * 0.7 ) * 2.0 * amp;
       vec3 N = normalize( vec3( -sl.x * 0.5, 1.0, -sl.y * 0.5 ) );
       vec3 V = normalize( cameraPosition - vW );
       float sh = getShadowMask();
@@ -111,11 +112,12 @@ const wat_mat = shared(new THREE.ShaderMaterial({
       #endif
       refl = mix( refl, wat_sky, pool ) * wat_tint * mix( 0.7, 1.0, sh );
       // the body of the water: green-teal, paler and greener in the shallows by the walls, lit by sun and sky
-      float dp = clamp( open * 0.75 + ( c.z - 0.5 ) * 0.7 + 0.1, 0.0, 1.0 );
+      float dp = clamp( open * 0.75 + ( c.z - 0.5 ) * 1.0 + 0.1, 0.0, 1.0 );
       vec3 body = mix( wat_shal, wat_deep, dp );
       body = mix( body, wat_shal * 1.5, pool * 0.75 );
       body *= wat_amb + wat_sun * sh * ( 0.8 + 0.6 * dot( N.xz, wat_sunDir.xz ) );
       vec3 col = mix( body, refl, F * mix( 1.0, 0.7, pool ) );
+      col *= 0.8 + 0.42 * ( a.z * 0.55 + b.z * 0.45 ) * mix( 1.0, 0.4, pool );   // crests lighter, troughs darker: the surface is seen to move even where it mirrors plain sky
       col *= mix( 0.74, 1.0, open );                               // the darker band against quay walls
       #if WAT_MODE == 0
         col = mix( col, wat_quay * wat_tint * mix( 0.7, 1.0, sh ), qb * 0.5 * ( 1.0 - pool ) );   // with no mirror, the band has to say 'wall' by itself
@@ -143,10 +145,10 @@ const wat_mat = shared(new THREE.ShaderMaterial({
 // dark quay mirrored in the wall band at level 0, fresnel (floor, slope), glint strength, and how far the sun's colour is greyed
 // before it lights the body (sg: 0 keeps it, 1 is white light)
 const wat_SKY = {
-  day:   { sky: '#b4cfc8', deep: '#1f8a6e', shal: '#5cb488', tint: '#c4e6d4', quay: '#3a4a40', fr: [0.1, 1.5], gl: 1.0, sg: 0.5 },
-  gold:  { sky: '#c4c4a8', deep: '#1c8474', shal: '#58ae84', tint: '#c8e6d0', quay: '#4a4a36', fr: [0.1, 1.5], gl: 1.1, sg: 0.75 },
-  dusk:  { sky: '#7c7084', deep: '#2a9a80', shal: '#62b892', tint: '#c8e2d0', quay: '#33303a', fr: [0.04, 1.2], gl: 0.9, sg: 0.6 },
-  night: { sky: '#22384a', deep: '#1c7a5c', shal: '#369a78', tint: '#cfeadc', quay: '#0c141a', fr: [0.2, 1.5], gl: 0.4, sg: 0.8 }
+  day:   { sky: '#9dbdb8', deep: '#12635f', shal: '#3a9580', tint: '#c4e6d4', quay: '#3a4a40', fr: [0.1, 1.5], gl: 1.0, sg: 0.5 },
+  gold:  { sky: '#b0b39a', deep: '#115f5c', shal: '#38907a', tint: '#c8e6d0', quay: '#4a4a36', fr: [0.1, 1.5], gl: 1.1, sg: 0.75 },
+  dusk:  { sky: '#6f6678', deep: '#1a7468', shal: '#42977f', tint: '#c8e2d0', quay: '#33303a', fr: [0.04, 1.2], gl: 0.9, sg: 0.6 },
+  night: { sky: '#1e3242', deep: '#135a48', shal: '#287a62', tint: '#cfeadc', quay: '#0c141a', fr: [0.2, 1.5], gl: 0.4, sg: 0.8 }
 };
 const wat_skyC = new THREE.Color(), wat_white = new THREE.Color(1, 1, 1);
 const wat_cam = new THREE.PerspectiveCamera(), wat_ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
