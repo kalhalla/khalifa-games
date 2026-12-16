@@ -182,11 +182,11 @@ waterMat.onBeforeCompile = s => {   // two layers of the same texture drifting a
 #endif`);
 };
 const groundMat = shared(M('#ffffff', { map: paveTile, normalMap: paveNorm, normalScale: new THREE.Vector2(0.6, 0.6), flatShading: false, vertexColors: true }));
-const dec_tx = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, map: dec_atlas }));
-const dec_gloss = shared(new THREE.MeshPhongMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: true, shininess: 46, specular: '#8c9098' }));
+const dec_tx = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: false }));   // normals come from dec_geo: per face on a phone, smoothed on a desktop
+const dec_gloss = shared(new THREE.MeshPhongMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: false, shininess: 46, specular: '#8c9098' }));
 // decals: darken whatever lies beneath (damp, contact shadow, moss). Colours are multipliers; white does nothing.
 const dec_dmat = shared(new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-const dec_vc = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide }));
+const dec_vc = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, flatShading: false }));
 const dec_lit = shared(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 const dec_glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.5)'); gr.addColorStop(.6, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
 const dec_add = shared(new THREE.MeshBasicMaterial({ map: dec_glowTex, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
@@ -255,6 +255,7 @@ function dec_box(b, x0, x1, y0, y1, z0, z1, c, skip, ct) {
 // a turned shape. pts: [radius, y, colour of the band below this point]; the colour may be a function (segment, ring).
 // o: { x, z, rot, sx, sz, top: colour of a cap on the last ring, bot }
 function dec_lathe(b, pts, seg, o) {
+  if (rig_HI && seg >= 5) seg *= 2;
   o = o || {}; const a0 = o.rot || 0, sx = o.sx || 1, sz = o.sz || 1, cx = o.x || 0, cz = o.z || 0;
   const P = (r, y, j) => { const a = a0 + j / seg * Math.PI * 2; return [cx + Math.cos(a) * r * sx, y, cz + Math.sin(a) * r * sz]; };
   for (let i = 0; i < pts.length - 1; i++) {
@@ -269,7 +270,7 @@ function dec_lathe(b, pts, seg, o) {
   if (o.bot) { const t = pts[0]; for (let j = 0; j < seg; j++) dec_tri(b, [cx, t[1], cz], P(t[0], t[1], j), P(t[0], t[1], j + 1), o.bot); }
 }
 function dec_rod(b, ax, ay, az, bx, by, bz, r, c, seg) {
-  seg = seg || 4; const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1;
+  seg = seg || 4; if (rig_HI && seg >= 5) seg *= 2; const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1;
   let ux = 0, uy = 1, uz = 0; if (Math.abs(dy) / l > 0.9) { ux = 1; uy = 0; }
   let vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux; const vl = Math.hypot(vx, vy, vz); vx /= vl; vy /= vl; vz /= vl;
   ux = (vy * dz - vz * dy) / l; uy = (vz * dx - vx * dz) / l; uz = (vx * dy - vy * dx) / l;
@@ -280,7 +281,8 @@ const dec_ico = [];
 function dec_icoP(detail) { const i = detail + 1; if (!dec_ico[i]) { let g = detail < 0 ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, detail); if (g.index) g = g.toNonIndexed(); dec_ico[i] = Array.from(g.attributes.position.array); g.dispose(); } return dec_ico[i]; }
 // a faceted lump. detail -1: 8 faces, 0: 20, 1: 80. lump: how uneven (0 to 0.5)
 function dec_blob(b, x, y, z, rx, ry, rz, c, detail, lump, seed) {
-  const P = dec_icoP(detail === undefined ? 0 : detail); c = dec_c(c); seed = seed || 0;
+  detail = detail === undefined ? 0 : detail; if (rig_HI && detail >= 0 && detail < 2 && !lump) detail++;
+  const P = dec_icoP(detail); c = dec_c(c); seed = seed || 0;
   for (let i = 0; i < P.length; i += 9) {
     const ny = (P[i + 1] + P[i + 4] + P[i + 7]) / 3, k = (0.8 + 0.3 * (ny * 0.5 + 0.5)) * (lump ? 0.9 + 0.2 * dec_h(i, seed, 5) : 1), cc = [c[0] * k, c[1] * k, c[2] * k];
     for (let q = 0; q < 9; q += 3) {
@@ -291,8 +293,8 @@ function dec_blob(b, x, y, z, rx, ry, rz, c, detail, lump, seed) {
   }
 }
 function dec_geo(b) {
-  const p = new Float32Array(b.p), n = new Float32Array(p.length);
-  for (let i = 0; i < p.length; i += 9) {
+  const p = new Float32Array(b.p), n = rig_HI && p.length < 2400000 ? rig_smooth(p) : new Float32Array(p.length);
+  if (!(rig_HI && p.length < 2400000)) for (let i = 0; i < p.length; i += 9) {
     const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
     let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     for (let q = 0; q < 9; q += 3) { n[i + q] = nx; n[i + q + 1] = ny; n[i + q + 2] = nz; }

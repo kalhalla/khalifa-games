@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Venice Cat</title>
 <link rel="icon" href="data:,">
-<meta name="claude:search" content="Venice Cat (working title), prototype v0.5. A 3D browser game for a portrait phone: you are a stray cat pulling small heists across the districts of Venice. Drag to walk, tap to pounce, knock things over to distract shopkeepers, hop gondolas, bridges and rooftops, and carry the loot to the getaway spot. Miniature long-lens look, cosy mischief and puzzle game.">
+<meta name="claude:search" content="Venice Cat (working title). A 3D browser game: you are a stray cat pulling small heists across the districts of Venice. Walk, pounce, knock things over to distract shopkeepers, hop gondolas, bridges and rooftops, and carry the loot to the getaway spot. Miniature long-lens look, cosy mischief and puzzle game.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#2a2622;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;font-family:-apple-system,"Segoe UI",Roboto,sans-serif}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -1039,7 +1039,7 @@ import * as THREE from './three.module.min.js';   // three r160, shipped beside 
    Every tunable number lives here.
    ============================================================ */
 const CONFIG = {
-  version: '0.8',
+  version: '0.8.1',
   maxPixelRatio: 2,
   audio: { volume: 0.5 },
   cam: {
@@ -1142,6 +1142,7 @@ const pitch = CONFIG.cam.pitchDeg * Math.PI / 180;
 const camBack = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
 let shake = 0;
 const isWide = () => camera.aspect > 1.05;
+const rig_HI = innerWidth > innerHeight;   // a landscape (desktop) screen at load: people, props and street furniture are built with about twice the facets and shaded smooth
 // how far up (north) and down (south) of its target the portrait camera sees on the ground, at CONFIG.cam.dist
 const VIEW_N = CONFIG.cam.dist * (Math.sin(pitch) / Math.tan(pitch - CONFIG.cam.fov * Math.PI / 360) - Math.cos(pitch)), VIEW_S = CONFIG.cam.dist * (Math.cos(pitch) - Math.sin(pitch) / Math.tan(pitch + CONFIG.cam.fov * Math.PI / 360));
 let introCut = false, introHeld = false;
@@ -1966,7 +1967,7 @@ function rod(a, b, r, mat) {
   m.castShadow = true; levelGroup.add(m); return m;
 }
 function blob(sx, sy, sz, mat, detail = 1) {
-  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, detail), mat);
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, rig_HI ? Math.min(3, detail + 1) : detail), mat);
   m.scale.set(sx, sy, sz); m.castShadow = true; return m;
 }
 
@@ -2209,11 +2210,11 @@ waterMat.onBeforeCompile = s => {   // two layers of the same texture drifting a
 #endif`);
 };
 const groundMat = shared(M('#ffffff', { map: paveTile, normalMap: paveNorm, normalScale: new THREE.Vector2(0.6, 0.6), flatShading: false, vertexColors: true }));
-const dec_tx = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, map: dec_atlas }));
-const dec_gloss = shared(new THREE.MeshPhongMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: true, shininess: 46, specular: '#8c9098' }));
+const dec_tx = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: false }));   // normals come from dec_geo: per face on a phone, smoothed on a desktop
+const dec_gloss = shared(new THREE.MeshPhongMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide, map: dec_atlas, flatShading: false, shininess: 46, specular: '#8c9098' }));
 // decals: darken whatever lies beneath (damp, contact shadow, moss). Colours are multipliers; white does nothing.
 const dec_dmat = shared(new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-const dec_vc = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide }));
+const dec_vc = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, flatShading: false }));
 const dec_lit = shared(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 const dec_glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.5)'); gr.addColorStop(.6, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
 const dec_add = shared(new THREE.MeshBasicMaterial({ map: dec_glowTex, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
@@ -2282,6 +2283,7 @@ function dec_box(b, x0, x1, y0, y1, z0, z1, c, skip, ct) {
 // a turned shape. pts: [radius, y, colour of the band below this point]; the colour may be a function (segment, ring).
 // o: { x, z, rot, sx, sz, top: colour of a cap on the last ring, bot }
 function dec_lathe(b, pts, seg, o) {
+  if (rig_HI && seg >= 5) seg *= 2;
   o = o || {}; const a0 = o.rot || 0, sx = o.sx || 1, sz = o.sz || 1, cx = o.x || 0, cz = o.z || 0;
   const P = (r, y, j) => { const a = a0 + j / seg * Math.PI * 2; return [cx + Math.cos(a) * r * sx, y, cz + Math.sin(a) * r * sz]; };
   for (let i = 0; i < pts.length - 1; i++) {
@@ -2296,7 +2298,7 @@ function dec_lathe(b, pts, seg, o) {
   if (o.bot) { const t = pts[0]; for (let j = 0; j < seg; j++) dec_tri(b, [cx, t[1], cz], P(t[0], t[1], j), P(t[0], t[1], j + 1), o.bot); }
 }
 function dec_rod(b, ax, ay, az, bx, by, bz, r, c, seg) {
-  seg = seg || 4; const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1;
+  seg = seg || 4; if (rig_HI && seg >= 5) seg *= 2; const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1;
   let ux = 0, uy = 1, uz = 0; if (Math.abs(dy) / l > 0.9) { ux = 1; uy = 0; }
   let vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux; const vl = Math.hypot(vx, vy, vz); vx /= vl; vy /= vl; vz /= vl;
   ux = (vy * dz - vz * dy) / l; uy = (vz * dx - vx * dz) / l; uz = (vx * dy - vy * dx) / l;
@@ -2307,7 +2309,8 @@ const dec_ico = [];
 function dec_icoP(detail) { const i = detail + 1; if (!dec_ico[i]) { let g = detail < 0 ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, detail); if (g.index) g = g.toNonIndexed(); dec_ico[i] = Array.from(g.attributes.position.array); g.dispose(); } return dec_ico[i]; }
 // a faceted lump. detail -1: 8 faces, 0: 20, 1: 80. lump: how uneven (0 to 0.5)
 function dec_blob(b, x, y, z, rx, ry, rz, c, detail, lump, seed) {
-  const P = dec_icoP(detail === undefined ? 0 : detail); c = dec_c(c); seed = seed || 0;
+  detail = detail === undefined ? 0 : detail; if (rig_HI && detail >= 0 && detail < 2 && !lump) detail++;
+  const P = dec_icoP(detail); c = dec_c(c); seed = seed || 0;
   for (let i = 0; i < P.length; i += 9) {
     const ny = (P[i + 1] + P[i + 4] + P[i + 7]) / 3, k = (0.8 + 0.3 * (ny * 0.5 + 0.5)) * (lump ? 0.9 + 0.2 * dec_h(i, seed, 5) : 1), cc = [c[0] * k, c[1] * k, c[2] * k];
     for (let q = 0; q < 9; q += 3) {
@@ -2318,8 +2321,8 @@ function dec_blob(b, x, y, z, rx, ry, rz, c, detail, lump, seed) {
   }
 }
 function dec_geo(b) {
-  const p = new Float32Array(b.p), n = new Float32Array(p.length);
-  for (let i = 0; i < p.length; i += 9) {
+  const p = new Float32Array(b.p), n = rig_HI && p.length < 2400000 ? rig_smooth(p) : new Float32Array(p.length);
+  if (!(rig_HI && p.length < 2400000)) for (let i = 0; i < p.length; i += 9) {
     const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
     let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     for (let q = 0; q < 9; q += 3) { n[i + q] = nx; n[i + q + 1] = ny; n[i + q + 2] = nz; }
@@ -5034,7 +5037,7 @@ function outskirts() {
   };
   const lot = (x0, x1, z0, z1, hLo, hHi, k) => {
     if (x1 - x0 < 2.6 || z1 - z0 < 2.6 || !free(x0, x1, z0, z1)) return;
-    const d = { x0, x1, z0, z1, h: Math.round((hLo + (hHi - hLo) * h01(x0, z0, k)) * 4) / 4, wall: OUT_WALLS[bld_hash(x0, z0, k + 1) % OUT_WALLS.length], seed: bld_hash(x0, z0, k + 2) % 997, sign: false, awning: false, life: false, lit: 0.35 };
+    const d = { x0, x1, z0, z1, h: Math.round((hLo + (hHi - hLo) * h01(x0, z0, k)) * 4) / 4, wall: OUT_WALLS[bld_hash(x0, z0, k + 1) % OUT_WALLS.length], seed: bld_hash(x0, z0, k + 2) % 997, lit: 0.35 };
     lots.push(d); taken.push(d);
   };
   // a run of house fronts from a to b; an alley now and then
@@ -5242,7 +5245,7 @@ const PROP_KINDS = {
   pot: { r: 0.15, snd: 'thunk', smash: '#c0623f', make() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.11, 0.26, 7), M('#c0623f'))); const pl = blob(0.17, 0.15, 0.17, M('#5a8f4a'), 0); pl.position.y = 0.2; g.add(pl); const fl = blob(0.07, 0.07, 0.07, M('#e2557a'), 0); fl.position.set(0.06, 0.34, 0.03); g.add(fl); return g; } },
   vase: { r: 0.15, snd: 'clink', smash: '#3f6fa8', make() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.34, 8), M('#3f6fa8', { shininess: 50 }))); const n = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.1, 8), M('#f2efe8')); n.position.y = 0.2; g.add(n); return g; }, lift: 0.03 },
   ball: { r: 0.14, snd: 'soft', friction: 0.45, bounce: 0.6, make() { const g = new THREE.Group(); g.add(blob(0.14, 0.14, 0.14, M('#d8433a'), 1)); const s = blob(0.145, 0.05, 0.145, M('#f4ecd8'), 1); g.add(s); return g; } },
-  melon: { r: 0.2, snd: 'thunk', friction: 0.8, make() { const g = new THREE.Group(); g.add(blob(0.2, 0.19, 0.24, M('#4f8a3f'), 1)); return g; } },
+  melon: { r: 0.2, snd: 'thunk', friction: 0.8, make() { const g = new THREE.Group(); g.add(blob(0.2, 0.19, 0.24, M('#4f8a3f', { flatShading: !rig_HI }), 1)); return g; } },
   crate: { r: 0.2, snd: 'thunk', make() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.44), wood)); return g; } },
   lemon: { r: 0.075, snd: 'soft', quiet: true, make() { const g = new THREE.Group(); g.add(blob(0.075, 0.07, 0.095, M('#f2d13c'), 1)); return g; } },
   bell: { r: 0.18, snd: 'bell', fixed: true, loud: 2, make() { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.19, 0.28, 9), M('#d9a93a', { shininess: 70, flatShading: false })); g.add(b); const c = blob(0.05, 0.05, 0.05, M('#8a6a20'), 0); c.position.y = -0.16; g.add(c); return g; } },
@@ -5761,7 +5764,28 @@ const HUMAN = { hip: 0.86, shoulder: 1.36, shoulderX: 0.3, head: 1.62, upperArm:
 
 /* ---------------- rig helpers (everything here is prefixed rig_) ---------------- */
 const rig_SKIN = true;
-const rig_mat = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide }));
+const rig_mat = shared(M('#ffffff', { vertexColors: true, side: THREE.DoubleSide, flatShading: false }));
+// v0.8: on a landscape (desktop) screen every round part is built with about twice the facets. Everywhere, surfaces are shaded smooth
+// across edges gentler than rig_CREASE, so a sleeve or a skirt is round and a box or a hat brim keeps its hard edge.
+const rig_CREASE = Math.cos(52 * Math.PI / 180);
+function rig_smooth(p) {
+  const n = p.length / 9, fn = new Float32Array(n * 3), map = new Map(), at = new Int32Array(n * 3), groups = [], out = new Float32Array(p.length);
+  for (let f = 0; f < n; f++) {
+    const o = f * 9, ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2];
+    fn[f * 3] = ay * bz - az * by; fn[f * 3 + 1] = az * bx - ax * bz; fn[f * 3 + 2] = ax * by - ay * bx;      // length = twice the area, so big faces weigh more
+    for (let k = 0; k < 3; k++) { const key = Math.round(p[o + k * 3] * 2000) + '_' + Math.round(p[o + k * 3 + 1] * 2000) + '_' + Math.round(p[o + k * 3 + 2] * 2000); let g = map.get(key); if (g === undefined) { g = groups.length; groups.push([]); map.set(key, g); } groups[g].push(f); at[f * 3 + k] = g; }
+  }
+  for (let f = 0; f < n; f++) {
+    const nx = fn[f * 3], ny = fn[f * 3 + 1], nz = fn[f * 3 + 2], nl = Math.hypot(nx, ny, nz) || 1;
+    for (let k = 0; k < 3; k++) {
+      let sx = 0, sy = 0, sz = 0; const l = groups[at[f * 3 + k]];
+      if (l.length > 24) { sx = nx; sy = ny; sz = nz; }      // a pole or a busy corner: leave it faceted
+      else for (let i = 0; i < l.length; i++) { const g = l[i], gx = fn[g * 3], gy = fn[g * 3 + 1], gz = fn[g * 3 + 2], gl = Math.hypot(gx, gy, gz) || 1; if ((nx * gx + ny * gy + nz * gz) / (nl * gl) >= rig_CREASE) { sx += gx; sy += gy; sz += gz; } }
+      const sl = Math.hypot(sx, sy, sz) || 1; out[f * 9 + k * 3] = sx / sl; out[f * 9 + k * 3 + 1] = sy / sl; out[f * 9 + k * 3 + 2] = sz / sl;
+    }
+  }
+  return out;
+}
 const rig_cache = {}, rig_colCache = {};
 const rig_m4 = new THREE.Matrix4(), rig_e = new THREE.Euler(), rig_q = new THREE.Quaternion(), rig_v = new THREE.Vector3(), rig_s = new THREE.Vector3();
 function rig_c(c) { return c.isColor ? c : (rig_colCache[c] || (rig_colCache[c] = new THREE.Color(c))); }
@@ -5772,12 +5796,12 @@ function rig_isGrey(a) { if (!a) return false; const h = rig_hsl(a); return h.s 
 function rig_hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 // place a geometry: scale, then turn, then move
 function rig_tf(g, px = 0, py = 0, pz = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) { rig_m4.compose(rig_v.set(px, py, pz), rig_q.setFromEuler(rig_e.set(rx, ry, rz)), rig_s.set(sx, sy, sz)); return g.applyMatrix4(rig_m4); }
-function rig_ico(detail, sx, sy, sz, px, py, pz, rx, ry, rz) { return rig_tf(new THREE.IcosahedronGeometry(1, detail), px, py, pz, sx, sy, sz, rx, ry, rz); }
+function rig_ico(detail, sx, sy, sz, px, py, pz, rx, ry, rz) { return rig_tf(new THREE.IcosahedronGeometry(1, rig_HI ? Math.min(2, detail + 1) : detail), px, py, pz, sx, sy, sz, rx, ry, rz); }
 function rig_box(w, h, d, px, py, pz, rx, ry, rz) { return rig_tf(new THREE.BoxGeometry(w, h, d), px, py, pz, 1, 1, 1, rx, ry, rz); }
 // a limb segment: top at y = 0, hanging to y = -len
-function rig_tube(r0, r1, len, seg = 6, hseg = 1, open = false) { return new THREE.CylinderGeometry(r0, r1, len, seg, hseg, open).translate(0, -len / 2, 0); }
+function rig_tube(r0, r1, len, seg = 6, hseg = 1, open = false) { if (rig_HI) seg = Math.round(seg * 1.67); return new THREE.CylinderGeometry(r0, r1, len, seg, hseg, open).translate(0, -len / 2, 0); }
 // surface of revolution from [[radius, y], ...]; zs flattens it front to back; phi 0 is the front (+z)
-function rig_lathe(pts, seg = 8, zs = 1, phi0 = 0, phiLen = Math.PI * 2) { return new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(Math.max(0, p[0]), p[1])), seg, phi0, phiLen).scale(1, 1, zs); }
+function rig_lathe(pts, seg = 8, zs = 1, phi0 = 0, phiLen = Math.PI * 2) { if (rig_HI) seg = seg * 2; return new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(Math.max(0, p[0]), p[1])), seg, phi0, phiLen).scale(1, 1, zs); }
 function rig_rAt(prof, y) { for (let i = 1; i < prof.length; i++) { const a = prof[i - 1], b = prof[i]; if (y <= b[1] && b[1] > a[1]) return a[0] + (b[0] - a[0]) * clamp((y - a[1]) / (b[1] - a[1]), 0, 1); } return prof[prof.length - 1][0]; }
 // add a ring at every multiple of `step` so that colour bands (stripes) fall on ring edges
 function rig_bands(prof, step) { const out = [prof[0]]; for (let i = 1; i < prof.length; i++) { const a = prof[i - 1], b = prof[i]; for (let k = Math.floor(a[1] / step) + 1; k * step < b[1] - 1e-6; k++) { const t = (k * step - a[1]) / (b[1] - a[1]); if (t > 1e-6) out.push([a[0] + (b[0] - a[0]) * t, k * step]); } out.push(b); } return out; }
@@ -5809,7 +5833,7 @@ function rig_builder(root, joints) {
         }
         if (g !== part.geo) g.dispose(); part.geo.dispose();
       }
-      const finish = (p, c) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; };
+      const finish = (p, c) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(rig_smooth(p), 3)); return g; };
       if (!skinned) return per.map((o, j) => o.p.length ? finish(o.p, o.c).applyMatrix4(rig_m4.copy(mats[j]).invert()) : null);
       const p = [], cc = [], si = [], sw = [];
       per.forEach((o, j) => { for (let i = 0; i < o.p.length; i++) { p.push(o.p[i]); cc.push(o.c[i]); } for (let i = 0; i < o.p.length / 3; i++) { si.push(j, 0, 0, 0); sw.push(1, 0, 0, 0); } });
