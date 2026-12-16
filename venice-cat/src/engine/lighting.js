@@ -412,7 +412,7 @@ function setLensLabel() { $('lens').textContent = 'Quality: ' + ['low', 'medium'
 $('lens').addEventListener('click', () => { setQuality(quality.level > 0 ? quality.level - 1 : 2, false); });
 
 function resize() {
-  const pr = Math.min(devicePixelRatio || 1, CONFIG.maxPixelRatio);
+  const pr = Math.max(Math.min(devicePixelRatio || 1, 1), Math.min(devicePixelRatio || 1, CONFIG.maxPixelRatio, Math.sqrt(CONFIG.maxPixels / (innerWidth * innerHeight))));
   renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   makeRT(Math.round(innerWidth * pr), Math.round(innerHeight * pr));
