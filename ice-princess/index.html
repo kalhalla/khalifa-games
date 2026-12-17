@@ -48,7 +48,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.11</h1><p id="stat"></p></div>
+<div id="hud"><h1>ICE PRINCESS · SKATING TEST v0.12</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -96,7 +96,7 @@ const CONFIG = {
   camLead: 0.5,        // seconds the camera looks ahead of her
   camFollow: 3,
   lean: 0.055, maxLean: 0.6, tilt: 0.03,
-  trailSeg: 0.28, trailWidth: 0.045,
+  trailSeg: 0.28, trailWidth: 0.026,
   sprayCarve: 2.2, sprayStop: 46,
   strideSize: 1.5,     // how big each push-off looks
   spinRate: 13,        // radians per second at the heart of a spin (about two turns a second)
@@ -108,7 +108,7 @@ const CONFIG = {
   snowPush: 0.6,       // how much of her push survives on snow
   focusBand: 1.2       // how deep the sharp zone round her is: 1 keeps little but her in focus, 4 is the old wide focus
 };
-const DEFAULTS = { ...CONFIG }, CFG_KEY = 'ip_cfg_v01';
+const DEFAULTS = { ...CONFIG }, CFG_KEY = 'ip_cfg_v02';
 try { const s = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); if (s) for (const k in s) if (k in CONFIG && typeof s[k] === 'number') CONFIG[k] = s[k]; } catch (e) {}
 
 /* ---------- basics ---------- */
@@ -210,28 +210,29 @@ ROCKS.forEach(([x, z, r]) => obstacles.push({ x, z, r: r * 0.9 }));
 /* ---------- textures ---------- */
 const softTex = (() => { const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), im = x.createImageData(N, N), d = im.data; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const r = Math.min(1, Math.hypot(i - 63.5, j - 63.5) / 64), a = r < 0.45 ? 1 - r / 0.45 * 0.6 : 0.4 * (1 - (r - 0.45) / 0.55), k = (j * N + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(255 * Math.max(0, a)); } x.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); })(); // computed per pixel: Safari dithers canvas gradients, which showed as coloured speckle in every glow
 const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-function iceTex(){ // tiling close-up detail: deep teal, hairline cracks and trapped bubbles
+function iceTex(){ // tiling close-up detail, painted after old pond ice at dusk: deep indigo, soft pale marbling, flat pale discs of frozen bubbles, the dark shapes of drowned twigs, and rough patches of frost
   const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
-  x.fillStyle = '#0d3a4c'; x.fillRect(0, 0, N, N);
+  x.fillStyle = '#373a76'; x.fillRect(0, 0, N, N);
   const wrap = (px, py, r, fn) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]){ const cx = px + ox, cy = py + oy; if (cx < -r || cx > N + r || cy < -r || cy > N + r) continue; fn(cx, cy); } };
-  const cols = ['18,96,116', '4,22,40', '30,124,136', '8,52,74', '3,14,30'];
-  for (let i = 0; i < 70; i++){ const r = sr(60, 230), col = cols[Math.floor(srand() * cols.length)], al = sr(.1, .26); wrap(srand() * N, srand() * N, r, (cx, cy) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(${col},${al})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); }); }
+  const blob = (px, py, r, col, al) => wrap(px, py, r, (cx, cy) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(${col},${al})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); });
+  for (let i = 0; i < 46; i++) blob(srand() * N, srand() * N, sr(90, 260), ['12,14,48', '20,22,66', '44,40,96', '16,34,74'][Math.floor(srand() * 4)], sr(.14, .32)); // deep and shallow water under the ice
+  for (let i = 0; i < 13; i++){ // marbling: long soft pale veins that wander, as cloud light does on old ice
+    let px = srand() * N, py = srand() * N, a = srand() * TAU; const n = 26 + Math.floor(srand() * 30), w = sr(26, 60), col = ['168,140,196', '150,150,210', '190,150,190'][i % 3], al = sr(.07, .13);
+    for (let k = 0; k < n; k++){ blob(px, py, w * sr(.8, 1.3), col, al); a += sr(-.28, .28); px = (px + Math.cos(a) * w * 0.55 + N) % N; py = (py + Math.sin(a) * w * 0.55 + N) % N; } }
   x.lineCap = x.lineJoin = 'round';
-  for (let i = 0; i < 12; i++){ // old healed cracks: a pale ghost line with a darker side
-    const pts = []; let px = srand() * N, py = srand() * N, a = srand() * TAU; const n = 5 + Math.floor(srand() * 6);
-    for (let k = 0; k < n; k++){ pts.push([px, py]); a += sr(-.4, .4); const l = sr(40, 130); px += Math.cos(a) * l; py += Math.sin(a) * l; }
-    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]){
-      for (const [dx, col, lw] of [[2.2, 'rgba(2,14,28,.32)', 3], [0, 'rgba(196,232,240,.2)', 1.2]]){ x.beginPath(); pts.forEach((q, k) => k ? x.lineTo(q[0] + ox + dx, q[1] + oy + dx) : x.moveTo(q[0] + ox + dx, q[1] + oy + dx)); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); } }
-  }
-  for (let i = 0; i < 80; i++){ const px = srand() * N, py = srand() * N, a = srand() * TAU, l = sr(16, 80); x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.strokeStyle = `rgba(214,240,246,${sr(.07, .2)})`; x.lineWidth = 1; x.stroke(); }
-  for (let i = 0; i < 46; i++){ // bubble clusters
-    const cx = srand() * N, cy = srand() * N, n = 2 + Math.floor(srand() * 7), spread = sr(14, 60);
-    for (let k = 0; k < n; k++){ const r = sr(2, 7.5); wrap(cx + sr(-spread, spread), cy + sr(-spread, spread), r + 2, (bx, by) => { x.beginPath(); x.arc(bx, by, r, 0, TAU); x.fillStyle = `rgba(190,228,236,${sr(.12, .28)})`; x.fill(); x.strokeStyle = 'rgba(232,248,252,.4)'; x.lineWidth = 1.1; x.stroke(); }); }
-  }
-  for (let i = 0; i < 500; i++){ x.fillStyle = `rgba(236,248,252,${sr(.15, .5)})`; x.fillRect(srand() * N, srand() * N, sr(1, 2.4), sr(1, 2.4)); } // frost specks
+  const twig = (px, py, a, len, lw, depth) => { const pts = [[px, py]]; let q = a; const n = Math.max(2, Math.floor(len / 26)); for (let k = 0; k < n; k++){ q += sr(-.22, .22); px += Math.cos(q) * 26; py += Math.sin(q) * 26; pts.push([px, py]); if (depth < 2 && srand() < 0.3) twig(px, py, q + (srand() < .5 ? 1 : -1) * sr(.4, .9), len * sr(.3, .55), lw * 0.6, depth + 1); }
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]){ x.beginPath(); pts.forEach((p, k) => k ? x.lineTo(p[0] + ox, p[1] + oy) : x.moveTo(p[0] + ox, p[1] + oy)); x.strokeStyle = `rgba(10,12,46,${depth ? .34 : .44})`; x.lineWidth = lw; x.stroke(); } };
+  for (let i = 0; i < 7; i++) twig(srand() * N, srand() * N, srand() * TAU, sr(180, 420), sr(2.2, 3.6), 0);            // drowned branches, seen dimly
+  for (let i = 0; i < 6; i++){ const cx = srand() * N, cy = srand() * N, R = sr(46, 110), n = Math.floor(R * R / 14); blob(cx, cy, R * 1.2, '120,116,160', .1);                // frost: a rough bloom of fine grains
+    for (let k = 0; k < n; k++){ const a = srand() * TAU, d = R * Math.sqrt(srand()) * (0.7 + 0.5 * srand()), g = sr(1, 2.6); wrap(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 4, (fx, fy) => { x.fillStyle = `rgba(${srand() < .3 ? '70,66,110' : '190,186,216'},${sr(.12, .4)})`; x.fillRect(fx, fy, g, g); }); } }
+  for (let i = 0; i < 52; i++){ // frozen bubbles: flat pale discs in loose clusters, a few of them rings
+    const cx = srand() * N, cy = srand() * N, n = 1 + Math.floor(srand() * 6), spread = sr(20, 90);
+    for (let k = 0; k < n; k++){ const r = k === 0 && srand() < .4 ? sr(11, 20) : sr(2.5, 9), col = ['150,186,200', '168,176,208', '132,170,186'][Math.floor(srand() * 3)], al = sr(.3, .62), ring = r > 6 && srand() < .3;
+      wrap(cx + sr(-spread, spread), cy + sr(-spread, spread), r + 3, (bx, by) => { x.beginPath(); x.ellipse(bx, by, r, r * sr(.86, 1), srand() * 3, 0, TAU); if (ring){ x.strokeStyle = `rgba(${col},${al})`; x.lineWidth = r * 0.34; x.stroke(); } else { x.fillStyle = `rgba(${col},${al})`; x.fill(); x.strokeStyle = `rgba(214,226,240,${al * 0.45})`; x.lineWidth = 1; x.stroke(); } }); } }
+  for (let i = 0; i < 260; i++){ x.fillStyle = `rgba(214,220,244,${sr(.1, .34)})`; x.fillRect(srand() * N, srand() * N, sr(1, 2.2), sr(1, 2.2)); } // stray specks
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(600 / 32, 600 / 32); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
 }
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), new THREE.MeshPhongMaterial({ color: 0xd4d8e4, emissive: 0x0b2c3c, map: iceTex(), specular: 0x4a3a44, shininess: 40 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), new THREE.MeshPhongMaterial({ color: 0xd8d4e8, emissive: 0x1a1a48, map: iceTex(), specular: 0x4a3a54, shininess: 40 }));
 ground.material.map.repeat.set(900 / 32, 1100 / 32); ground.position.z = -160;
 ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground);
 
@@ -241,17 +242,11 @@ ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground);
   const blobAt = (px, py, r, col, al, sx = 1, sy = 1, rot = 0) => { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(${col},${al})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.save(); x.translate(px, py); x.rotate(rot); x.scale(sx, sy); x.translate(-px, -py); x.fillRect(px - r, py - r, 2 * r, 2 * r); x.restore(); };
   const ring = (ix, iz, r, k0) => { x.beginPath(); for (let k = 0; k <= 60; k++){ const a = k / 60 * TAU, rr = r * (1 + .1 * Math.sin(3 * a + k0) + .07 * Math.sin(5 * a + k0 * 2.3) + .04 * Math.sin(9 * a + k0)); k ? x.lineTo(X(ix + Math.cos(a) * rr), X(iz + Math.sin(a) * rr)) : x.moveTo(X(ix + Math.cos(a) * rr), X(iz + Math.sin(a) * rr)); } x.closePath(); };
   x.save(); x.beginPath(); lake(); x.clip(); // on the ice
-  blobAt(X(0), X(0), 62 * OS, '2,10,24', .62); // the deep middle
-  for (let i = 0; i < 80; i++) blobAt(srand() * N, srand() * N, sr(90, 360), ['20,110,128', '3,16,34', '36,140,150', '8,44,66'][i % 4], sr(.1, .24));
-  for (const [w, a] of [[150, .1], [100, .12], [60, .14], [28, .16]]){ x.beginPath(); lake(); x.strokeStyle = `rgba(120,206,208,${a})`; x.lineWidth = w; x.stroke(); } // shallows under the banks
-  for (const [k0, a] of [[.965, .26], [.925, .17], [.875, .1]]){ x.beginPath(); lake(k0); x.strokeStyle = `rgba(206,238,240,${a})`; x.lineWidth = 1.6; x.stroke(); } // shelf lines, like growth rings
-  ISLANDS.concat(SPIRES, ROCKS).forEach(([ix, iz, r], i) => { blobAt(X(ix), X(iz), (r * 1.9 + 4) * OS, '120,206,208', .42); for (const [d, a] of [[1.4, .3], [2.8, .2], [4.6, .11]]){ ring(ix, iz, r + d, i * 1.7 + d); x.strokeStyle = `rgba(214,240,242,${a})`; x.lineWidth = 1.5; x.stroke(); } });
-  { // PROPOSAL, easy to remove: a drowned courtyard far below, seen dimly through the ice
-    const ux = X(1), uz = X(21); x.save(); x.shadowColor = 'rgba(150,230,226,.9)'; x.shadowBlur = 9; x.strokeStyle = 'rgba(132,214,212,.2)'; x.lineCap = 'butt';
-    for (const [r, w] of [[13.5, 5], [10, 2.5], [6.2, 4], [2.6, 3]]){ x.beginPath(); x.arc(ux, uz, r * OS, 0, TAU); x.lineWidth = w; x.stroke(); }
-    for (let k = 0; k < 12; k++){ const a = k * TAU / 12 + .13; x.beginPath(); x.moveTo(ux + Math.cos(a) * 6.2 * OS, uz + Math.sin(a) * 6.2 * OS); x.lineTo(ux + Math.cos(a) * 13.5 * OS, uz + Math.sin(a) * 13.5 * OS); x.lineWidth = k % 3 ? 1.5 : 3.5; x.stroke(); }
-    x.fillStyle = 'rgba(132,214,212,.16)'; for (let k = 0; k < 16; k++){ const a = k * TAU / 16, rr = 16.5 * OS; x.save(); x.translate(ux + Math.cos(a) * rr, uz + Math.sin(a) * rr); x.rotate(a); x.fillRect(-9, -13, 18, 26); x.restore(); }
-    x.restore(); blobAt(ux, uz, 17 * OS, '110,214,208', .16); }
+  blobAt(X(0), X(0), 62 * OS, '8,8,34', .2); // the deep middle
+  for (let i = 0; i < 80; i++) blobAt(srand() * N, srand() * N, sr(90, 360), ['84,70,140', '8,10,40', '120,96,156', '22,32,84'][i % 4], sr(.07, .17));
+  for (const [w, a] of [[150, .05], [100, .06], [60, .07], [28, .09]]){ x.beginPath(); lake(); x.strokeStyle = `rgba(156,150,204,${a})`; x.lineWidth = w; x.stroke(); } // shallows under the banks
+  for (const [k0, a] of [[.965, .1], [.925, .06]]){ x.beginPath(); lake(k0); x.strokeStyle = `rgba(206,206,236,${a})`; x.lineWidth = 1.6; x.stroke(); } // shelf lines, like growth rings
+  ISLANDS.concat(SPIRES, ROCKS).forEach(([ix, iz, r], i) => { blobAt(X(ix), X(iz), (r * 1.9 + 4) * OS, '160,156,208', .26); for (const [d, a] of [[1.4, .14], [2.8, .08]]){ ring(ix, iz, r + d, i * 1.7 + d); x.strokeStyle = `rgba(214,214,240,${a})`; x.lineWidth = 1.5; x.stroke(); } });
   for (let i = 0; i < 40; i++){ const th = srand() * TAU, rr = lakeR(th) * Math.pow(srand(), 0.45), l = sr(14, 50); blobAt(X(Math.cos(th) * rr), X(Math.sin(th) * rr), l, '236,244,250', sr(.12, .3), 1, sr(.22, .4), -0.42); } // faint wind-blown dusting
   x.restore();
   for (const [ix, iz, r] of ISLANDS){ blobAt(X(ix), X(iz), r * 1.5 * OS, '236,244,250', .95); blobAt(X(ix + 2), X(iz + .8), r * 1.2 * OS, '6,30,48', .28); }
@@ -297,8 +292,8 @@ const SHORE = []; // points along every shoreline: [x, z, nx, nz], n pointing fr
   for (let i = 0; i < 150; i++){ const px = sr(-80, 84), pz = sr(-310, -50); if (!inside(px, pz)) continue; const a = srand() * TAU, big = srand() < .4; run(px, pz, a, big ? sr(8, 30) : sr(3, 9), big ? sr(.04, .08) : sr(.02, .035), big && srand() < .6 ? sr(.3, .7) : 0, srand() < .5 ? 1 : -1, big ? 1 : 2); } // the river and the canals
   const d = new THREE.Object3D(); d.rotation.order = 'YXZ';
   const build = (list, mat, y, order, veil) => { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, list.length); list.forEach((q, i) => { const dx = q[2] - q[0], dz = q[3] - q[1], len = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz), w = q[4], s = q[5] || 0; d.position.set((q[0] + q[2]) / 2 + Math.cos(yaw) * s * w / 2, y, (q[1] + q[3]) / 2 - Math.sin(yaw) * s * w / 2); d.rotation.set(-PI / 2, yaw, 0); d.scale.set(veil ? w * s : w, len * 1.06, 1); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }); m.frustumCulled = false; m.renderOrder = order; scene.add(m); };
-  build(veils, new THREE.MeshBasicMaterial({ map: curt, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }), 0.017, 2.2, true);
-  build(cores, new THREE.MeshBasicMaterial({ color: 0xa8d4e2, transparent: true, opacity: 0.34, depthWrite: false }), 0.019, 2.4, false);
+  build(veils, new THREE.MeshBasicMaterial({ map: curt, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }), 0.017, 2.2, true);
+  build(cores, new THREE.MeshBasicMaterial({ color: 0xb4b0dc, transparent: true, opacity: 0.16, depthWrite: false }), 0.019, 2.4, false);
 }
 const SHEETS = []; // the snow sheets as outlines, so skating can tell when she is on one
 function onSnow(x, z){ for (const s of SHEETS){ if (Math.hypot(x - s.x, z - s.z) > s.r) continue; let inside = false; const p = s.pts; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside; if (inside) return true; } return false; }
@@ -588,14 +583,17 @@ ISLANDS.forEach(([x, z, r]) => { for (let k = 0; k < 5; k++){ const a = srand() 
 [wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass, walls, roofs, panes, hulls, lids, rims, arches, rails, roads, arcs, discs, drums, tapers, domes, balls, bands, portals, vaults, heads, pools, glints, halos].forEach(q => q.build());
 
 /* ---------- blade lines: instanced marks in a ring buffer, as the Mars footprints were ---------- */
-const TR_N = 16000, trMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.62, depthWrite: false }), TR_N), trD = new THREE.Object3D();
+const TR_N = 16000, trMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xe6e2f4, transparent: true, opacity: 0.5, depthWrite: false }), TR_N), trD = new THREE.Object3D();
 trMesh.count = 0; trMesh.frustumCulled = false; trMesh.renderOrder = 3; trD.rotation.order = 'YXZ'; trMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(trMesh);
 let trI = 0, trLo = -1, trHi = -1; const tr = { has: false, x: 0, z: 0, lx: 0, lz: 0, rx: 0, rz: 0 };
 function seg(ax, az, bx, bz, w){ const len = Math.hypot(bx - ax, bz - az); if (len < 0.01) return; const slot = trI % TR_N; trD.position.set((ax + bx) / 2, 0.024, (az + bz) / 2); trD.rotation.set(-PI / 2, Math.atan2(bx - ax, bz - az), 0); trD.scale.set(w, len * 1.08, 1); trD.updateMatrix(); trMesh.setMatrixAt(slot, trD.matrix); trI++; trMesh.count = Math.min(TR_N, trI); if (trLo < 0){ trLo = trHi = slot; } else { trLo = Math.min(trLo, slot); trHi = Math.max(trHi, slot); } }
 const SN_N = 5000, snMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x2c3f6a, transparent: true, opacity: 0.82, depthWrite: false }), SN_N);
 snMesh.count = 0; snMesh.frustumCulled = false; snMesh.renderOrder = 3.5; snMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(snMesh); let snI = 0, snDirty = false;
 function segSnow(ax, az, bx, bz, w){ const len = Math.hypot(bx - ax, bz - az); if (len < 0.01) return; trD.position.set((ax + bx) / 2, 0.036, (az + bz) / 2); trD.rotation.set(-PI / 2, Math.atan2(bx - ax, bz - az), 0); trD.scale.set(w, len * 1.1, 1); trD.updateMatrix(); snMesh.setMatrixAt(snI % SN_N, trD.matrix); snI++; snMesh.count = Math.min(SN_N, snI); snDirty = true; } // a groove through the snow, showing the dark ice beneath
-function flushTrails(){ if (snDirty){ snMesh.instanceMatrix.needsUpdate = true; snDirty = false; } if (trLo < 0) return; const a = trMesh.instanceMatrix; if (a.clearUpdateRanges){ a.clearUpdateRanges(); a.addUpdateRange(trLo * 16, (trHi - trLo + 1) * 16); } a.needsUpdate = true; trLo = trHi = -1; }
+const CH_N = 5000, chMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 5), new THREE.MeshBasicMaterial({ color: 0xeeeef8, transparent: true, opacity: 0.8, depthWrite: false }), CH_N);
+chMesh.count = 0; chMesh.frustumCulled = false; chMesh.renderOrder = 3.2; chMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(chMesh); let chI = 0, chDirty = false;
+function chip(x, z){ if (iceD(x, z) > -0.2) return; const k = Math.random(), sz = k < 0.85 ? rnd(.02, .045) : rnd(.045, .08); trD.position.set(x, 0.026, z); trD.rotation.set(-PI / 2, Math.random() * 6, 0); trD.scale.set(sz, sz * rnd(.6, 1), 1); trD.updateMatrix(); chMesh.setMatrixAt(chI % CH_N, trD.matrix); chI++; chMesh.count = Math.min(CH_N, chI); chDirty = true; }
+function flushTrails(){ if (chDirty){ chMesh.instanceMatrix.needsUpdate = true; chDirty = false; } if (snDirty){ snMesh.instanceMatrix.needsUpdate = true; snDirty = false; } if (trLo < 0) return; const a = trMesh.instanceMatrix; if (a.clearUpdateRanges){ a.clearUpdateRanges(); a.addUpdateRange(trLo * 16, (trHi - trLo + 1) * 16); } a.needsUpdate = true; trLo = trHi = -1; }
 
 /* ---------- particles: soft sprites, now ice spray ---------- */
 const parts = [], _t = new V3(), _u = new V3();
@@ -698,7 +696,7 @@ function startSpin(turns){ // double tap on her: two turns; a third tap makes it
   if (sk.spin > 0){ const add = turns * TAU - sk.spinTotal; if (add > 0){ sk.spin += add; sk.spinTotal += add; } return; }
   sk.spinH0 = sk.h; sk.spinDir = sk.tv < 0 ? -1 : 1; sk.spinTotal = sk.spin = turns * TAU; sfxSpin(turns);
 }
-function hardStop(){ if (sk.speed < 0.6 || sk.stop || sk.spin > 0) return; sk.stop = true; sk.stopAt = performance.now(); sk.stopSide = angDiff(sk.h, Math.atan2(sk.vx, sk.vz)) >= 0 ? 1 : -1; sfxStop(Math.min(1, sk.speed / 7));
+function hardStop(){ if (sk.speed < 0.6 || sk.stop || sk.spin > 0) return; sk.stop = true; sk.stopAt = performance.now(); sk.stopSide = angDiff(sk.h, Math.atan2(sk.vx, sk.vz)) >= 0 ? 1 : -1; sfxStop(Math.min(1, sk.speed / 7)); { const sp = Math.max(0.01, sk.speed), dx = sk.vx / sp, dz = sk.vz / sp; if (!sk.onSnow) for (let q = 0; q < 26; q++){ const d = rnd(.4, 2.2) * Math.min(1.4, sp / 5), w = rnd(-.9, .9) * (0.3 + d * 0.5); chip(sk.x + dx * d - dz * w, sk.z + dz * d + dx * w); } }
   const ux = sk.vx / sk.speed, uz = sk.vz / sk.speed; // the first bite of the edges throws a sheet of ice ahead of her
   for (let i = 0; i < 16 + sk.speed * 5; i++){ const a = rnd(-1.1, 1.1), c = Math.cos(a), s = Math.sin(a), sp = sk.speed * rnd(.5, 1.25) + 1; spawnP(sk.x + rnd(-.3, .3), 0.08, sk.z + rnd(-.3, .3), (ux * c - uz * s) * sp, rnd(1, 3.6), (uz * c + ux * s) * sp, 0xf6faff, rnd(.05, .12), rnd(.9, 2.4)); } }
 
@@ -900,7 +898,7 @@ function physics(dt){
     const sp = Math.hypot(fwd, lat), sp2 = Math.max(0, sp - CONFIG.iceFriction * dt), k = sp > 0.0001 ? sp2 / sp : 0; fwd *= k; lat *= k;
     S.vx = fx * fwd + fz * lat; S.vz = fz * fwd - fx * lat; S.lat = lat;
     const carve = Math.abs(S.turnVel) * sp2, n = CONFIG.sprayCarve * Math.max(0, carve - 4) * dt; // spray to the outside of the turn
-    if (Math.random() < n){ const o = -Math.sign(S.turnVel), ox = fz * o, oz = -fx * o, e = rnd(.8, 2.6); spawnP(S.x - fx * .2 + ox * .1, 0.05, S.z - fz * .2 + oz * .1, ox * e + S.vx * .25, rnd(.4, 1.5), oz * e + S.vz * .25, 0xf2f6ff, rnd(.035, .07), rnd(.9, 2.4)); }
+    if (Math.random() < n){ const o = -Math.sign(S.turnVel), ox = fz * o, oz = -fx * o, e = rnd(.8, 2.6); spawnP(S.x - fx * .2 + ox * .1, 0.05, S.z - fz * .2 + oz * .1, ox * e + S.vx * .25, rnd(.4, 1.5), oz * e + S.vz * .25, 0xf2f6ff, rnd(.035, .07), rnd(.9, 2.4)); if (!S.onSnow) for (let q = 0; q < 2; q++){ const d = rnd(.35, 1.5); chip(S.x - fx * rnd(0, .5) + ox * d + rnd(-.12, .12), S.z - fz * rnd(0, .5) + oz * d + rnd(-.12, .12)); } }
     if (sp2 > 5 && Math.random() < (sp2 - 5) * 2.2 * dt) spawnP(S.x - fx * .3 + rnd(-.12, .12), 0.05, S.z - fz * .3 + rnd(-.12, .12), rnd(-.4, .4), rnd(.2, .7), rnd(-.4, .4), 0xe6eeff, rnd(.03, .05), rnd(.6, 1.4));
   }
   if (S.onSnow){ const k = Math.exp(-CONFIG.snowDrag * dt); S.vx *= k; S.vz *= k; // snow on the ice drags at the blades and kicks up as powder
@@ -918,7 +916,7 @@ function trails(S = SK0, T = TR0){ const sk = S, tr = T;
   const Lx = sk.x + lx * oL + fx * bL, Lz = sk.z + lz * oL + fz * bL, Rx = sk.x - lx * oR + fx * bR, Rz = sk.z - lz * oR + fz * bR;
   if (tr.has){ if (Math.hypot(sk.x - tr.x, sk.z - tr.z) < CONFIG.trailSeg) return;
     if (sk.onSnow){ if (sk.stop) segSnow(tr.x, tr.z, sk.x, sk.z, 0.5); else { segSnow(tr.lx, tr.lz, Lx, Lz, 0.085); segSnow(tr.rx, tr.rz, Rx, Rz, 0.085); } }
-    else if (sk.stop) seg(tr.x, tr.z, sk.x, sk.z, 0.36); else { seg(tr.lx, tr.lz, Lx, Lz, CONFIG.trailWidth); seg(tr.rx, tr.rz, Rx, Rz, CONFIG.trailWidth); } }
+    else if (sk.stop) seg(tr.x, tr.z, sk.x, sk.z, 0.12); else { seg(tr.lx, tr.lz, Lx, Lz, CONFIG.trailWidth); seg(tr.rx, tr.rz, Rx, Rz, CONFIG.trailWidth); } }
   tr.has = true; tr.x = sk.x; tr.z = sk.z; tr.lx = Lx; tr.lz = Lz; tr.rx = Rx; tr.rz = Rz;
 }
 let idleT = 0;
@@ -1050,7 +1048,7 @@ $('bZoom').onclick = () => { zoomI = (zoomI + 1) % ZOOMS.length; };
 $('bLens').onclick = e => { lens = !lens; e.currentTarget.classList.toggle('on', lens); };
 $('bMusic').onclick = e => { AU.on = !AU.on; e.currentTarget.classList.toggle('on', AU.on); if (AU.on) audioUnlock(); else if (AU.ctx) AU.ctx.suspend(); };
 $('bSteer').onclick = e => { steerMode = steerMode === 'thumb' ? 'stick' : 'thumb'; e.currentTarget.textContent = 'Steer: ' + steerMode; };
-$('bClear').onclick = () => { trI = 0; trMesh.count = 0; snI = 0; snMesh.count = 0; resetSkater(); };
+$('bClear').onclick = () => { trI = 0; trMesh.count = 0; snI = 0; snMesh.count = 0; chI = 0; chMesh.count = 0; resetSkater(); };
 const TUNE = [['pushAccel', 2, 20, .5, 'Push power'], ['maxSpeed', 3, 16, .5, 'Top speed'], ['strideKick', 0, 1, .05, 'Stride pulse'], ['glideDrag', 0, .8, .01, 'Glide drag'], ['grip', 1, 20, .5, 'Edge grip (low = slidey)'], ['carveKeep', 0, 1, .05, 'Speed kept in turns'], ['turnRate', 2, 12, .25, 'Turn rate'], ['turnSpeedRef', 1, 15, .5, 'Turn falloff with speed'], ['stopBrake', .5, 8, .1, 'Stop sharpness'], ['camLead', 0, 1.2, .05, 'Camera look-ahead'], ['strideSize', .5, 2.5, .1, 'Push-off size'], ['focusBand', .5, 5, .25, 'Focus depth'], ['snowDrag', 0, 4, .1, 'Snow drag']];
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG)); } catch (e) {} };
 function buildTune(){ const box = $('sliders'); box.textContent = ''; for (const [key, min, max, step, name] of TUNE){ const l = document.createElement('label'), b = document.createElement('b'), v = document.createElement('span'), r = document.createElement('input'); b.textContent = name; v.textContent = CONFIG[key]; r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = CONFIG[key]; r.oninput = () => { CONFIG[key] = +r.value; v.textContent = r.value; saveCfg(); }; l.append(b, v, r); box.append(l); } }
