@@ -21,9 +21,9 @@ export function createView(glbBuffer,onReady){
  const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.28,370),probe=cam.clone()
  const paper=ink(renderer,world,cam),mars=new T.Group();world.add(mars);land(mars,paper)
  const F=createFx(world,ground)
- let source=null,portrait=false,time=0,shake=0,quality=1
+ let source=null,portrait=false,time=0,shake=0,quality=1,reticle=null,chaseNow=-1
  const rigs=new Map(),active=[],marks=new Map()
- const look={c:W(0,0),d:60,ready:false}
+ const look={c:W(0,0),d:60,ready:false},chase={on:false,yaw:0,pos:V(),aim:V()}
  // --- arena dressing: boundary line, striped posts, cover blocks, repair pack
  const hw=C.W/2,hh=C.H/2
  ;(()=>{
@@ -101,14 +101,15 @@ export function createView(glbBuffer,onReady){
  const fxl={fire:[],boom:[],dust:[],deb:[],ringp:[]}
  function events(list,t){
   for(const e of list){
-   if(e.type==='fire'){fxl.fire.push({t,p:W(e.x,e.y,6.7*C.MEK*e.scale),d:Wd(e.dx,e.dy),k:C.MEK*e.scale*1.5});shake+=.1*e.scale}
-   else if(e.type==='hit'){fxl.boom.push({t,p:W(e.x,e.y,5.4*C.MEK*e.scale),k:.62,big:false,seed:e.id*7});shake+=.16
+   const own=e.id===chaseNow // keep the pilot's own smoke and flashes from filling the shoulder view
+   if(e.type==='fire'){fxl.fire.push({t,p:W(e.x,e.y,6.7*C.MEK*e.scale),d:Wd(e.dx,e.dy),k:C.MEK*e.scale*(own?.75:1.5)});shake+=.1*e.scale}
+   else if(e.type==='hit'){fxl.boom.push({t,p:W(e.x,e.y,5.4*C.MEK*e.scale),k:own?.3:.62,big:false,seed:e.id*7});shake+=own?.4:.16
     if(e.kill){fxl.boom.push({t:t+.05,p:W(e.x,e.y,4*C.MEK*e.scale),k:1.5*e.scale,big:true,seed:e.id*13});fxl.boom.push({t:t+.55,p:W(e.x+.6,e.y-.5,2.4*C.MEK*e.scale),k:1.1*e.scale,big:true,seed:267});shake+=.7}}
    else if(e.type==='crate'||e.type==='break'){fxl.boom.push({t,p:W(e.x,e.y,1.6),k:.5,big:false,seed:e.id*5});const c=crates[e.id];if(c){c.hit=0;c.hp=e.hp}
     if(e.type==='break'){fxl.deb.push({t,p:W(e.cx,e.cy,1.2),k:1,seed:e.id*3});fxl.dust.push({t,p:W(e.cx,e.cy,.3),k:2.2,seed:e.id});shake+=.3}}
-   else if(e.type==='wall')fxl.dust.push({t,p:W(e.x,e.y,.6),k:1.1,seed:(e.x*7+e.y*3)|0})
+   else if(e.type==='wall'||e.type==='fizz')fxl.dust.push({t,p:W(e.x,e.y,.6),k:1.1,seed:(e.x*7+e.y*3)|0})
    else if(e.type==='step'){const a=fxl.last=e;fxl.dust.push({t,p:W(e.x,e.y,.05),k:.6*e.scale,seed:(e.x*9+e.y*5)|0});shake+=.018*e.scale*e.scale}
-   else if(e.type==='dash'){for(let i=0;i<3;i++)fxl.dust.push({t:t+i*.04,p:W(e.x,e.y,.1),k:1.1,seed:e.id*31+i})}
+   else if(e.type==='dash'){if(!own)for(let i=0;i<3;i++)fxl.dust.push({t:t+i*.04,p:W(e.x,e.y,.1),k:1.1,seed:e.id*31+i})}
    else if(e.type==='mortar'){fxl.boom.push({t,p:W(e.x,e.y,.6),k:1.55,big:true,seed:(e.x*11)|0});fxl.dust.push({t,p:W(e.x,e.y,.2),k:2.4,seed:(e.y*17)|0});shake+=.55}
    else if(e.type==='pack'||e.type==='revive')fxl.ringp.push({t,p:W(e.x,e.y,.08),cool:true})
    else if(e.type==='down'&&!e.scale){}
@@ -138,8 +139,9 @@ export function createView(glbBuffer,onReady){
   o.unit.updateMatrixWorld(true)
  }
  const tmp=V()
- function frame(s,t,dt){
-  time=t;F.begin();active.length=0
+ function frame(s,t,dt,chaseId=-1,aimYaw=null){
+  time=t;F.begin();active.length=0;chaseNow=chaseId
+  const me=chaseId>=0?s.pilots.find(p=>p.id===chaseId):null
   const used=new Set(),pts=[]
   for(const p of s.pilots){
    const k=KINDS[p.kind],key=p.kind==='pilot'?'p'+p.slot:p.kind+p.slot,o=rig(key,p.kind==='pilot'?'p'+p.slot:p.kind,C.MEK*k.scale,p.kind)
@@ -160,9 +162,24 @@ export function createView(glbBuffer,onReady){
   for(const m of s.mortars){const b=W(m.x,m.y,.09),f=1-m.t/C.MORTAR_T
    F.fx(F.ring,0xff2d1f,b,m.r,1,m.r,null,.95);F.fx(F.disc,0xff2d1f,b,m.r*f,1,m.r*f,null,.22+.3*f*abs(sin(t*(6+f*14))))
    if(m.t<.5){const h=W(m.x,m.y,m.t*70);F.shell(h,V(0,-1,0),.6,true)}}
+  if(me&&me.alive&&aimYaw!=null&&reticle){const g=W(reticle.x,reticle.y,.1),r=reticle.hit==='pilot'?1.5:1.1;F.fx(F.ring,reticle.hit==='pilot'?0xff2d1f:0xfff0d2,g,r,1,r,null,.85)}
   drawFx(t);F.end()
-  // shared camera: fit every pilot, ease in slowly, ease out fast
-  if(pts.length){
+  // over-the-shoulder camera for a device with one pilot: sits behind the Mek and looks where the pilot aims
+  if(me&&(me.alive||me.downT<1.2)){
+   const want=aimYaw??me.heading
+   if(!chase.on)chase.yaw=want
+   chase.yaw=wrap(chase.yaw+wrap(want-chase.yaw)*(1-exp(-dt*18)))
+   const k=KINDS[me.kind].scale,f=Wd(cos(chase.yaw),sin(chase.yaw)),r=V(-f.z,0,f.x),b=W(me.x,me.y)
+   const pos=b.clone().addScaledVector(f,-(portrait?10.4:8.6)*k).addScaledVector(r,(portrait?1.2:2.1)*k);pos.y=max(b.y+(portrait?7.6:6.2)*k,ground(pos.x,pos.z)+2)
+   const aim=b.clone().addScaledVector(f,12*k);aim.y=b.y+2.4*k
+   if(!chase.on){chase.pos.copy(pos);chase.aim.copy(aim);chase.on=true}
+   const a=1-exp(-dt*11);chase.pos.lerp(pos,a);chase.aim.lerp(aim,a)
+   shake=min(1.4,shake)*exp(-dt*6.5);const j=shake*.16
+   cam.fov=portrait?66:54;cam.updateProjectionMatrix()
+   cam.position.copy(chase.pos);cam.position.x+=j*sin(t*169);cam.position.y+=j*sin(92*t+.6);cam.lookAt(chase.aim)
+   look.ready=false
+  }else if(pts.length){
+   if(chase.on){chase.on=false;cam.fov=portrait?46:38;cam.updateProjectionMatrix()}
    const lo=V(1e9,0,1e9),hi=V(-1e9,0,-1e9);for(const q of pts){lo.x=min(lo.x,q.x);lo.z=min(lo.z,q.z);hi.x=max(hi.x,q.x);hi.z=max(hi.z,q.z)}
    const c=V((lo.x+hi.x)/2,0,(lo.z+hi.z)/2);c.y=ground(c.x,c.z)
    const f=fit(pts,c),d=max(f.d,portrait?40:36)
@@ -190,6 +207,7 @@ export function createView(glbBuffer,onReady){
   const sway=sin(t*.23)*.6
   if(portrait){cam.position.set(A.x+1.2+sway*.4,A.y+2.1,A.z+10.5);cam.lookAt(A.x-.2,A.y+2.9,A.z)}
   else{cam.position.set(A.x+9.4,A.y+1.5+.1*sway,A.z+4.6+sway);cam.lookAt(A.x+1.1,A.y+2.6,A.z+4.1)}
+  if(chase.on){chase.on=false;resize()}
   look.ready=false;cam.updateMatrixWorld();paper.frame(A.clone().setY(A.y+1))
  }
  function resize(){
@@ -199,8 +217,8 @@ export function createView(glbBuffer,onReady){
   paper.size(w,h);cam.aspect=w/h;portrait=w0<h0
   const base=portrait?46:38;cam.fov=base;cam.updateProjectionMatrix()
  }
- const api={frame,title,events,resize,get portrait(){return portrait},
+ const api={frame,title,events,resize,set reticle(v){reticle=v},get portrait(){return portrait},get chaseYaw(){return chase.on?chase.yaw:null},
   screen(x,y,h){const q=W(x,y,h).project(cam);return [(q.x*.5+.5)*innerWidth,(.5-.5*q.y)*innerHeight,q.z<1]},
-  setQuality(q){quality=q;resize()},reset(){look.ready=false;for(const k in fxl)if(Array.isArray(fxl[k]))fxl[k].length=0},renderer}
+  setQuality(q){quality=q;resize()},reset(){look.ready=false;chase.on=false;resize();for(const k in fxl)if(Array.isArray(fxl[k]))fxl[k].length=0},renderer}
  return api
 }

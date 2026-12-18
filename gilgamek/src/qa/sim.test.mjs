@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createMatch,step,C,KINDS,WAVES} from '../src/sim.mjs'
+import {createMatch,step,C,KINDS,WAVES,aimPoint,reachOf} from '../src/sim.mjs'
 let n=0;const test=(name,f)=>{f();n++;console.log('ok',name)}
 const run=(s,inputs,max=60*600,until=()=>false)=>{const seen=[];for(let i=0;i<max&&s.phase!=='done';i++){step(s,typeof inputs==='function'?inputs(s):inputs);seen.push(...s.events.map(e=>({...e})));if(until(s))break}return seen}
 const play=s=>{while(s.phase==='intro')step(s,[])}
@@ -101,6 +101,20 @@ test('boss mortars warn for 1.78 s; leaving the circle or dashing avoids them',(
  while(s.mortars.length){step(s,[{y:1}]);s.pilots.slice(2).forEach(f=>f.cool=1e9)};assert.equal(a.hp,hp,'walked out')
  s.mortars.push({id:101,x:a.x,y:a.y,r:C.MORTAR_R,t:.1,by:0,team:1});a.dashCd=0
  step(s,[{dash:true}]);while(s.mortars.length)step(s,[{}]);assert.equal(a.hp,hp,'dash protection')
+})
+test('shells stop at the range limit',()=>{
+ const s=createMatch({mode:'duel',seats:['human','human'],seed:3});play(s)
+ const [a,b]=s.pilots;s.crates.forEach(k=>k.hp=0);a.x=-15;a.y=0;b.x=-15+reachOf(a)+C.RANGE+KINDS.pilot.r+1.2;b.y=0;a.turret=0
+ let ev=run(s,[{fire:true,aim:0},{}],90);assert.equal(b.hp,120);assert.ok(ev.some(e=>e.type==='fizz'))
+ assert.equal(aimPoint(s,a).hit,null)
+ b.x-=2.4;ev=run(s,[{fire:true,aim:0},{}],120);assert.ok(b.hp<120,'in range');assert.equal(aimPoint(s,a).hit,'pilot')
+})
+test('manual aim: the turret follows the crosshair, with a small pull onto a near miss',()=>{
+ const s=createMatch({mode:'duel',seats:['human','human'],seed:3});play(s)
+ const [a,b]=s.pilots;s.crates.forEach(k=>k.hp=0);a.x=0;a.y=0;b.x=10;b.y=0
+ run(s,[{aim:Math.PI/2},{}],60);assert.ok(Math.abs(a.turret-Math.PI/2)<.02,'points where told, not at the enemy');assert.equal(a.target,0)
+ run(s,[{aim:.06},{}],60);assert.ok(Math.abs(a.turret)<.02,'assist');assert.equal(a.target,b.id)
+ run(s,[{},{}],90);assert.ok(Math.abs(a.turret)<.05,'no aim given: turret tracks by itself')
 })
 test('four independent input slots move four pilots at once',()=>{
  const s=createMatch({mode:'squad',seats:['human','human','human','human'],seed:3});play(s)

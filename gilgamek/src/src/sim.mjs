@@ -1,6 +1,6 @@
 // Uruk Arena: shared fixed-step simulation. No rendering, no DOM, no Three.js.
 // State is plain data so it can be tested in Node and sent over a network later.
-export const C={W:47,H:26.4,HZ:60,DT:1/60,SHELL:30.7,DASH_CD:3.28,DASH_T:.2,DASH_V:23,DASH_SAFE:.36,
+export const C={W:47,H:26.4,HZ:60,DT:1/60,SHELL:30.7,RANGE:16,ASSIST:.11,DASH_CD:3.28,DASH_T:.2,DASH_V:23,DASH_SAFE:.36,
  VS_TIME:70,COOP_TIME:95,PACK:34,PACK_RESPAWN:14,CRATE_HP:3,REVIVE_R:6,REVIVE_T:1.8,REVIVE_HP:64,
  MORTAR_T:1.78,MORTAR_R:3,MORTAR_DMG:34,MORTAR_CD:4.6,WINS:2,MAX_ROUNDS:7,INTRO:2.4,OUTRO:3.2,STRIDE:3.52,MEK:.52,LEAD:.7}
 export const KINDS={
@@ -143,17 +143,23 @@ function drive(s,p,inp,dt,live){
   if(d<score){score=d;best=q}
  }
  p.target=best?best.id:0;p.clear=!!best&&score<58
- let want=p.heading
- if(best){
-  const d=hypot(best.x-p.x,best.y-p.y),t=d/C.SHELL*C.LEAD
-  want=atan2(best.y+best.vy*t-p.y,best.x+best.vx*t-p.x)
- }
+ let want=p.heading,rate=k.turn
+ const lead=q=>{const d=hypot(q.x-p.x,q.y-p.y),t=d/C.SHELL*C.LEAD;return atan2(q.y+q.vy*t-p.y,q.x+q.vx*t-p.x)}
+ if(typeof inp.aim==='number'&&isFinite(inp.aim)){
+  // manual aim: the turret follows the pilot's crosshair, with a light pull onto an opponent it is nearly on
+  want=inp.aim;rate=7;best=null;let near=1e9
+  for(const q of foes(s,p)){
+   const d=hypot(q.x-p.x,q.y-p.y);if(d>C.RANGE+reachOf(p)+KINDS[q.kind].r||!los(s,p.x,p.y,q.x,q.y))continue
+   const a=lead(q),off=abs(wrap(a-inp.aim));if(off<max(C.ASSIST,Math.atan(KINDS[q.kind].r/d))&&off<near){near=off;want=a;best=q}
+  }
+  p.target=best?best.id:0;p.clear=!!best
+ }else if(best)want=lead(best)
  p.aimErr=wrap(want-p.turret)
- p.turret=wrap(p.turret+clamp(p.aimErr,-k.turn*dt,k.turn*dt))
+ p.turret=wrap(p.turret+clamp(p.aimErr,-rate*dt,rate*dt))
  if(inp.fire&&p.cool<=0&&live){
   p.cool=k.fire;p.kick=0;p.st.shots++
-  const dx=cos(p.turret),dy=sin(p.turret),reach=6.38*C.MEK*k.scale
-  s.shots.push({id:s.nextId++,by:p.id,team:p.team,x:p.x,y:p.y,dx,dy,dmg:k.dmg,pend:reach,age:0,big:p.kind==='boss'})
+  const dx=cos(p.turret),dy=sin(p.turret),reach=reachOf(p)
+  s.shots.push({id:s.nextId++,by:p.id,team:p.team,x:p.x,y:p.y,dx,dy,dmg:k.dmg,pend:reach,left:reach+C.RANGE,age:0,big:p.kind==='boss'})
   s.events.push({type:'fire',id:p.id,x:p.x+dx*reach,y:p.y+dy*reach,dx,dy,scale:k.scale})
  }
 }
@@ -190,7 +196,7 @@ function hurt(s,p,dmg,by){
 function shotsStep(s,dt,live){
  const hw=C.W/2,hh=C.H/2
  for(let i=s.shots.length-1;i>=0;i--){
-  const b=s.shots[i],len=C.SHELL*dt+b.pend;b.pend=0;b.age+=dt
+  const b=s.shots[i],len=min(C.SHELL*dt+b.pend,b.left);b.pend=0;b.age+=dt;b.left-=len
   const ax=b.x,ay=b.y,bx=ax+b.dx*len,by=ay+b.dy*len
   let t=2,hit=null,what=''
   for(const p of s.pilots){
@@ -215,8 +221,17 @@ function shotsStep(s,dt,live){
     hit.hp--;s.events.push({type:hit.hp>0?'crate':'break',x,y,cx:hit.x,cy:hit.y,id:hit.id,hp:hit.hp})
    }else s.events.push({type:'wall',x,y})
    s.shots.splice(i,1)
-  }else{b.x=bx;b.y=by}
+  }else if(b.left<=1e-6){s.events.push({type:'fizz',x:bx,y:by});s.shots.splice(i,1)}
+  else{b.x=bx;b.y=by}
  }
+}
+export const reachOf=p=>6.38*C.MEK*KINDS[p.kind].scale
+// where this pilot's shell would end: an opponent, cover, or the limit of its range
+export function aimPoint(s,p){
+ const dx=cos(p.turret),dy=sin(p.turret),L=reachOf(p)+C.RANGE,bx=p.x+dx*L,by=p.y+dy*L;let t=1,hit=null
+ for(const q of s.pilots){if(!q.alive||q.team===p.team)continue;const u=segCircle(p.x,p.y,bx,by,q.x,q.y,KINDS[q.kind].r+.12);if(u>=0&&u<t){t=u;hit='pilot'}}
+ for(const c of s.crates){if(c.hp<=0)continue;const u=segBox(p.x,p.y,bx,by,c,.1);if(u>=0&&u<t){t=u;hit='crate'}}
+ return {x:p.x+dx*L*t,y:p.y+dy*L*t,hit,d:L*t}
 }
 function mortarAI(s,p,dt){
  p.mortar-=dt;if(p.mortar>0)return
@@ -315,7 +330,7 @@ function think(s,p){
   const dx=t.x-p.x,dy=t.y-p.y,d=hypot(dx,dy)||1,ux=dx/d,uy=dy/d
   const near=p.clear?clamp((d-k.range)/4,-1,1):.9
   mx+=ux*near+(-uy)*p.strafe*(p.clear?.85:.6);my+=uy*near+ux*p.strafe*(p.clear?.85:.6)
-  out.fire=p.clear&&abs(p.aimErr)<.16&&d<34
+  out.fire=p.clear&&abs(p.aimErr)<.16&&d<C.RANGE+reachOf(p)+KINDS[t.kind].r-.4
  }
  if(!npc){
   const down=s.mode==='coop'&&mates(s,p).find(q=>!q.alive&&q.kind==='pilot')

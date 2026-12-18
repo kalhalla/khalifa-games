@@ -19,12 +19,11 @@ npm run build   # writes dist/index.html and dist/front.html
 npm test        # 18 arena rule tests, 5 strategy tests
 npm run model   # regenerates the M-34 into generated/ and validates it; assets/M34.glb is untouched
 npm run lod     # rebuilds the light M-34 used for crowds (assets/M34-lod.json)
-npm run publish # build, then copy both pages up into the served folder (../index.html, ../front/index.html)
 ```
 
 ## Uruk Arena
 
-Rules follow the brief: 120 armour, 21 per hit, 0.944 s between shells, 30.7 m/s shells, cover takes three hits, repair pack restores up to 34, dash recharges in 3.28 s with brief protection. Versus rounds last 70 s, first to two. Co-op waves last 95 s; the Bull of Heaven marks mortars for 1.78 s; revive a downed ally by standing within six metres for 1.8 s.
+Rules follow the brief, apart from the range limit and manual aim added on 2026-12-18: 120 armour, 21 per hit, 0.944 s between shells, 30.7 m/s shells, cover takes three hits, repair pack restores up to 34, dash recharges in 3.28 s with brief protection. Versus rounds last 70 s, first to two. Co-op waves last 95 s; the Bull of Heaven marks mortars for 1.78 s; revive a downed ally by standing within six metres for 1.8 s.
 
 | Pilot | Move | Fire | Dash |
 | --- | --- | --- | --- |
@@ -33,9 +32,13 @@ Rules follow the brief: 120 armour, 21 per hit, 0.944 s between shells, 30.7 m/s
 | P3 | IJKL | O | U |
 | P4 | TFGH | R | Y |
 
-A lone keyboard pilot can use either WASD or arrows. Gamepad: left stick or D-pad, A or RT fires, B or LT dashes, Start pauses. Touch: left thumb moves, Fire and lightning buttons on the right. Tap a pilot card on the menu to switch it between keys, a gamepad, touch and the computer. Esc or P pauses.
+**Two views.** A device with one pilot gets the shoulder view: the camera sits behind the Mek, you aim, and a crosshair shows where the shell will end (red when it is on an opponent). The turret pulls onto a target the crosshair is nearly on. Two or more pilots on one screen get the shared overhead view, where turrets aim themselves. V or the round button in the top bar switches.
 
-**Play across devices.** On khalifa.games, tap *Invite a friend* and send the link. The friend takes the next computer seat. The host's device runs the match and sends snapshots about 20 times a second through the `ice-relay` Worker; guests send their stick and buttons. If a guest drops, the computer takes the seat back, and the same link rejoins. If the host leaves, the room closes. The relay only accepts pages on khalifa.games, so the invite button is hidden elsewhere. To test locally: `npm run relay`, then open `dist/index.html?relay=ws://localhost:8787` in two windows.
+**Range.** Shells stop after 16 m (`C.RANGE`), in both views and for computer pilots.
+
+Shoulder view controls: WASD moves, mouse turns (click the game to capture it) or the left and right arrows or Q and E, click or Space fires. Touch: left thumb moves, drag the right side to turn, also while holding Fire. Gamepad: right stick turns. In the overhead view a lone keyboard pilot can use either WASD or arrows. Gamepad otherwise: left stick or D-pad, A or RT fires, B or LT dashes, Start pauses. Tap a pilot card on the menu to switch it between keys, a gamepad, touch and the computer. Esc or P pauses.
+
+**Play across devices.** On khalifa.games, tap *Invite a friend* and send the link. The friend takes the next computer seat. The host's device runs the match and sends snapshots about 20 times a second through the `ice-relay` Worker; guests send their stick, buttons and aim. If a guest drops, the computer takes the seat back, and the same link rejoins. If the host leaves, the room closes. To test locally: `npm run relay`, then open `dist/index.html?relay=ws://localhost:8787` in two windows.
 
 ## Uruk Front
 
@@ -52,7 +55,6 @@ Balance is rough. Over six seeded battles the computer general won four.
 | `src/sim.mjs` | Arena rules. Fixed 60 Hz step, teams, computer pilots, line of sight, swept shells, cover, revives, mortars, rounds. No rendering. |
 | `src/view.mjs` | Arena camera, articulated rigs, cover, pack, effects. |
 | `src/main.mjs`, `input.mjs`, `hud.mjs`, `sound.mjs` | Menu, seats, keyboard/gamepad/touch, displays, synthesised sound. |
-| `src/net.mjs`, `qa/relay.mjs` | Rooms, snapshots and guest smoothing; a local stand-in for the relay. |
 | `src/front/sim.mjs` | Strategy rules. 30 Hz, cohorts, formations, routing round mesas, targeting, morale, both generals. |
 | `src/front/view.mjs` | Instanced Meks (17 draw calls for the whole army), field, shells, order markers. |
 | `src/front/main.mjs` | Orders, camera, minimap, displays. |

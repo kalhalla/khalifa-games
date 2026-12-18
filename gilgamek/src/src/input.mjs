@@ -7,7 +7,7 @@ const KEYS=[
 export const keyLabel=i=>KEYS[i].label
 const used=new Set(KEYS.flatMap(k=>Object.values(k)).filter(v=>v.length<12&&!v.includes('·')))
 export function createInput(){
- const down=new Set(),touch={x:0,y:0,fire:false,dash:false,id:-1,ox:0,oy:0}
+ const down=new Set(),touch={x:0,y:0,fire:false,dash:false,id:-1,ox:0,oy:0},look={dx:0,mouse:false}
  const stick=document.getElementById('stick'),nub=document.getElementById('nub'),zone=document.getElementById('touch')
  addEventListener('keydown',e=>{if(used.has(e.code)||e.code==='Escape'||e.code==='KeyP'){down.add(e.code);if(document.body.dataset.scene==='match')e.preventDefault()}})
  addEventListener('keyup',e=>down.delete(e.code))
@@ -22,8 +22,16 @@ export function createInput(){
  const lift=e=>{if(e.pointerId!==touch.id)return;touch.id=-1;touch.x=touch.y=0;nub.style.transform='';stick.classList.remove('on')}
  pad.addEventListener('pointerup',lift);pad.addEventListener('pointercancel',lift)
  for(const [id,key] of [['tfire','fire'],['tdash','dash']]){const b=document.getElementById(id)
-  b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);touch[key]=true;b.classList.add('on');e.preventDefault()})
+  let lx=0;b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);touch[key]=true;b.classList.add('on');lx=e.clientX;e.preventDefault()})
+  b.addEventListener('pointermove',e=>{if(touch[key]){look.dx+=(e.clientX-lx)*.0075;lx=e.clientX}})
   const up=()=>{touch[key]=false;b.classList.remove('on')};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up)}
+ // turning the aim: drag on the right of the screen, or the mouse once the page has captured it
+ const lk=document.getElementById('look');let lid=-1,llx=0
+ lk.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;lid=e.pointerId;llx=e.clientX;lk.setPointerCapture(e.pointerId);e.preventDefault()})
+ lk.addEventListener('pointermove',e=>{if(e.pointerId===lid){look.dx+=(e.clientX-llx)*.0075;llx=e.clientX}})
+ const lup=e=>{if(e.pointerId===lid)lid=-1};lk.addEventListener('pointerup',lup);lk.addEventListener('pointercancel',lup)
+ addEventListener('mousemove',e=>{if(document.pointerLockElement)look.dx+=e.movementX*.0032})
+ addEventListener('mousedown',e=>{if(document.pointerLockElement&&e.button===0)look.mouse=true});addEventListener('mouseup',()=>look.mouse=false)
  const pads=()=>[...(navigator.getGamepads?navigator.getGamepads():[])].filter(Boolean)
  function fromKeys(list){
   const o={x:0,y:0,fire:false,dash:false}
@@ -37,7 +45,7 @@ export function createInput(){
   o.fire=b(0)||b(7);o.dash=b(1)||b(6);o.pause=b(9);return o
  }
  return {
-  pads,touch,
+  pads,touch,look,key:c=>down.has(c),takeLook(){const v=look.dx;look.dx=0;return v},padLook(n){const g=pads().find(p=>p.index===n);const v=g?g.axes[2]||0:0;return Math.abs(v)<.2?0:v},
   // seats: array of 'keys' | 'pad<N>' | 'touch' | 'cpu'
   read(seats){
    const keySeats=seats.map((s,i)=>s==='keys'?i:-1).filter(i=>i>=0)
