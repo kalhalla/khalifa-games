@@ -1,0 +1,66 @@
+# Gilgamek
+
+Two playable Three.js tests built on the Gilgamek M–34 walking tank and the inked Mars look of the original *Gate of Uruk* prototype.
+
+| Build | File | What it is |
+| --- | --- | --- |
+| **Uruk Arena** | `dist/index.html` | Small arena. Co-op against three waves, a duel, or a two-a-side squad battle. You pilot one Mek. |
+| **Uruk Front** | `dist/front.html` | Strategy test on a 420 × 260 m field. 278 Meks in cohorts. You give cohort orders; each Mek handles itself. |
+
+Each file is self-contained: model, fonts and Three.js are embedded. Open it in a browser.
+
+## Commands
+
+Node.js 20 or later.
+
+```sh
+npm ci
+npm run build   # writes dist/index.html and dist/front.html
+npm test        # 18 arena rule tests, 5 strategy tests
+npm run model   # regenerates the M-34 into generated/ and validates it; assets/M34.glb is untouched
+npm run lod     # rebuilds the light M-34 used for crowds (assets/M34-lod.json)
+```
+
+## Uruk Arena
+
+Rules follow the brief: 120 armour, 21 per hit, 0.944 s between shells, 30.7 m/s shells, cover takes three hits, repair pack restores up to 34, dash recharges in 3.28 s with brief protection. Versus rounds last 70 s, first to two. Co-op waves last 95 s; the Bull of Heaven marks mortars for 1.78 s; revive a downed ally by standing within six metres for 1.8 s.
+
+| Pilot | Move | Fire | Dash |
+| --- | --- | --- | --- |
+| P1 | WASD | Space | Left Shift |
+| P2 | Arrow keys | Enter | Right Shift |
+| P3 | IJKL | O | U |
+| P4 | TFGH | R | Y |
+
+A lone keyboard pilot can use either WASD or arrows. Gamepad: left stick or D-pad, A or RT fires, B or LT dashes, Start pauses. Touch: left thumb moves, Fire and lightning buttons on the right. Tap a pilot card on the menu to switch it between keys, a gamepad, touch and the computer. Esc or P pauses.
+
+Not built yet: play across separate devices. The simulation takes inputs and produces plain-data state, so a host can own it and send snapshots.
+
+## Uruk Front
+
+Tap a cohort banner or card, then tap the ground. Tap an Ember banner to attack that cohort. **Hold** digs in behind rocks. **Fall back** returns to the gate, where Meks repair once they are out of the fight. **Auto** hands Dawn to a simple computer general. Drag to pan, pinch or scroll to zoom, tap the minimap to jump. Keys: 0–6 select, Q all, H hold, B fall back, WASD pan, P pause.
+
+Each Mek keeps its place in formation, picks targets it can see, steps forward to get in range, skirmishes if it is a Lancer, takes rock cover on Hold and moves to the rear rank when badly hurt. A cohort under 30% strength breaks and runs for home. Siege Meks and the Bull shell the gate when it is in reach. Ember attacks in two massed waves, then presses on with whatever rallies.
+
+Balance is rough. Over six seeded battles the computer general won four.
+
+## Source map
+
+| File | Purpose |
+| --- | --- |
+| `src/sim.mjs` | Arena rules. Fixed 60 Hz step, teams, computer pilots, line of sight, swept shells, cover, revives, mortars, rounds. No rendering. |
+| `src/view.mjs` | Arena camera, articulated rigs, cover, pack, effects. |
+| `src/main.mjs`, `input.mjs`, `hud.mjs`, `sound.mjs` | Menu, seats, keyboard/gamepad/touch, displays, synthesised sound. |
+| `src/front/sim.mjs` | Strategy rules. 30 Hz, cohorts, formations, routing round mesas, targeting, morale, both generals. |
+| `src/front/view.mjs` | Instanced Meks (17 draw calls for the whole army), field, shells, order markers. |
+| `src/front/main.mjs` | Orders, camera, minimap, displays. |
+| `src/motion.mjs`, `world.mjs`, `ink.mjs` | From the prototype: leg solver and poses, the Mars valley, the ink renderer. `ink.mjs` now also handles instancing and long view distances. |
+| `src/fx.mjs` | The prototype's muzzle flash, explosion and dust, pulled out for reuse. |
+| `tools/model.mjs` | Procedural M–34 and GLB writer (unchanged apart from paths). |
+| `tools/lod.mjs` | Reduces the M–34 from 29,036 to about 3,000 triangles for crowds. |
+| `reference/` | The original Gate of Uruk source as received. |
+| `qa/` | Rule tests for both simulations. |
+
+## Art reference
+
+The visual starting point was the supplied *TANKHEAD* cover by Emerson Tung. The model is newly constructed geometry; the reference image is not in this project.

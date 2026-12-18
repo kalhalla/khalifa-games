@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GILGAMEK · Gate of Uruk</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body,html{margin:0;width:100%;height:100%;overflow:hidden;background:#271c25;color:#fff3d6;font:12px 'Courier New',monospace;touch-action:none}
+canvas{display:block;position:fixed;inset:0;z-index:0}
+body:after{z-index:1;content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(26,13,26,.49),transparent 19%,transparent 81%,rgba(23,13,19,.66))}
+body[data-mode=lab]:after{background:linear-gradient(#1b121322,transparent 20%,transparent 80%,#1711185e)}
+nav,footer,#touch,#status,#ret,#result{position:absolute;z-index:2}
+nav,footer{left:max(env(safe-area-inset-left),3.4vw);right:max(env(safe-area-inset-right),3.4vw);display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav{top:max(20px,env(safe-area-inset-top))}
+footer{bottom:max(22px,env(safe-area-inset-bottom))}
+#brand{display:flex;align-items:center;gap:10px;color:#fff2d2;text-shadow:0 2px 3px #170e2077}
+#brand svg{width:40px;height:40px;filter:drop-shadow(0 2px 2px #150e1977)}
+h1{margin:0 0 3px -2px;font:italic 1000 29px/.91 Arial,sans-serif;letter-spacing:-1px;transform:scaleX(.962);transform-origin:left}
+.sub{letter-spacing:.174em;font:bold 10px monospace}
+nav #modes,#acts{display:flex;gap:1px;background:#170f1f99;box-shadow:0 2px 9px #2e17281a}
+button{border:0;font:700 12px/1.1 'Courier New',monospace;cursor:pointer;color:inherit;min-width:37px;min-height:37px;background:transparent;letter-spacing:.062em;text-transform:uppercase;padding:0 14px}
+button:hover{background:#fff1cb26}
+button.selected{background:#ffedc5;color:#2a2029}
+button:focus-visible{outline:2px solid #fba063;outline-offset:3px}
+button svg{display:block;width:20px;height:20px;fill:currentColor}
+.icon{padding:8px;display:flex;align-items:center;justify-content:center;border-radius:2px}
+.row{display:flex;align-items:center;gap:7px}
+small{font:700 11px/1.28 monospace;letter-spacing:.07em;text-shadow:0 1px 2px #140f15;white-space:nowrap;text-transform:uppercase}
+#film{flex:1;gap:14px}
+input{appearance:none;height:25px;cursor:pointer;margin:0;min-width:35px;flex:1;background:transparent}
+input::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,#ffc179 var(--pc),#fff1d36b var(--pc))}
+input::-webkit-slider-thumb{appearance:none;background:#ffe9bc;height:11px;width:6px;margin-top:-4px;border-radius:0}
+#screen{margin-left:4px}
+#modelui,#film,#flight,#status,#touch,#ret,#result{display:none}
+[data-mode=film] #film,[data-mode=lab] #modelui,[data-mode=pilot] #flight,[data-mode=pilot] #status{display:flex}
+#modelui{flex:1;justify-content:space-between}
+[data-mode=lab] #brand{color:#241c28;text-shadow:none}
+[data-mode=lab] small{color:#211929;text-shadow:none}
+[data-mode=lab] canvas{cursor:grab}
+[data-mode=lab] canvas:active{cursor:grabbing}
+#flight{align-items:center;justify-content:space-between;flex:1;gap:12px}
+#status{left:3.4vw;top:max(86px,calc(env(safe-area-inset-top) + 58px));flex-direction:column;gap:5px}
+#status small{display:flex;justify-content:space-between}
+.bar{width:168px;height:8px;background:#281823a8}
+.bar span{height:100%;background:#ffebbd;display:block}
+#heat span{background:#ffab5e}
+#ret{width:68px;height:68px;transform:translate(-50%,-50%);pointer-events:none;color:#ffe9ca;text-align:center;filter:drop-shadow(0 1px 2px #191019)}
+#ret svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8}
+#ret small{display:block;margin-top:0}
+#result{inset:0;z-index:4;align-items:center;justify-content:center;flex-direction:column;gap:24px;background:#1e142275}
+#result strong{font:italic 900 clamp(26px,6vw,67px) Arial,sans-serif;letter-spacing:-.05em}
+#touch{pointer-events:none;left:6vw;right:6vw;bottom:74px;justify-content:space-between;align-items:center}
+#touch button,#stick{pointer-events:auto;border:2px solid #ffefcca9;background:#17101b59;border-radius:50%;width:98px;height:98px;display:grid;place-items:center}
+#touch button{width:76px;height:76px;background:#aa3d2cac;color:#fff3cd;font-size:16px}
+#nub{width:39px;height:39px;background:#fff1c8a8;border-radius:50%}
+#loading{position:fixed;top:48%;left:0;width:100%;text-align:center;z-index:4;font-weight:700;letter-spacing:.18em;pointer-events:none}
+#sound.muted:after{content:"";width:24px;height:2px;background:currentColor;position:absolute;transform:rotate(-48deg);box-shadow:0 -1px #16131f}
+@media(pointer:coarse){[data-mode=pilot] #touch{display:flex}#keyhelp{display:none}}
+@media(max-width:740px),(max-height:490px){.sub,#labhelp{display:none}h1{font-size:19px}#brand svg{width:26px;height:26px}#brand{gap:5px}nav,footer,.row,#film{gap:4px}nav{top:max(10px,env(safe-area-inset-top))}footer{bottom:max(8px,env(safe-area-inset-bottom))}button{font-size:10px;min-width:30px;min-height:31px;padding:0 8px}.icon{padding:4px}#stamp,#keyhelp{display:none}#status{top:max(50px,calc(34px + env(safe-area-inset-top)))}.bar{width:118px;height:6px}#touch{bottom:50px}#touch #stick{width:84px;height:84px}small{font-size:10px}}
+@media(max-width:420px){#screen,#brand svg{display:none}nav #modes button{padding:0 7px}#acts button{padding:0 6px}#brand h1{font-size:17px}#modelui{gap:0}}
+</style></head>
+<body data-mode="film">
+<div id="loading">PREPARING M–34</div>
+<nav><div id="brand"><svg viewBox="0 0 40 40" fill="currentColor"><circle fill="none" stroke="currentColor" stroke-width="2.2" cx="20" cy="20" r="18.5"/><path id="rotor" d="M19 4 Q30 4 35 20 Q30 14 25 15 Q15 17 14 11 Q13 6 19 4Z"/><use href="#rotor" transform="rotate(120 20 20)"/><use href="#rotor" transform="rotate(240 20 20)"/></svg><div><h1>GILGAMEK</h1><div class="sub">M–34 &nbsp; / &nbsp; GATE OF URUK</div></div></div>
+<div id="modes"><button data-to="film" class="selected">Film</button><button data-to="pilot">Pilot</button><button data-to="lab">Model</button></div></nav>
+<div id="status"><small>Armour <span id="ap">100</span></small><div class="bar"><span id="health"></span></div><small>Gun <span id="ready">READY</span></small><div class="bar" id="heat"><span id="heatvalue"></span></div></div>
+<div id="ret"><svg viewBox="0 0 80 80"><path d="M25 5H5V25 M55 5H75V25 M5 55V75H25 M75 55V75H55 M34 40H46 M40 34V46"/></svg><small id="range"></small></div>
+<div id="touch"><div id="stick"><div id="nub"></div></div><button id="fire">Fire</button></div>
+<div id="result"><strong id="outcome"></strong><div class="row"><button data-to="pilot" class="selected">Try again</button><button data-to="film">Back to film</button></div></div>
+<footer>
+<div class="row">
+<button class="icon" id="pause" aria-label="Pause or play"></button>
+<button class="icon" title="Restart" id="replay" aria-label="Restart"><svg viewBox="0 0 24 24"><path d="M5 6a9 9 0 1 1-1.8 9l2.4-.8A6.55 6.55 0 1 0 7 7.6L10 11H2V3Z"/></svg></button>
+<button class="icon muted" title="Sound" id="sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9H8L13 4V20L8 15H3ZM16 7Q22 12 16 17L14.7 15.5Q19 12 14.7 8.5ZM18.5 4Q27 12 18.5 20L17 18.5Q24 12 17 5.5Z"/></svg></button>
+</div>
+<div id="film" class="row"><input type="range" id="slider" min="0" max="27" step=".01" value="0" aria-label="Film time"><small id="stamp"></small></div>
+<div id="modelui" class="row"><div id="acts"><button class="selected">Standby</button><button>Walk</button><button>Fire</button><button>Patrol</button></div><small id="labhelp">Drag to orbit &nbsp; / &nbsp; Scroll to zoom</small></div>
+<div id="flight"><small id="tally"></small><small id="keyhelp">WASD or arrows to move &nbsp; / &nbsp; Space or click to fire</small></div>
+<button class="icon" title="Full screen" id="screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 3H10V5H5V10H3ZM14 3H21V10H19V5H14ZM3 14H5V19H10V21H3ZM19 14H21V21H14V19H19Z"/></svg></button>
+</footer><!--APP--></body></html>
