@@ -44,11 +44,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="toast" hidden></div>
 <div id="quest"></div>
 <div id="start"><div class="card"><h2>FREYA</h2><p id="stSub">Skate a frozen lake, a river and a town of canals.</p>
-<p class="lab">Who will you be?</p><div class="row"><button class="coat on" data-c="red"><i style="background:#d0202a"></i>Red coat</button><button class="coat" data-c="orange"><i style="background:#1f8f96"></i>Teal coat</button></div>
+<p class="lab">Who will you be?</p><div class="row"><button class="coat on" data-c="freya"><i style="background:#d0202a"></i>Freya, the ice alien</button><button class="coat" data-c="piko"><i style="background:#7a3cc0"></i>Piko, the penguin</button></div>
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>FREYA · SKATING TEST v0.14</h1><p id="stat"></p></div>
+<div id="hud"><h1>FREYA · SKATING TEST v0.15</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -607,10 +607,9 @@ function spawnP(x, y, z, vx, vy, vz, col, size, life, grow = 0.3, grav = 6, alph
 var api; const sk = { onSnow: false, spin: 0, spinTotal: 0, spinH0: 0, spinDir: 1, tv: 0, x: 0, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, stop: false, stopSide: 1, stopAt: 0, stride: 0, pushing: false };
 const g = new THREE.Group(), body = new THREE.Group(); g.add(body); scene.add(g);
 const P = {};
-const COATS = { red: [0.78, 0.03, 0.045], orange: [0.95, 0.27, 0.012] }, MP = { coat: 'red', on: false, conn: null, peer: null, host: false, last: null, at: 0, link: '' }; // playing with a friend
+const MP = { who: 'freya', on: false, conn: null, peer: null, host: false, last: null, at: 0, link: '' }; // playing with a friend
 const ot = { x: 2, z: 0, vx: 0, vz: 0, h: PI, speed: 0, lat: 0, turnVel: 0, tv: 0, stop: false, stopSide: 1, spin: 0, stride: 0, pushing: false, onSnow: false }; // the friend, as last heard from
-const OT = { sk: ot, g: new THREE.Group(), body: new THREE.Group(), P: {}, N: null, tr: { has: false } }; for (const k of ['legL', 'legR', 'armL', 'armR', 'cape', 'braid']) OT.P[k] = new THREE.Object3D(); OT.g.add(OT.body); OT.g.visible = false; scene.add(OT.g);
-const setCoat = (rig, name) => { if (rig.N) figCoat(rig.N, name); };
+const OT = { who: 'piko', sk: ot, g: new THREE.Group(), body: new THREE.Group(), P: {}, N: null, tr: { has: false } }; for (const k of ['legL', 'legR', 'armL', 'armR', 'cape', 'braid']) OT.P[k] = new THREE.Object3D(); OT.g.add(OT.body); OT.g.visible = false; scene.add(OT.g);
 let TW = null; // whose figure the bone twists are measured against
 {
   const M = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e });
@@ -640,40 +639,40 @@ function twist(bone, rx, ry, rz){ // turn a bone about the figure's own axes: x 
   _rq.setFromEuler(_eu.set(rx, ry, rz, 'YXZ')); bone.quaternion.premultiply(_pq).premultiply(_rq).premultiply(_pi); bone.userData.out.copy(bone.quaternion);
 }
 const FIG_SCALE = 1.08, zeroT = () => ({ tLx: 0, tLz: 0, sL: 0, tRx: 0, tRz: 0, sR: 0, aLx: 0, aLz: 0, aRx: 0, aRz: 0, sp: 0, hy: 0, sw: 0, fL: 0, fR: 0, eL: 0, eR: 0, hpy: 0, hpz: 0, hdx: 0, rb: 0, hm: 0 });
-const figMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1420 });
-function figure(src, clips, coat){ // one skater from the loaded scene: bones by name, her clips, and a second set of vertex colours for the other coat
+const figMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1420 }), litMat = new THREE.MeshBasicMaterial({ vertexColors: true });   // litMat: Piko's lantern belly
+const FIG = { me: {}, ot: {}, co: {} }, other = w => w === 'piko' ? 'freya' : 'piko';   // each character three times over: you, your friend, and the companion who follows you
+function figure(src, clips, kind){ // one skater from a loaded scene: bones by name and its own clips. Freya and Piko share the bone names that matter
   const meshes = []; src.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); }); if (!meshes.length) throw new Error('unexpected model');
-  const bone = n => { let f = null; src.traverse(o => { if (!f && o.name.replace(/[._ ]/g, '') === n) f = o; }); return f; };
-  const B = { root: bone('Root'), hips: bone('Hips'), spine: bone('Chest'), head: bone('Head'), armL: bone('SleeveL'), armR: bone('SleeveR'), faL: bone('ForearmL'), faR: bone('ForearmR'), upL: bone('ThighL'), upR: bone('ThighR'), legL: bone('ShinL'), legR: bone('ShinR'), footL: bone('SkateL'), footR: bone('SkateR'), hem: bone('Hem'), rib1: bone('Ribbon1Base'), rib2: bone('Ribbon2Base') };
+  const bone = (...ns) => { let f = null; src.traverse(o => { if (!f && ns.includes(o.name.replace(/[._ ]/g, ''))) f = o; }); return f; };
+  const B = { root: bone('Root'), hips: bone('Hips'), spine: bone('Chest'), head: bone('Head'), armL: bone('SleeveL', 'FlipperL'), armR: bone('SleeveR', 'FlipperR'), faL: bone('ForearmL', 'PaddleL'), faR: bone('ForearmR', 'PaddleR'), upL: bone('ThighL'), upR: bone('ThighR'), legL: bone('ShinL'), legR: bone('ShinR'), footL: bone('SkateL'), footR: bone('SkateR'), hem: bone('Hem'), rib1: bone('Ribbon1Base'), rib2: bone('Ribbon2Base') };
   if (!B.hips || !B.upL || !B.legL || !B.footL) throw new Error('unexpected model');
-  for (const m of meshes){ const g0 = m.geometry, g1 = new THREE.BufferGeometry(); for (const k in g0.attributes) g1.setAttribute(k, g0.attributes[k]); g1.setIndex(g0.index); g1.boundingSphere = g0.boundingSphere; g1.boundingBox = g0.boundingBox;
-    const c0 = g0.attributes.color; if (c0){ if (!g0.userData.alt){ const c1 = c0.clone(), si = g0.attributes.skinIndex, sw = g0.attributes.skinWeight, bn = m.skeleton.bones, W4 = ['getX', 'getY', 'getZ', 'getW'];
-      for (let i = 0; i < c1.count; i++){ const r = c1.getX(i), gC = c1.getY(i), bC = c1.getZ(i); let top = 0; for (let q = 1; q < 4; q++) if (sw[W4[q]](i) > sw[W4[top]](i)) top = q; const onHead = /^(Head|Antenna|Eye|Smile)/.test(bn[si[W4[top]](i)].name);   // her hair is as red as her coat in places, so go by the bone it hangs from
-        if (!onHead && r > 0.3 && gC < r * 0.3 && bC < r * 0.22){ const v = r / 0.8; c1.setXYZ(i, 0.03 * v, 0.36 * v, 0.4 * v); } } g0.userData.alt = c1; } m.userData.cols = { red: c0, orange: g0.userData.alt }; }
-    m.geometry = g1; m.material = figMat; m.castShadow = true; m.frustumCulled = false; }
-  const holder = new THREE.Group(); holder.add(src); holder.scale.setScalar(FIG_SCALE);
+  for (const m of meshes){ const glow = m.material && m.material.name === 'Lantern'; m.material = glow ? litMat : figMat; m.castShadow = !glow; m.frustumCulled = false; }
+  const holder = new THREE.Group(); holder.userData.fig = true; holder.add(src); holder.scale.setScalar(kind === 'piko' ? 1.15 : FIG_SCALE);
   const mixer = new THREE.AnimationMixer(src), acts = {};
-  for (const c of clips){ let clip = c; if (c.name === 'Pirouette'){ clip = c.clone(); clip.tracks = clip.tracks.filter(t => !/^Root\.quaternion$/.test(t.name)); } // the game turns her; the clip only shapes her
-    const a = acts[c.name] = mixer.clipAction(clip); if (c.name === 'Spiral' || c.name === 'Pirouette'){ a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } }
+  for (const c of clips){ let clip = c; if (c.name === 'Pirouette'){ clip = c.clone(); clip.tracks = clip.tracks.filter(t => !/^Root\.quaternion$/.test(t.name)); } // the game turns the skater; the clip only shapes the body
+    acts[c.name] = mixer.clipAction(clip); }
   if (acts.Idle) acts.Idle.play(); mixer.update(0); holder.updateMatrixWorld(true);
   const wp = b => b.getWorldPosition(new V3()), L1 = wp(B.upL).distanceTo(wp(B.legL)), L2 = wp(B.legL).distanceTo(wp(B.footL));
-  const fig = { meshes, holder, mixer, acts, cur: 'Idle', B, t: zeroT(), L1, L2, still: 0, glide: 0, trick: 0, cheer: 0, spP: 0 };
-  figCoat(fig, coat); return fig;
+  return { kind, meshes, holder, mixer, acts, cur: 'Idle', B, t: zeroT(), L1, L2, lean: kind === 'piko' ? 0.45 : 1, still: 0, glide: 0, trick: 0, cheer: 0, spP: 0 };
 }
-function figCoat(fig, name){ for (const m of fig.meshes) if (m.userData.cols) m.geometry.setAttribute('color', m.userData.cols[name] || m.userData.cols.red); }
 function figPlay(fig, name, fade = 0.18){ if (fig.cur === name || !fig.acts[name]) return; const a = fig.acts[name], p = fig.acts[fig.cur]; a.reset(); a.paused = false; a.setEffectiveTimeScale(1); a.setEffectiveWeight(1); a.play(); if (p) a.crossFadeFrom(p, fade, false); fig.cur = name; }
-function onModel(gltf){
-  const src = gltf.scene, clips = gltf.animations;
-  try { const src2 = skClone(src); N = figure(src, clips, MP.coat); OT.N = figure(src2, clips, MP.coat === 'red' ? 'orange' : 'red'); OT.body.add(OT.N.holder); }
-  catch (e){ if (!N) N = figure(src, clips, MP.coat); console.warn('no second figure', e); }
-  body.children.forEach(ch => { ch.visible = false; }); body.add(N.holder); api.model = true;
+function applyWho(){ // show the right figure in each of the three places
+  const w = MP.who, ck = other(w); N = FIG.me[w] || null; OT.N = FIG.ot[OT.who] || null; PGP.fig = FIG.co[ck] || null; PGP.kind = PGP.fig ? ck : 'piko';
+  for (const k of ['freya', 'piko']){ if (FIG.me[k]) FIG.me[k].holder.visible = k === w; if (FIG.ot[k]) FIG.ot[k].holder.visible = k === OT.who; if (FIG.co[k]) FIG.co[k].holder.visible = k === ck; }
+  if (FIG.me.freya || FIG.me.piko) body.children.forEach(ch => { if (!ch.userData.fig) ch.visible = false; });
+  pgB.children.forEach(ch => { if (!ch.userData.fig) ch.visible = !PGP.fig; });
+}
+function onModel(kind, gltf){
+  const clips = gltf.animations, srcs = { ot: skClone(gltf.scene), co: skClone(gltf.scene), me: gltf.scene };
+  for (const slot of ['me', 'ot', 'co']){ try { const f = FIG[slot][kind] = figure(srcs[slot], clips, kind); (slot === 'me' ? body : slot === 'ot' ? OT.body : pgB).add(f.holder); } catch (e){ console.warn('figure not made', kind, slot, e); } }
+  applyWho(); api[kind === 'piko' ? 'piko' : 'model'] = true;
 }
 { // the models arrive embedded (the artifact host will not serve .glb) or as plain .glb files beside the page (khalifa.games)
   const load = (b64, file, ok, fail) => { const use = buf => { try { new GLTFLoader().parse(buf, '', g2 => { try { ok(g2); } catch (e){ fail(e); } }, fail); } catch (e){ fail(e); } };
     if (b64){ try { use(Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)).buffer); } catch (e){ fail(e); } } else fetch(file).then(r => { if (!r.ok) throw new Error(file + ' ' + r.status); return r.arrayBuffer(); }).then(use).catch(fail); };
-  body.visible = false;
-  load(window.FREYA_B64, 'freya.glb', g2 => { onModel(g2); body.visible = true; }, e => { body.visible = true; console.warn('model did not load; using the placeholder', e); });
-  load(window.PIKO_B64, 'piko.glb', g2 => { if (window.onPiko) window.onPiko(g2); else window.pikoGltf = g2; }, e => console.warn('penguin model did not load; using the placeholder', e));
+  const shown = () => { body.visible = true; }; body.visible = false;
+  load(window.FREYA_B64, 'freya.glb', g2 => { onModel('freya', g2); shown(); }, e => { shown(); console.warn('Freya did not load', e); });
+  load(window.PIKO_B64, 'piko.glb', g2 => { onModel('piko', g2); shown(); }, e => { shown(); console.warn('Piko did not load', e); });
 }
 function resetSkater(){ sk.x = 0; sk.z = 0; sk.vx = sk.vz = 0; sk.h = PI; sk.stop = false; sk.spin = 0; pg.x = 1.2; pg.z = 1.6; pg.vx = pg.vz = 0; pg.mode = 'waddle'; pg.spin = pg.past = pg.dizzy = pg.spinA = 0; pg.has = false; sk.speed = 0; sk.turnVel = 0; tr.has = false; camFocus.set(0, 0, -1.5); }
 function startSpin(turns){ // double tap on her: two turns; a third tap makes it three
@@ -764,12 +763,6 @@ const pgG = new THREE.Group(), pgB = new THREE.Group(), PGP = {}; pgG.add(pgB); 
   const gs = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffb450, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); gs.position.set(0, 0.34, 0); gs.scale.setScalar(1.35); gs.renderOrder = 9; pgG.add(gs); PGP.halo = gs;
   flat(pgG, blobMat, 0.08, 0.03, 1.0, 0.045, 4);
 }
-{ // Piko: the rigged penguin stands in for the one built from spheres, and takes over its behaviour as it is
-  const onPiko = gltf => { try { const src = gltf.scene, old = pgB.children.slice(), lamb = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1420 }), lit = new THREE.MeshBasicMaterial({ vertexColors: true });
-    src.traverse(o => { if (o.isSkinnedMesh){ const glow = o.material && o.material.name === 'Lantern'; o.material = glow ? lit : lamb; o.castShadow = !glow; o.frustumCulled = false; } });
-    const mixer = new THREE.AnimationMixer(src), acts = {}; for (const c of gltf.animations){ let clip = c; if (c.name === 'Pirouette'){ clip = c.clone(); clip.tracks = clip.tracks.filter(t => !/^Root\.quaternion$/.test(t.name)); } acts[c.name] = mixer.clipAction(clip); }
-    src.scale.setScalar(1.15); old.forEach(ch => { ch.visible = false; }); pgB.add(src); PGP.glow = lit; PGP.fig = { mixer, acts, cur: '' }; api.piko = true; } catch (e){ console.warn('penguin model not used', e); } };
-  window.onPiko = onPiko; if (window.pikoGltf) onPiko(window.pikoGltf); }
 const pgPool = flat(scene, new THREE.MeshBasicMaterial({ map: softTex, color: 0xffc978, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 3.0, 0.036, 5);
 function chirp(up){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'running') return; const t = c.currentTime;
   for (const [d, f1, f2] of up ? [[0, 1200, 1900], [0.12, 1500, 2300]] : [[0, 1700, 1000], [0.16, 1300, 800]]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f1, t + d); o.frequency.exponentialRampToValueAtTime(f2, t + d + 0.1); g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(0.06, t + d + 0.015); g.gain.exponentialRampToValueAtTime(0.0005, t + d + 0.13); o.connect(g); g.connect(AU.master); o.start(t + d); o.stop(t + d + 0.16); } }
@@ -800,14 +793,16 @@ function companion(dt){
   P.t += dt * (5 + v * 3); const k = Math.min(1, dt * 9), lieT = P.dizzy > 0 ? -1 : (P.mode === 'slide' || P.past > 0) && P.spin <= 0 ? 1 : 0; P.lie += (lieT - P.lie) * k;
   const up = 1 - Math.abs(P.lie), wob = P.spin > 0 ? Math.sin(P.spinA * 1.7) * 0.32 * (1 - P.spin / (P.spinN * TAU)) : 0;
   pgG.position.set(P.x, 0, P.z); pgG.rotation.y = P.h + P.spinA;
-  pgB.rotation.x = P.lie * 1.5 + wob * 0.6; pgB.rotation.z = up * Math.sin(P.t) * 0.2 * Math.min(1, v / 0.8) + wob; pgB.position.y = Math.abs(P.lie) * 0.26; { const sq = P.lie > 0.5 ? 0.2 : 1; for (const e of PGP.eyes) e.scale.y = e.userData.sy * sq; } // eyes squeezed shut with glee on its belly
+  const isP = PGP.kind !== 'freya';   // Piko toboggans on its belly and falls on its back; Freya, when she is the one following, stays on her skates
+  pgB.rotation.x = isP ? P.lie * 1.5 + wob * 0.6 : Math.max(0, P.lie) * 0.16 + wob * 0.3; pgB.rotation.z = up * Math.sin(P.t) * 0.2 * Math.min(1, v / 0.8) + wob; pgB.position.y = isP ? Math.abs(P.lie) * 0.26 : 0; { const sq = P.lie > 0.5 ? 0.2 : 1; for (const e of PGP.eyes) e.scale.y = e.userData.sy * sq; } // eyes squeezed shut with glee on its belly
   const flap = P.dizzy > 0 ? Math.sin(P.t * 2.4) * 0.7 : P.lie > 0.5 ? 0.9 : P.spin > 0 ? 1.3 : 0.25 + Math.abs(Math.sin(P.t)) * 0.25 * Math.min(1, v);
   PGP.fL.rotation.z = flap; PGP.fR.rotation.z = -flap; PGP.fL.rotation.x = PGP.fR.rotation.x = P.lie > 0.5 ? 0.9 : 0;
   const kick = P.lie > 0.5 ? Math.sin(P.t * 1.6) * 0.5 : P.dizzy > 0 ? Math.sin(P.t * 2.8) * 0.6 : Math.sin(P.t) * 0.35 * Math.min(1, v); PGP.tL.rotation.x = kick; PGP.tR.rotation.x = -kick;
-  if (PGP.fig){ const F = PGP.fig, c = P.dizzy > 0 ? 'Celebrate' : P.spin > 0 ? 'Pirouette' : P.lie > 0.5 ? 'Glide' : v > 0.25 ? 'Skate' : 'Idle'; figPlay(F, c, 0.15); if (F.acts[c]) F.acts[c].setEffectiveTimeScale(c === 'Skate' ? 1.2 + v * 0.5 : c === 'Pirouette' ? 1.8 : 1); F.mixer.update(dt); }
-  const pulse = 0.85 + 0.15 * Math.sin(idleT * 3.1) + (P.spin > 0 ? 0.25 : 0); PGP.glow.color.setRGB(1 * pulse, 0.86 * pulse, 0.6 * pulse); PGP.halo.material.opacity = 0.55 * pulse; pgPool.position.set(P.x, 0.036, P.z); pgPool.material.opacity = 0.34 * pulse;
+  pgG.visible = !OT.g.visible; PGP.halo.visible = isP; pgPool.visible = isP && pgG.visible;   // with a friend on the ice the two of you are the pair
+  if (PGP.fig){ const F = PGP.fig, c = P.dizzy > 0 ? (isP ? 'Celebrate' : 'Idle_Thinking') : P.spin > 0 ? 'Pirouette' : P.lie > 0.5 ? 'Glide' : v > 0.25 ? 'Skate' : 'Idle'; figPlay(F, c, 0.15); if (F.acts[c]) F.acts[c].setEffectiveTimeScale(c === 'Skate' ? 1.2 + v * 0.5 : c === 'Pirouette' ? 1.8 : 1); F.mixer.update(dt); }
+  const pulse = 0.85 + 0.15 * Math.sin(idleT * 3.1) + (P.spin > 0 ? 0.25 : 0); PGP.glow.color.setRGB(1 * pulse, 0.86 * pulse, 0.6 * pulse); litMat.color.setRGB(pulse, pulse, pulse); PGP.halo.material.opacity = 0.55 * pulse; pgPool.position.set(P.x, 0.036, P.z); pgPool.material.opacity = 0.34 * pulse;
   // its belly leaves one broad line in the ice beside her two blade lines
-  if ((P.mode === 'slide' || P.past > 0) && P.lie > 0.6){ if (P.has){ if (Math.hypot(P.x - P.lx, P.z - P.lz) > 0.3){ (P.onSnow ? segSnow(P.lx, P.lz, P.x, P.z, 0.3) : seg(P.lx, P.lz, P.x, P.z, 0.075)); P.lx = P.x; P.lz = P.z; } } else { P.has = true; P.lx = P.x; P.lz = P.z; } } else P.has = false;
+  if (isP && pgG.visible && (P.mode === 'slide' || P.past > 0) && P.lie > 0.6){ if (P.has){ if (Math.hypot(P.x - P.lx, P.z - P.lz) > 0.3){ (P.onSnow ? segSnow(P.lx, P.lz, P.x, P.z, 0.3) : seg(P.lx, P.lz, P.x, P.z, 0.075)); P.lx = P.x; P.lz = P.z; } } else { P.has = true; P.lx = P.x; P.lz = P.z; } } else P.has = false;
 }
 
 /* ---------- input: one thumb ---------- */
@@ -971,7 +966,7 @@ function pose(dt, R = ME){ const { sk, g, body, P } = R, N = R.N; if (N) TW = N.
     if (clip === 'Pirouette'){ const a = N.acts.Pirouette, d = a.getClip().duration; N.spP = sk.spinTotal ? 1 - sk.spin / sk.spinTotal : (N.spP + dt * 0.8) % 1; a.paused = true; a.time = d * (0.2 + 0.62 * clamp(N.spP, 0, 1)); } else N.spP = 0;
     N.mixer.update(dt);
     const kq = quick ? Math.min(1, dt * 24) : k; for (const c in tg) T[c] += (tg[c] - T[c]) * kq;
-    twist(B.hips, 0, T.hpy, T.hpz); twist(B.spine, T.sp, -T.hpy * 1.7, -T.hpz * 1.2); twist(B.head, T.hdx, T.hy, 0); twist(B.armL, T.aLx, 0, T.aLz); twist(B.armR, T.aRx, 0, T.aRz); twist(B.faL, T.eL, 0, 0); twist(B.faR, T.eR, 0, 0);
+    twist(B.hips, 0, T.hpy, T.hpz); twist(B.spine, T.sp * N.lean, -T.hpy * 1.7, -T.hpz * 1.2); twist(B.head, T.hdx * N.lean, T.hy, 0); twist(B.armL, T.aLx, 0, T.aLz); twist(B.armR, T.aRx, 0, T.aRz); twist(B.faL, T.eL, 0, 0); twist(B.faR, T.eR, 0, 0);
     twist(B.upL, T.tLx, 0, T.tLz); twist(B.legL, T.sL, 0, 0); twist(B.footL, -(T.tLx + T.sL) + T.fL, 0, -T.tLz);
     twist(B.upR, T.tRx, 0, T.tRz); twist(B.legR, T.sR, 0, 0); twist(B.footR, -(T.tRx + T.sR) + T.fR, 0, -T.tRz);
     twist(B.rib1, -T.rb * 0.5, 0, 0); twist(B.rib2, -T.rb * 0.35, 0, 0);
@@ -1094,17 +1089,17 @@ const joinCode = (new URLSearchParams(location.search).get('join') || '').toUppe
 const shareLink = async (url, text) => { try { if (navigator.share){ await navigator.share({ title: document.title, text, url }); return; } } catch (e){ if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); toast('Link copied: ' + url); } catch (e){ toast(url, 9000); } };
 const tell = o => { const w = MP.ws; if (w && w.readyState === 1) w.send(JSON.stringify(o)); };
-function pickCoat(c){ MP.coat = c; document.querySelectorAll('#start .coat').forEach(b => b.classList.toggle('on', b.dataset.c === c)); setCoat(ME, c); setCoat(OT, c === 'red' ? 'orange' : 'red'); tell({ t: 'h', c }); }
-document.querySelectorAll('#start .coat').forEach(b => { b.onclick = () => pickCoat(b.dataset.c); });
+function pickWho(w){ MP.who = w; document.querySelectorAll('#start .coat').forEach(b => b.classList.toggle('on', b.dataset.c === w)); applyWho(); tell({ t: 'h', w }); }
+document.querySelectorAll('#start .coat').forEach(b => { b.onclick = () => pickWho(b.dataset.c); });
 function heard(d){
   if (Array.isArray(d)){ if (!MP.on){ MP.on = true; ot.x = d[0]; ot.z = d[1]; ot.h = d[4]; OT.tr.has = false; toast('Your friend is on the ice'); $('stStat').textContent = 'Your friend is here.';
       if (!MP.host && !MP.met){ MP.met = true; for (const [dx, dz] of [[1.6, 1.2], [-1.6, 1.2], [0, 2], [0, -2]]) if (iceD(d[0] + dx, d[1] + dz) < -1){ sk.x = d[0] + dx; sk.z = d[1] + dz; sk.vx = sk.vz = 0; tr.has = false; pg.x = sk.x + 1; pg.z = sk.z + 1; camFocus.set(sk.x, 0, sk.z); break; } } } // a guest arrives beside the host
     MP.last = d; MP.at = performance.now(); }
-  else if (d && d.t === 'h'){ if (!MP.host && d.c === MP.coat) pickCoat(d.c === 'red' ? 'orange' : 'red'); else setCoat(OT, d.c); } }
+  else if (d && d.t === 'h'){ const w = d.w === 'piko' ? 'piko' : 'freya'; OT.who = w; if (w !== MP.who) applyWho(); else if (MP.host) tell({ t: 'h', w: MP.who }); else pickWho(other(w)); } }   // one Freya and one Piko: the host keeps their pick
 function link(code, onOpen, onFail){ let ws, opened = false; try { ws = new WebSocket(RELAY + code); } catch (e){ onFail && onFail(); return; } MP.ws = ws;
-  ws.onopen = () => { opened = true; MP.tries = 0; tell({ t: 'h', c: MP.coat }); onOpen && onOpen(); };
+  ws.onopen = () => { opened = true; MP.tries = 0; tell({ t: 'h', w: MP.who }); onOpen && onOpen(); };
   ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e){ return; }
-    if (m.t === 'join'){ tell({ t: 'h', c: MP.coat }); return; }
+    if (m.t === 'join'){ tell({ t: 'h', w: MP.who }); return; }
     if (m.t === 'leave'){ if (m.id === MP.friend){ MP.friend = null; if (MP.on) toast('Your friend has left the ice'); MP.on = false; OT.g.visible = false; } return; }
     if (m.d === undefined) return; if (MP.friend && m.f !== MP.friend){ if (MP.on) return; } MP.friend = m.f; heard(m.d); };  // one friend is drawn; the room itself can hold more
   ws.onclose = () => { if (MP.ws !== ws) return; if (!opened){ onFail && onFail(); return; } MP.tries = (MP.tries || 0) + 1; if (MP.tries <= 6) setTimeout(() => { if (MP.ws === ws) link(code); }, 1500 * MP.tries); }; }
@@ -1114,7 +1109,7 @@ $('bSolo').onclick = $('bGo').onclick = () => { $('start').hidden = true; };
 $('bCoop').onclick = () => { $('stMain').hidden = true; $('stCoop').hidden = false; MP.host = true; const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 5; i++) code += A[Math.floor(Math.random() * A.length)]; MP.code = code; MP.link = SHARE_URL + '?join=' + code;
   link(code, () => { $('stLink').textContent = MP.link; $('stStat').textContent = 'Send the link, then start skating. Your friend appears when they open it.'; }, () => { $('stStat').textContent = 'Could not reach the meeting room. You can still skate alone.'; }); };
 $('bInvite').onclick = () => { if (MP.link) shareLink(MP.link, 'Come skating with me on the frozen canals.'); };
-if (joinCode){ $('stMain').hidden = true; $('stJoin').hidden = false; $('stSub').textContent = 'Your friend is waiting on the ice.'; pickCoat('orange'); }
+if (joinCode){ $('stMain').hidden = true; $('stJoin').hidden = false; $('stSub').textContent = 'Your friend is waiting on the ice.'; pickWho('piko'); }
 $('bJoin').onclick = () => { const b = $('bJoin'); b.textContent = 'Joining…'; MP.code = joinCode; link(joinCode, () => { $('start').hidden = true; }, () => { b.textContent = 'Join your friend'; toast('Could not reach the meeting room. Check your connection and try again.', 7000); }); };
 </script>
 </body>
