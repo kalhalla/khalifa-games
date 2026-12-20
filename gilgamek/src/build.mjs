@@ -7,11 +7,11 @@ const fonts=[font('barlow-condensed','barlow-condensed-latin-700-normal','Barlow
  font('barlow-condensed','barlow-condensed-latin-800-italic','Barlow Condensed',800,'italic'),font('dm-sans','dm-sans-latin-400-normal','DM Sans',400,'normal'),font('dm-sans','dm-sans-latin-700-normal','DM Sans',700,'normal')].join('\n')
 const glb=b64('assets/M34.glb'),licence=fs.readFileSync('THREE-LICENSE.txt','utf8')
 fs.mkdirSync('dist',{recursive:true})
-for(const [entry,html,css,out] of [['src/main.mjs','src/main.html','src/style.css','dist/index.html'],['src/front/main.mjs','src/front/main.html','src/front/style.css','dist/front.html']]){
+for(const [entry,html,css,out] of [['src/main.mjs','src/main.html','src/style.css','dist/index.html'],['src/front/main.mjs','src/front/main.html','src/front/style.css','dist/front.html'],['src/duel/main.mjs','src/duel/main.html','src/duel/style.css','dist/duel.html']]){
  if(!fs.existsSync(entry))continue
  const r=await build({entryPoints:[entry],bundle:true,write:false,minify:true,format:'iife',target:'es2020',legalComments:'none'})
  const page=fs.readFileSync(html,'utf8')
   .replace('<!--STYLE-->',()=>'<style>\n'+fonts+'\n'+fs.readFileSync(css,'utf8')+'</style>')
-  .replace('<!--APP-->',()=>'<script>/* '+licence+'*/\nwindow.GLB="'+glb+'";'+(out.includes('front')?'window.LOD='+fs.readFileSync('assets/M34-lod.json','utf8')+';':'')+'\n'+r.outputFiles[0].text.replaceAll('</script','<\\/script')+'</script>')
+  .replace('<!--APP-->',()=>'<script>/* '+licence+'*/\nwindow.GLB="'+glb+'";'+(/front|duel/.test(out)?'window.LOD='+fs.readFileSync('assets/M34-lod.json','utf8')+';':'')+(out.includes('duel')?'window.MAN="'+b64('assets/astronaut.glb')+'";':'')+'\n'+r.outputFiles[0].text.replaceAll('</script','<\\/script')+'</script>')
  fs.writeFileSync(out,page);console.log(out,(page.length/1048576).toFixed(2)+' MB')
 }

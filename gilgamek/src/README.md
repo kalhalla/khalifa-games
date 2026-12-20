@@ -15,7 +15,7 @@ Node.js 20 or later.
 
 ```sh
 npm ci
-npm run build   # writes dist/index.html and dist/front.html
+npm run build   # writes dist/index.html, dist/front.html and dist/duel.html
 npm test        # 18 arena rule tests, 5 strategy tests
 npm run model   # regenerates the M-34 into generated/ and validates it; assets/M34.glb is untouched
 npm run lod     # rebuilds the light M-34 used for crowds (assets/M34-lod.json)
@@ -47,6 +47,15 @@ Tap a cohort banner or card, then tap the ground. Tap an Ember banner to attack 
 Each Mek keeps its place in formation, picks targets it can see, steps forward to get in range, skirmishes if it is a Lancer, takes rock cover on Hold and moves to the rear rank when badly hurt. A cohort under 30% strength breaks and runs for home. Siege Meks and the Bull shell the gate when it is in reach. Ember attacks in two massed waves, then presses on with whatever rallies.
 
 Balance is rough. Over six seeded battles the computer general won four.
+
+## Mars duel (link test)
+
+`dist/duel.html`, published at `/gilgamek/duel/`. One battle by link, no server. A defender places four squads (two of six marines, a pair of Foot Meks, a Siege Mek) behind the dotted line, gives each a standing order (Hold, Counter, Hunt) and sends a link. The attacker opens it with one more marine squad and three minutes to destroy the beacon or every defender. The result link carries the outcome and the attacker's orders, so the defender can watch a replay.
+
+- `src/duel/sim.mjs`: rules, adapted from Uruk Front for a 130 × 70 m field. `src/duel/link.mjs`: what a link carries. `src/duel/marine.mjs`: the astronaut baked into ten poses with plates, pack and rifle. `src/duel/view.mjs`, `main.mjs`: drawing and screens.
+- Events sent to the site play counter: `duel_setup`, `duel_test`, `duel_link:made`, `duel_share:challenge|result`, `duel_shared:…` (share sheet completed), `duel_open:challenge|result`, `duel_start:link|practice(_retry)`, `duel_end:link_won|link_lost|practice_…`, `duel_replay`, `duel_practice`.
+- Balance is rough: against the simple computer attacker, Hold defences win about half the time; Counter and Hunt lose more often than they should.
+- A replay re-runs the battle from the seed and orders. That matched in Node and in one browser; it is not checked across different phones, so the result in the link is the one shown as final.
 
 ## Source map
 
