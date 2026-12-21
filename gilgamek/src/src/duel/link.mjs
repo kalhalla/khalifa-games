@@ -16,7 +16,7 @@ export function unpack(text){
  try{
   const s=atob(String(text).replace(/-/g,'+').replace(/_/g,'/')),b=Uint8Array.from(s,c=>c.charCodeAt(0)),o=JSON.parse(new TextDecoder().decode(b))
   if(!o||o.v!==1)return null
-  const d={v:1,n:cleanName(o.n)||'A stranger',s:int(o.s,1,0xffffff),t:int(o.t,0,REGIONS.length-1),c:fixPlan(o.c),r:null}
+  const d={v:1,n:cleanName(o.n)||'A stranger',s:int(o.s,1,0xffffff),t:int(o.t,0,REGIONS.length-1),c:null,r:null};d.c=fixPlan(o.c,REGIONS[d.t].place)
   if(o.r&&typeof o.r==='object'){
    const r=o.r,raw=Array.isArray(r.o)?r.o.slice(0,MAX_ORDERS*5):[]
    d.r={a:cleanName(r.a)||'A stranger',w:int(r.w,0,1),y:int(r.y,0,2),t:int(r.t,0,999),l:[int(r.l&&r.l[0],0,99),int(r.l&&r.l[1],0,99)],b:int(r.b,0,100),k:int(r.k,1,99),

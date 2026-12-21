@@ -10,7 +10,13 @@ export const TYPES={
  heavy:{hp:230,speed:3.6,range:33,dmg:30,fire:2.3,r:4,scale:1.28,rank:0,splash:3.2,label:'Siege'}}
 // team 0 attacks from the landing line; team 1 defends the beacon
 export const BASES=[{x:-58,y:0,name:'Landing line'},{x:52,y:0,name:'Beacon'}]
-export const MESAS=[[-26,16,8],[-34,-18,6],[-4,-8,7],[10,24,6],[24,-20,8],[36,13,5]]
+// Obstacles are circles: [x, y, radius, kind]. Kind 0 mesa, 1 dome, 2 building, 3 canyon wall.
+// A battle is fought on one of these layouts; the region of Mars decides which.
+export const LAYOUTS=[
+ {name:'plain',squeeze:1,mesas:[[-26,16,8,0],[-34,-18,6,0],[-4,-8,7,0],[10,24,6,0],[24,-20,8,0],[36,13,5,0]]},
+ {name:'canyon',squeeze:.62,mesas:[...Array.from({length:12},(_,i)=>[-62+i*11.3,35+(i%2)*2,9+i%3,3]),...Array.from({length:12},(_,i)=>[-58+i*11.3,-35-(i%2)*2,9+(i+1)%3,3]),[-22,5,5,0],[6,-9,5,0],[27,9,4,0]]},
+ {name:'colony',squeeze:1,mesas:[[-25,15,6,1],[-31,-17,5,2],[-7,-11,5,2],[3,21,6,1],[17,-19,5,2],[21,3,4,2],[35,19,5,1],[38,-13,4,2],[-13,28,4,2],[-46,3,4,2]]}]
+export const MESAS=[],COVER=[]
 // about a dozen marines and a few Meks a side. The attacker brings one more squad than the defender, who has cover, the beacon's gun and the clock
 export const ROSTER=[['1st Rifles',{marine:6}],['2nd Rifles',{marine:6}],['Foot Meks',{line:2}],['Siege Mek',{heavy:1}]]
 export const ROSTERS=[[['1st Rifles',{marine:6}],['2nd Rifles',{marine:6}],['3rd Rifles',{marine:6}],['Foot Meks',{line:2}],['Siege Mek',{heavy:1}]],ROSTER]
@@ -21,12 +27,22 @@ const {sin,cos,atan2,hypot,min,max,abs,PI,sqrt,floor,ceil,round}=Math
 const wrap=a=>atan2(sin(a),cos(a)),clamp=(v,a,b)=>max(a,min(b,v))
 const rnd=s=>{s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296}
 const CELL=5,GC=F.W/CELL,GR=F.H/CELL,blocked=new Uint8Array(GC*GR)
-for(let j=0;j<GR;j++)for(let i=0;i<GC;i++){const x=-F.W/2+(i+.5)*CELL,y=-F.H/2+(j+.5)*CELL;blocked[j*GC+i]=MESAS.some(([mx,my,r])=>hypot(x-mx,y-my)<r+4)?1:0}
-// rock outcrops that give cover to a holding Mek; the same on every battle so the view builds them once
-export const COVER=[];{const k={seed:977};for(let i=0;i<60&&COVER.length<18;i++){const x=round((rnd(k)-.5)*104),y=round((rnd(k)-.5)*58)
- if(MESAS.some(([mx,my,r])=>hypot(x-mx,y-my)<r+5)||hypot(x-BASES[1].x,y)<F.BASE_R+6||x<-44||COVER.some(([a,b])=>hypot(a-x,b-y)<7))continue;COVER.push([x,y])}}
+let current=-1
+// switch the field: obstacles, the routing grid and the cover rocks (the same every time for a given layout)
+export function useLayout(k=0){
+ k=LAYOUTS[k]?k:0;if(k===current)return k;current=k;const L=LAYOUTS[k]
+ MESAS.length=0;MESAS.push(...L.mesas)
+ for(let j=0;j<GR;j++)for(let i=0;i<GC;i++){const x=-F.W/2+(i+.5)*CELL,y=-F.H/2+(j+.5)*CELL;blocked[j*GC+i]=MESAS.some(([mx,my,r])=>hypot(x-mx,y-my)<r+4)?1:0}
+ COVER.length=0;const q={seed:977+k*131}
+ for(let i=0;i<90&&COVER.length<18;i++){const x=round((rnd(q)-.5)*104),y=round((rnd(q)-.5)*58*L.squeeze)
+  if(MESAS.some(([mx,my,r])=>hypot(x-mx,y-my)<r+5)||hypot(x-BASES[1].x,y)<F.BASE_R+6||x<-44||COVER.some(([a,b])=>hypot(a-x,b-y)<7))continue;COVER.push([x,y])}
+ return k
+}
+export const layout=()=>current
+useLayout(0)
 // a defence plan is one [x, y, stance] per cohort; anything missing or out of bounds is put right
-export function fixPlan(plan){
+export function fixPlan(plan,lay){
+ if(lay!=null)useLayout(lay)
  return ROSTER.map((_,i)=>{
   const p=Array.isArray(plan)&&Array.isArray(plan[i])?plan[i]:DEFAULT_PLAN[i]
   let x=clamp(round(+p[0])||0,F.ZONE,F.W/2-6),y=clamp(round(+p[1])||0,-F.H/2+6,F.H/2-6);const st=clamp(round(+p[2])||0,0,2)
@@ -60,13 +76,13 @@ export function route(ax,ay,bx,by){
  while(k<pts.length-1){let m=pts.length-1;while(m>k+1&&!clear(pts[k][0],pts[k][1],pts[m][0],pts[m][1],3.5))m--;out.push(pts[m]);k=m}
  return out
 }
-export function createBattle({seed=1,plan=DEFAULT_PLAN,auto=false}={}){
- plan=fixPlan(plan)
- const s={seed:seed>>>0||1,tick:0,time:0,units:[],cohorts:[],shots:[],events:[],cover:[],auto,result:null,plan,
+export function createBattle({seed=1,plan=DEFAULT_PLAN,auto=false,layout=0}={}){
+ layout=useLayout(layout);plan=fixPlan(plan)
+ const s={seed:seed>>>0||1,tick:0,time:0,units:[],cohorts:[],shots:[],events:[],cover:[],auto,result:null,plan,layout,
   bases:BASES.map((b,t)=>({...b,team:t,hp:t?F.BASE_HP:0,maxHp:F.BASE_HP,cool:0,flash:9})),count:[0,0],start:[0,0]}
  s.cover=COVER.map(([x,y])=>({x,y,by:0}))
  for(const team of [0,1])ROSTERS[team].forEach(([name,mix],i)=>{
-  const [x,y,stance]=team?plan[i]:[...START[i],0]
+  const [x,y,stance]=team?plan[i]:[START[i][0],round(START[i][1]*LAYOUTS[layout].squeeze),0]
   const c={id:s.cohorts.length,team,name,idx:i,x,y,mx:x,my:y,gx:x,gy:y,path:[],order:'hold',face:team?PI:0,units:[],n0:0,alive:0,broken:false,threat:1e9,tx:0,ty:0,chase:-1,arrived:true,hp:1,
    stance,trig:false,kind:Object.keys(mix)[0]}
   for(const [type,k] of Object.entries(mix))for(let j=0;j<k;j++){
@@ -243,7 +259,7 @@ function command(s){
  if(!s.auto)return
  for(const c of s.cohorts){if(c.team!==0||!c.alive)continue
   if(c.broken){if(c.order!=='retreat'){c.broken=false;c.n0=max(2,c.alive)}continue}
-  const gx=bc.x-12,gy=round(START[c.idx][1]*.7)
+  const gx=bc.x-12,gy=round(START[c.idx][1]*.7*LAYOUTS[s.layout].squeeze)
   const close=c.threat<TYPES[c.kind].range*F.HALT&&clear(c.mx,c.my,c.tx,c.ty)
   if(close){if(c.order!=='hold')order(s,c.id,'hold')}
   else if(c.arrived&&hypot(c.x-gx,c.y-gy)>4)order(s,c.id,'advance',gx,gy)

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import {createBattle,step,order,route,clear,fixPlan,F,MESAS,TYPES,COVER,DEFAULT_PLAN,BASES} from '../src/duel/sim.mjs'
+import {createBattle,step,order,route,clear,fixPlan,useLayout,LAYOUTS,F,MESAS,TYPES,COVER,DEFAULT_PLAN,BASES} from '../src/duel/sim.mjs'
+import {REGIONS,regionPlan} from '../src/duel/regions.mjs'
 import {pack,unpack,logOrder,readOrders,applyOrder,whyCode} from '../src/duel/link.mjs'
 let n=0;const test=(name,f)=>{f();n++;console.log('ok',name)}
 const run=(o,max=F.TIME*F.HZ+60)=>{const s=createBattle(o);for(let i=0;i<max&&!s.result;i++)step(s);return s}
@@ -26,5 +27,12 @@ test('the computer attacker makes a fight of it against each kind of defence',()
  for(const [name,plan] of Object.entries(PLANS)){let wins=0,len=0,la=0,ld=0,why={};for(let seed=1;seed<=20;seed++){const s=run({seed,plan,auto:true});ticks+=s.tick;if(s.result.win===0)wins++;len+=s.result.time;la+=s.result.left[0];ld+=s.result.left[1];why[s.result.why]=(why[s.result.why]||0)+1}
   console.log('   '+name.padEnd(8),'attacker wins',String(wins).padStart(2),'of 20, average',Math.round(len/20)+' s, left',(la/20).toFixed(1),'v',(ld/20).toFixed(1),JSON.stringify(why))}
  console.log('   ',(1000*(Date.now()-t0)/ticks).toFixed(0),'µs per step')
+})
+test('every region has a fightable field: valid plans, a way through, and a fight for the computer',()=>{
+ REGIONS.forEach((R,i)=>{const p=fixPlan(regionPlan(i),R.place);for(const [x,y] of p)for(const [mx,my,r] of MESAS)assert.ok(Math.hypot(x-mx,y-my)>=r+3,R.name+' squad in rock')
+  assert.ok(COVER.length>=8,R.name+' cover '+COVER.length)
+  let wins=0,len=0;for(let seed=1;seed<=10;seed++){const s=run({seed,plan:p,auto:true,layout:R.place});for(const u of s.units)assert.ok(Number.isFinite(u.x)&&Math.abs(u.x)<=F.W/2&&Math.abs(u.y)<=F.H/2);if(s.result.win===0)wins++;len+=s.result.time}
+  console.log('   '+R.name.padEnd(17),LAYOUTS[R.place].name.padEnd(7),'attacker wins',String(wins).padStart(2),'of 10, average',Math.round(len/10)+' s')})
+ useLayout(0)
 })
 console.log(n+' tests passed')

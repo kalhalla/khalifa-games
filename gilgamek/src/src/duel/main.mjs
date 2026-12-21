@@ -4,7 +4,7 @@ import {createBattle,step,fixPlan,F,STANCES,DEFAULT_PLAN} from './sim.mjs'
 import {createView} from './view.mjs'
 import {createSound} from '../sound.mjs'
 import {createGlobe} from './globe.mjs'
-import {REGIONS,regionPlan} from './regions.mjs'
+import {REGIONS,PLACES,regionPlan} from './regions.mjs'
 import {pack,unpack,cleanName,logOrder,readOrders,applyOrder,whyCode} from './link.mjs'
 const $=id=>document.getElementById(id),capture=location.search.includes('capture')
 const el=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e}
@@ -12,7 +12,8 @@ const ev=(n,d)=>{try{window.kgEvent&&window.kgEvent(n,d)}catch{}}
 const store={get(k,d){try{const v=localStorage.getItem('duel-'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('duel-'+k,JSON.stringify(v))}catch{}}}
 const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'),rand=()=>1+Math.floor(Math.random()*0xfffffe)
 const sound=createSound(),sel=new Set(),tags=new Map()
-let globe,region=0,taken=store.get('taken',[])
+const lay=()=>REGIONS[region].place,dlay=()=>REGIONS[duel.t].place
+let shown=0,globe,region=0,taken=store.get('taken',[])
 let view,s,scene='loading',mode='home',paused=false,acc=0,last=0,clock=0,speed=1,frameN=0,toastT=0,fireBudget=0
 let duel=null,plan=fixPlan(store.get('plan',DEFAULT_PLAN)),seed=rand(),log=null,replay=null,replayK=0,tries=0,outcome=null,me=cleanName(store.get('name','')),mismatch=false
 const glb=Uint8Array.from(atob(window.GLB),c=>c.charCodeAt(0)).buffer
@@ -23,7 +24,7 @@ function setPaused(v){paused=v;document.body.dataset.paused=v?'1':'0'}
 const mine=()=>mode==='setup'?1:0
 const label=c=>c.kind==='line'?'M':c.kind==='heavy'?'S':String(c.idx+1)
 function fresh(o,lookX){
- s=createBattle(o);sel.clear();clock=0;acc=0;speed=1;$('speed').textContent='×1'
+ s=createBattle(o);if(s.layout!==shown){shown=s.layout;view.setLayout()}sel.clear();clock=0;acc=0;speed=1;$('speed').textContent='×1'
  $('tags').innerHTML='';tags.clear();chips()
  if(lookX!=null){view.look.x=lookX;view.look.y=0;view.look.d=view.portrait?112:84;view.clamp()}
 }
@@ -62,7 +63,7 @@ function place(x,y){
  const c=s.cohorts[id];if(x<F.ZONE)toast('Stay behind the dotted line')
  plan[c.idx]=[x,y,plan[c.idx][2]];replan(id)
 }
-function replan(keep){plan=fixPlan(plan);store.set('plan',plan);s=createBattle({seed,plan});sel.clear();if(keep!=null)sel.add(keep);chips();stanceButtons();sound.play('go')}
+function replan(keep){plan=fixPlan(plan,lay());store.set('plan',plan);s=createBattle({seed,plan,layout:lay()});sel.clear();if(keep!=null)sel.add(keep);chips();stanceButtons();sound.play('go')}
 // --- one sheet for every screen that is mostly words
 function sheet({title,sub='',stats='',lines=[],name=false,buttons=[]}){
  $('stitle').textContent=title;$('ssub').textContent=sub;$('sstats').textContent=stats
@@ -89,13 +90,13 @@ function home(){
 function pickRegion(i){
  if(scene!=='globe')return
  region=i;mode='region';globe.face(i);sound.unlock();sound.play('ui')
- sheet({title:REGIONS[i].name,sub:taken[i]?'Taken by you':'Held by the computer',buttons:[
-  ['Attack',()=>{duel={v:1,n:'The computer',s:1000+i*7919,t:i,c:fixPlan(regionPlan(i)),r:null,practice:true};ev('duel_practice','r'+i);brief()}],
+ sheet({title:REGIONS[i].name,sub:PLACES[REGIONS[i].place]+' · '+(taken[i]?'taken by you':'held by the computer'),buttons:[
+  ['Attack',()=>{duel={v:1,n:'The computer',s:1000+i*7919,t:i,c:fixPlan(regionPlan(i),REGIONS[i].place),r:null,practice:true};ev('duel_practice','r'+i);brief()}],
   ['Defend it, send a link',setup,1],['Back to Mars',home,1]]})
 }
-function setup(){seed=rand();mode='setup';fresh({seed,plan},28);go('setup','setup');ev('duel_setup')}
-function backToSetup(){mode='setup';fresh({seed,plan},28);go('setup','setup')}
-function testDefence(){mode='test';fresh({seed,plan,auto:true},0);speed=2;$('speed').textContent='×2';go('battle','test');ev('duel_test')}
+function setup(){seed=rand();mode='setup';plan=fixPlan(plan,lay());fresh({seed,plan,layout:lay()},28);go('setup','setup');ev('duel_setup')}
+function backToSetup(){mode='setup';fresh({seed,plan,layout:lay()},28);go('setup','setup')}
+function testDefence(){mode='test';fresh({seed,plan,auto:true,layout:lay()},0);speed=2;$('speed').textContent='×2';go('battle','test');ev('duel_test')}
 function getLink(){
  mode='setup'
  sheet({title:'Send it',sub:'Your defence of '+REGIONS[region].name+' is set',lines:['Whoever opens the link gets three minutes to take your beacon. Ask them to send the result back.'],name:true,buttons:[
@@ -104,16 +105,16 @@ function getLink(){
   ['Back',backToSetup,1]]})
 }
 function brief(){
- mode='brief';fresh({seed:duel.s,plan:duel.c},26)
+ mode='brief';fresh({seed:duel.s,plan:duel.c,layout:dlay()},26)
  const own=!duel.practice&&store.get('mine',[]).includes(duel.s)
- sheet({title:(duel.practice?'The computer':duel.n)+' holds '+REGIONS[duel.t].name,sub:'Take the beacon in '+mmss(F.TIME),name:true,
+ sheet({title:(duel.practice?'The computer':duel.n)+' holds '+REGIONS[duel.t].name,sub:PLACES[dlay()]+' · take the beacon in '+mmss(F.TIME),name:true,
   lines:[...(own?['This is your own defence. Send the link to someone, or attack it yourself.']:[]),'Tap a squad card, then tap the ground to send it. Tap a red banner to attack that squad.','Marines and Meks move, aim and fire by themselves. Hold digs them in behind rocks.','Destroy the beacon or every defender before the clock runs out.'],
   buttons:[['Attack',attack],...(duel.practice?[['Back',home,1]]:[])]})
 }
 function attack(){
  if(!$('sname').hidden)readName()
  tries=store.get('try'+duel.s,0)+1;store.set('try'+duel.s,tries)
- fresh({seed:duel.s,plan:duel.c},-34);log={list:[],last:0,full:false};outcome=null
+ fresh({seed:duel.s,plan:duel.c,layout:dlay()},-34);log={list:[],last:0,full:false};outcome=null
  go('battle','attack');sound.play('go');ev('duel_start',(duel.practice?'practice':'link')+(tries>1?'_retry':''))
 }
 function finished(r){
@@ -131,13 +132,13 @@ function finished(r){
      ['Your turn: set a defence',()=>{region=duel.t;setup()},1],['Attack again',attack,1]]})
 }
 function report(){
- mode='report';fresh({seed:duel.s,plan:duel.c},26)
+ mode='report';fresh({seed:duel.s,plan:duel.c,layout:dlay()},26)
  const r=duel.r
  sheet({title:r.w===0?r.a+' took the beacon':r.a+' was beaten',sub:duel.n+"'s defence of "+REGIONS[duel.t].name+' · '+mmss(r.t)+(r.k>1?' · attempt '+r.k:''),stats:`${r.l[0]} attackers left · ${r.l[1]} defenders left · beacon ${r.b}%`,
   lines:mismatch?['This device played the replay out differently. The result above is the one that counted.']:[],
   buttons:[...(r.o.length?[[mismatch?'Watch again':'Watch the battle',watch]]:[]),['Set a defence',()=>{region=duel.t;setup()},r.o.length?1:0],['Mars',home,1],['Attack this defence',()=>{duel={...duel,r:null};brief()},1]]})
 }
-function watch(){fresh({seed:duel.s,plan:duel.c},0);replay=readOrders(duel.r.o);replayK=0;speed=2;$('speed').textContent='×2';go('battle','replay');ev('duel_replay')}
+function watch(){fresh({seed:duel.s,plan:duel.c,layout:dlay()},0);replay=readOrders(duel.r.o);replayK=0;speed=2;$('speed').textContent='×2';go('battle','replay');ev('duel_replay')}
 function boot(){
  const m=/[#&]d=([A-Za-z0-9_-]+)/.exec(location.hash),d=m?unpack(m[1]):null
  if(d){duel=d;if(d.r){ev('duel_open','result');report()}else{ev('duel_open','challenge');brief()}}

@@ -48,11 +48,11 @@ Each Mek keeps its place in formation, picks targets it can see, steps forward t
 
 Balance is rough. Over six seeded battles the computer general won four.
 
-## Mars duel (link test)
+## Mars Wars (link test; folder and events still say duel)
 
 `dist/duel.html`, published at `/gilgamek/duel/`. One battle by link, no server. A defender places four squads (two of six marines, a pair of Foot Meks, a Siege Mek) behind the dotted line, gives each a standing order (Hold, Counter, Hunt) and sends a link. The attacker opens it with one more marine squad and three minutes to destroy the beacon or every defender. The result link carries the outcome and the attacker's orders, so the defender can watch a replay.
 
-- It opens on Mars as a globe (`src/duel/globe.mjs`, drawn by a shader, no image files): drag to spin, tap one of ten regions (`regions.mjs`) to attack the computer's defence there or to defend it and send a link. Regions you take turn teal on your device. Every region uses the same battlefield for now.
+- It opens on Mars as a globe (`src/duel/globe.mjs`, drawn by a shader, no image files): drag to spin, tap one of ten regions (`regions.mjs`) to attack the computer's defence there or to defend it and send a link. Regions you take turn teal on your device. Each region is one of three places (`LAYOUTS` in `sim.mjs`): open plain with mesas, canyon floor between walls, or a colony of domes and buildings. The link carries the region, so both players fight on the same ground.
 - `src/duel/sim.mjs`: rules, adapted from Uruk Front for a 130 × 70 m field. `src/duel/link.mjs`: what a link carries. `src/duel/marine.mjs`: the astronaut baked into ten poses with plates, pack and rifle. `src/duel/view.mjs`, `main.mjs`: drawing and screens.
 - Events sent to the site play counter: `duel_setup`, `duel_test`, `duel_link:made`, `duel_share:challenge|result`, `duel_shared:…` (share sheet completed), `duel_open:challenge|result`, `duel_start:link|practice(_retry)`, `duel_end:link_won|link_lost|practice_…`, `duel_replay`, `duel_practice`.
 - Balance is rough: against the simple computer attacker, Hold defences win about half the time; Counter and Hunt lose more often than they should.

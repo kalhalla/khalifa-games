@@ -19,7 +19,7 @@ let seedR=4411;const rr=()=>((seedR=Math.imul(1664525,seedR)+1013904223>>>0)/429
 export function createView(glbBuffer,lod,manBuffer,onReady){
  const renderer=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:location.search.includes('capture')})
  document.body.prepend(renderer.domElement)
- const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,1,1200)
+ const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,1,1200);let rock=null,buildField=null
  const paper=ink(renderer,world,cam)
  paper.env.haze.value.set(70,.002);paper.env.clip.value.set(1,1200);paper.env.fade.value.set(260,900)
  const F3=createFx(world,fground)
@@ -36,21 +36,36 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.setIndex(idx);g.computeVertexNormals()
   const land=new T.Mesh(g,paper.sand);land.name='Front_plain';world.add(land)
+  buildField=()=>{
+  if(rock){world.remove(rock);rock.geometry.dispose()}
   const list=[]
-  for(const [sx,sy,r] of MESAS){const b=FW(sx,sy),h=5+r*.5,w=r*.84,off=w*(rr()-.5)*.3,y=b.y-1.5
+  const add=(g,col,x,y,z)=>{g=g.toNonIndexed();g.deleteAttribute('uv');const cs=[],k=C(col);for(let i=0;i<g.attributes.position.count;i++)cs.push(k.r,k.g,k.b);g.setAttribute('color',new T.Float32BufferAttribute(cs,3));g.translate(x,y,z);list.push(g)}
+  const colony=MESAS.some(m=>m[3]===1||m[3]===2)
+  for(const [sx,sy,r,kind] of MESAS){const b=FW(sx,sy)
+   if(kind===1){ // a habitat dome on a stone drum, with a lit door
+    add(new T.CylinderGeometry(r*.86,r*.92,1.6,14),0xb9826a,b.x,b.y+.8,b.z);add(new T.SphereGeometry(r*.8,14,7,0,6.283,0,PI/2),0xead9c6,b.x,b.y+1.6,b.z)
+    add(new T.CylinderGeometry(r*.82,r*.82,.35,14),0x8a4a3c,b.x,b.y+1.75,b.z);add(new T.CylinderGeometry(r*.2,r*.26,.8,8),0x463b49,b.x,b.y+1.6+r*.8,b.z)
+    add(new T.BoxGeometry(1.6,2.2,1),0x463b49,b.x,b.y+1.1,b.z+r*.86);add(new T.BoxGeometry(1,1.4,.3),0xffd070,b.x,b.y+1,b.z+r*.86+.45);continue}
+   if(kind===2){ // a flat-roofed block in red stone with a roof unit and a strip of lit windows
+    const w=r*1.5,d=r*1.25,h=3.4+rr()*2.4,st=rr()>.5?0xc98a6c:0xb9785c
+    add(new T.BoxGeometry(w,h,d),st,b.x,b.y+h/2,b.z);add(new T.BoxGeometry(w+.5,.4,d+.5),0x8a4a3c,b.x,b.y+h+.2,b.z)
+    add(new T.BoxGeometry(w*.35,1.1,d*.4),0xa5644e,b.x-w*.18,b.y+h+.95,b.z);add(new T.BoxGeometry(w*.7,.5,.2),0xffd070,b.x,b.y+h*.6,b.z+d/2+.06)
+    add(new T.BoxGeometry(w*.5,h*.45,d*.5),st,b.x+w*.62,b.y+h*.22,b.z+d*.2);continue}
+   const wall=kind===3,h=wall?15+r*1.1:5+r*.5,w=r*(wall?.98:.84),off=w*(rr()-.5)*.3,y=b.y-1.5
    const rows=[[-3,w*1.06,w*1.08,.69],[y+h*.2,w*1.0,w*1.02,.86],[y+h*.38,w*.9,w*.94,1.05,off*.3]]
-   for(const [h1,k,col] of [[.46,.86,.83],[.58,.8,.99],[.66,.78,1.15],[.74,.7,.71],[.78,.68,1.06],[.94,.6,1],[1,.52,1.48]])rows.push([y+h*h1,k*w,(k+.05)*w,col,off])
-   list.push(slab(rows,b.x,b.z,C(rr()>.5?0x984633:0xb85838),11))}
+   for(const [h1,k,col] of [[.46,.86,.83],[.58,.8,.99],[.66,.78,1.15],[.74,.7,.71],[.78,.68,1.06],[.94,.6,1],[1,.52,1.48]])rows.push([y+h*h1,(wall?.5+k*.5:k)*w,(wall?.5+k*.5:k+.05)*w,col,off])
+   list.push(slab(rows,b.x,b.z,C(wall?(rr()>.5?0x8a3a2c:0xa04a32):rr()>.5?0x984633:0xb85838),11))}
   for(const [sx,sy] of COVER){const b=FW(sx,sy),w=1.9+rr()*.9,h=2+rr()*1.3
+   if(colony){add(new T.BoxGeometry(w*1.3,h*.8,w*1.3),rr()>.5?0x6b5a66:0x8a6a5c,b.x,b.y+h*.4,b.z);add(new T.BoxGeometry(w*1.36,.2,w*1.36),0xd9b79a,b.x,b.y+h*.8,b.z);continue}
    list.push(slab([[b.y-.6,w*1.2,w*1.25,.6],[b.y+h*.5,w,w*1.05,.95],[b.y+h*.85,w*.75,w*.8,1.2,.2],[b.y+h,w*.5,w*.55,1.4,.3]],b.x,b.z,C(rr()>.5?0x8a3c30:0xa54e34),7))}
   for(let i=0;i<64;i++){const a=i/64*6.283+rr()*.05,w=14+rr()*24,h=12+rr()*34,k=.3+.5*rr(),x=cos(a)*(150+rr()*60),z=sin(a)*(185+rr()*70)
    list.push(slab([[-6,w*1.4,w*1.3,.52],[h*.32,w,w,.78],[h*.44,w*.8,w*.84,1],[h*.52,w*k,w*.67,.87],[h*.91,w*k*.9,w*.62,1.14],[h,w*k*.83,w*.54,1.15]],x,z,C(i%2?0x884036:0xa54d37),12))}
-  const add=(g,col,x,y,z)=>{g=g.toNonIndexed();g.deleteAttribute('uv');const cs=[],k=C(col);for(let i=0;i<g.attributes.position.count;i++)cs.push(k.r,k.g,k.b);g.setAttribute('color',new T.Float32BufferAttribute(cs,3));g.translate(x,y,z);list.push(g)}
   {const bs=BASES[1],b=FW(bs.x,bs.y)
    for(let i=0;i<5;i++){const w=11-i*1.9,y=b.y+i*1.7+.85;add(new T.BoxGeometry(w,1.8,w),i%2?0x7a3a3a:0x5a2c33,b.x,y,b.z);add(new T.BoxGeometry(w+.4,.25,w+.4),0x463b49,b.x,y+.9,b.z)}
    add(new T.CylinderGeometry(.12,.3,8,6),0x463b49,b.x,b.y+12.5,b.z);add(new T.CylinderGeometry(.9,1.2,1.6,8),0xff5a4a,b.x,b.y+9.3,b.z)}
   for(let i=0;i<=14;i++)for(const s of [-1,1]){const b=FW(-F.W/2+i*F.W/14,s*(F.H/2+3));add(new T.CylinderGeometry(.5,.8,2,6),0x463b49,b.x,b.y+1,b.z);add(new T.CylinderGeometry(.4,.4,1.6,6),i%2?0xf4dab2:0xb33120,b.x,b.y+2.8,b.z)}
-  const rock=new T.Mesh(mergeGeometries(list),paper.rock);rock.name='Front_rock';rock.layers.enable(1);world.add(rock)
+  rock=new T.Mesh(mergeGeometries(list),paper.rock);rock.name='Front_rock';rock.layers.enable(1);world.add(rock)
+  };buildField()
  })()
  // --- instanced Meks
  const parts=[],tone=new T.InstancedBufferAttribute(new Float32Array(MAXU*4),4);tone.setUsage(T.DynamicDrawUsage)
@@ -152,7 +167,7 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
   paper.size(w,h);cam.aspect=w/h;portrait=w0<h0;cam.fov=portrait?44:36;cam.updateProjectionMatrix()
  }
  const ray=new T.Raycaster(),plane=new T.Plane(V(0,1,0),0),hitP=V()
- const api={frame,events,resize,look,zone:false,men,get portrait(){return portrait},
+ const api={frame,events,resize,look,zone:false,men,setLayout(){buildField()},get portrait(){return portrait},
   screen(x,y,h){const q=FW(x,y,h).project(cam);return [(q.x*.5+.5)*innerWidth,(.5-.5*q.y)*innerHeight,q.z<1&&abs(q.x)<1.1&&abs(q.y)<1.1]},
   pick(px,py){ray.setFromCamera({x:px/innerWidth*2-1,y:1-py/innerHeight*2},cam);return ray.ray.intersectPlane(plane,hitP)?[-hitP.z,-hitP.x]:null},
   // world metres per screen pixel at the look point, along screen x and screen y
