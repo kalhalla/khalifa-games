@@ -222,6 +222,7 @@ function bind(){
  $('pause').onclick=()=>setPaused(true);$('resume').onclick=()=>setPaused(false)
  $('quit').onclick=()=>{setPaused(false);if(mode==='test')backToSetup();else if(mode==='replay')report();else if(duel)brief();else home()}
  $('slink').onfocus=()=>$('slink').select()
+ const lens=v=>{view.lens=v;store.set('lens',v);$('lens').textContent=v?'Lens on':'Lens off'};lens(store.get('lens',true));$('lens').onclick=()=>lens(!view.lens)
  addEventListener('hashchange',()=>location.reload())
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&scene==='battle'&&!s.result)setPaused(true)});addEventListener('contextmenu',e=>e.preventDefault())
 }

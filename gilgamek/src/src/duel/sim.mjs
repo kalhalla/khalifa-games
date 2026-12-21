@@ -87,7 +87,7 @@ export function createBattle({seed=1,plan=DEFAULT_PLAN,auto=false,layout=0}={}){
    stance,trig:false,kind:Object.keys(mix)[0]}
   for(const [type,k] of Object.entries(mix))for(let j=0;j<k;j++){
    const T=TYPES[type],u={id:s.units.length,team,type,c:c.id,x,y,px:x,py:y,vx:0,vy:0,h:c.face,turret:c.face,hp:T.hp,max:T.hp,cool:rnd(s)*T.fire,target:-1,alive:true,dead:0,
-    phase:rnd(s),walk:0,kick:9,flash:9,sx:0,sy:0,cover:false,cp:-1,wob:rnd(s)*6.28}
+    phase:rnd(s),walk:0,kick:9,flash:9,sx:0,sy:0,cover:false,cp:-1,wob:rnd(s)*6.28,kx:0,ky:0,kp:0}
    s.units.push(u);c.units.push(u.id)}
   c.n0=c.alive=c.units.length;s.cohorts.push(c);slots(s,c)
   for(const id of c.units){const u=s.units[id];u.x=u.px=c.x+u.sx;u.y=u.py=c.y+u.sy}
@@ -226,14 +226,15 @@ function shoot(s,u,dt){
  s.shots.push({x0:u.x,y0:u.y,x1:ax+cos(a)*m,y1:ay+sin(a)*m,t:0,T:d/F.SHOT_V,dmg:T.dmg,splash:T.splash||0,to:tg?tg.id:-2,hit,team:u.team,by:u.id,k:T.scale})
  s.events.push({type:'fire',x:u.x,y:u.y,k:T.scale,team:u.team})
 }
-function hurt(s,u,dmg){
+// kx, ky, kp: which way and how hard the killing blow threw him, for the view to fling the body or the wreck's parts
+function hurt(s,u,dmg,kx=0,ky=0,kp=.5){
  if(!u.alive)return;u.hp-=dmg;u.flash=0
- if(u.hp<=0){u.alive=false;u.hp=0;u.dead=0;if(u.cp>=0){s.cover[u.cp].by=0;u.cp=-1};s.events.push({type:'death',x:u.x,y:u.y,k:TYPES[u.type].scale,team:u.team,id:u.id})}
+ if(u.hp<=0){u.alive=false;u.hp=0;u.dead=0;const kl=hypot(kx,ky)||1;u.kx=kx/kl;u.ky=ky/kl;u.kp=kp;if(u.cp>=0){s.cover[u.cp].by=0;u.cp=-1};s.events.push({type:'death',x:u.x,y:u.y,k:TYPES[u.type].scale,team:u.team,id:u.id})}
 }
 function land(s,b){
  if(b.to===-2){const base=s.bases[1-b.team];if(base.hp>0){base.hp=max(0,base.hp-b.dmg);base.flash=0};s.events.push({type:'impact',x:b.x1,y:b.y1,k:b.k,base:true});return}
- if(b.hit&&b.to>=0)hurt(s,s.units[b.to],b.dmg)
- if(b.splash)near(b.x1,b.y1,b.splash+3,e=>{if(e.team!==b.team&&e.id!==b.to&&hypot(e.x-b.x1,e.y-b.y1)<b.splash+TYPES[e.type].r*.5)hurt(s,e,b.dmg*.3)})
+ if(b.hit&&b.to>=0)hurt(s,s.units[b.to],b.dmg,b.x1-b.x0,b.y1-b.y0,b.splash?2:b.dmg>=10?1.3:.5)
+ if(b.splash)near(b.x1,b.y1,b.splash+3,e=>{if(e.team!==b.team&&e.id!==b.to&&hypot(e.x-b.x1,e.y-b.y1)<b.splash+TYPES[e.type].r*.5)hurt(s,e,b.dmg*.3,e.x-b.x1,e.y-b.y1,2.2)})
  s.events.push({type:'impact',x:b.x1,y:b.y1,k:b.k,splash:b.splash,hit:b.hit})
 }
 // the beacon has one light gun

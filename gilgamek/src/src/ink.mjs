@@ -101,7 +101,7 @@ export function ink(renderer,world,camera){
  const depth=new T.MeshBasicMaterial()
  lightcam.layers.set(1)
  const matrix=new T.Matrix4()
- let studio={value:0},env={haze:{value:new T.Vector2(12,.0098)},span:{value:1},clip:{value:new T.Vector2(.28,370)},fade:{value:new T.Vector2(20,82)}}
+ let studio={value:0},env={haze:{value:new T.Vector2(12,.0098)},span:{value:1},clip:{value:new T.Vector2(.28,370)},fade:{value:new T.Vector2(20,82)},dof:{value:new T.Vector2(100,0)}}
  function paint(type=0){
  return new T.ShaderMaterial({vertexShader:vert,fragmentShader:frag,vertexColors:true,defines:{TYPE:type},uniforms:{
  sun:{value:lightDir},toLight:{value:matrix},depthMap:{value:shadow.depthTexture},hit:{value:0},studio,haze:env.haze,span:env.span}})}
@@ -134,12 +134,14 @@ export function ink(renderer,world,camera){
  }`}))
  sky.frustumCulled=false;sky.renderOrder=-3;world.add(sky)
  let screen=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1),pix=new T.Vector2()
- let post=new T.ShaderMaterial({uniforms:{image:{value:pass.texture},depthTex:{value:pass.depthTexture},pixel:{value:pix},studio,clip:env.clip,fade:env.fade},depthTest:false,depthWrite:false,vertexShader:`
+ let post=new T.ShaderMaterial({uniforms:{image:{value:pass.texture},depthTex:{value:pass.depthTexture},pixel:{value:pix},studio,clip:env.clip,fade:env.fade,dof:env.dof},depthTest:false,depthWrite:false,vertexShader:`
  varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}
  `,fragmentShader:`
  varying vec2 st;uniform sampler2D image,depthTex;
- uniform vec2 pixel,clip,fade;uniform float studio;
+ uniform vec2 pixel,clip,fade,dof;uniform float studio;
  float dep(vec2 uv){return clip.x*clip.y/(clip.y-texture2D(depthTex,uv).r*(clip.y-clip.x));}
+ // lens blur radius as a share of screen height: dof.x is the focus distance, dof.y the strength (0 is off)
+ float coc(float z){return min(abs(z-dof.x)/dof.x*dof.y,.016);}
  float edge(vec2 uv,float z,vec4 rgb){
  float dz=abs(dep(uv)-z)/z;
  vec4 b=texture2D(image,uv);
@@ -153,6 +155,12 @@ export function ink(renderer,world,camera){
  float f=1.-smoothstep(fade.x,fade.y,z)*.95;
  float ff=clamp(ink,0.,1.)*f;
  vec3 rgb=(a.rgb*5.+b.rgb+c.rgb+d.rgb+e.rgb)/9.;
+ if(dof.y>0.){
+ // shallow depth of field: gather along a spiral; near things spread over what is behind them
+ float c0=coc(z),R=max(c0,.006);vec3 acc=rgb;float ws=1.;vec2 asp=vec2(pixel.x/pixel.y,1.);
+ for(int i=0;i<14;i++){float fi=float(i),r=sqrt((fi+.5)/14.),an=fi*2.39996;vec2 o=vec2(cos(an),sin(an))*r*R*asp;
+ float zi=dep(st+o),ci=coc(zi),w=smoothstep(r*R*.6,r*R,zi<z?ci:min(ci,c0));acc+=texture2D(image,st+o).rgb*w;ws+=w;}
+ rgb=acc/ws;ff*=1.-smoothstep(.0015,.006,c0);}
  float fire=smoothstep(.97,1.,a.r)*smoothstep(.489,.872,a.g)*(1.-smoothstep(.48,.74,a.b));
  rgb=mix(rgb,vec3(.081,.061,.115),ff*.659*(1.-.47*fire));
  rgb+=vec3(.052,.021,.008)*fire;

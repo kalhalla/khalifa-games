@@ -8,7 +8,7 @@ import {ink} from '../ink.mjs'
 import {createFx} from '../fx.mjs'
 import {F,TYPES,MESAS,COVER,BASES} from './sim.mjs'
 import {createMarines,NRUN,IDLE,CROUCH,RUN} from './marine.mjs'
-const {sin,cos,atan2,min,max,abs,exp,hypot,PI,floor}=Math
+const {sin,cos,atan2,min,max,abs,exp,hypot,PI,floor,sqrt}=Math
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),sat=x=>min(1,max(x,0)),wrap=a=>atan2(sin(a),cos(a))
 export const fground=(x,z)=>.5*sin(z*.045+x*.031)+.3*sin(x*.07-z*.052)+.12*sin(z*.13+x*.11)
 export const FW=(x,y,h=0)=>V(-y,fground(-y,-x)+h,-x)
@@ -20,6 +20,18 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
  const renderer=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:location.search.includes('capture')})
  document.body.prepend(renderer.domElement)
  const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,1,1200);let rock=null,buildField=null
+ // --- blowing things apart. Everything here is a pure function of the unit and the time since it died, so a replay looks the same.
+ const GRAV=5,hash=v=>{const q=sin(v*127.1+311.7)*43758.5453;return q-floor(q)},MU=new T.Matrix4(),RB=new T.Matrix4(),AX=new T.Vector3(),PB=new T.Vector3();let ground=0
+ // throw one rigid part of a dead Mek: up and away from the blast, spinning, then lying where it lands
+ function blow(m,u,i,sc){
+  const k=u.id*13.7+i*5.3,h1=hash(k),h2=hash(k+1.3),h3=hash(k+2.9),h4=hash(k+4.1),pw=.6+.5*u.kp
+  PB.setFromMatrixPosition(m);const rest=ground+.45*sc,h0=max(0,PB.y-rest),vy=(3+9*h1)*pw*sqrt(sc),tl=(vy+sqrt(vy*vy+2*GRAV*h0))/GRAV,tt=min(u.dead,tl)
+  const sx=(u.kx*(2+5*h2)+(h3-.5)*7)*pw*sc*1.6,sy=(u.ky*(2+5*h2)+(h4-.5)*7)*pw*sc*1.6
+  // sim x runs to world -z and sim y to world -x
+  PB.x-=sy*tt;PB.z-=sx*tt;PB.y=max(rest,PB.y+vy*tt-.5*GRAV*tt*tt)
+  AX.set(h2-.5,h3-.5,h4-.5).normalize();RB.makeRotationAxis(AX,(2+6*h1)*tt+h3*6.283*(tt>=tl?1:0)*0)
+  m.setPosition(0,0,0);m.premultiply(RB);m.setPosition(PB)
+ }
  const paper=ink(renderer,world,cam)
  paper.env.haze.value.set(70,.002);paper.env.clip.value.set(1,1200);paper.env.fade.value.set(260,900)
  const F3=createFx(world,fground)
@@ -74,7 +86,7 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
  for(const p of lod.parts){
   const g=new T.BufferGeometry(),col=b64(p.col),cf=new Float32Array(col.length);for(let i=0;i<col.length;i++)cf[i]=col[i]/255
   g.setAttribute('position',new T.BufferAttribute(new Float32Array(b64(p.pos).buffer),3));g.setAttribute('color',new T.BufferAttribute(cf,3));g.computeVertexNormals();g.setAttribute('tone',tone)
-  const m=new T.InstancedMesh(g,mat,MAXU);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.layers.enable(1);m.count=0;m.name=p.name;world.add(m);parts.push({name:p.name,m})
+  const m=new T.InstancedMesh(g,mat,MAXU);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.layers.enable(1);m.count=0;m.name=p.name;world.add(m);parts.push({name:p.name,m,i:parts.length})
  }
  new GLTFLoader().parse(glbBuffer,'',g=>{
   const r=refs(g.scene);turretPos.copy(r.Turret.position);trunPos.copy(r.Trunnion.position)
@@ -104,32 +116,46 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
   let n=0,nr=0;const ta=tone.array;men.begin()
   if(tables)for(const u of s.units){
    const Ty=TYPES[u.type],sc=F.MEK*Ty.scale
-   if(!u.alive&&u.dead>26)continue
    const x=u.px+(u.x-u.px)*alpha,y=u.py+(u.y-u.py)*alpha;P.copy(FW(x,y))
    sphere.center.copy(P);sphere.center.y+=4*sc;sphere.radius=7*sc;if(!frustum.intersectsSphere(sphere)||n>=MAXU)continue
-   const fall=u.alive?0:sat(u.dead/1.1),sink=u.alive?0:sat((u.dead-22)/4)
+   const fall=u.alive?0:sat(u.dead/1.1),sink=0
    if(u.type==='marine'){
     // a marine faces what he is shooting at, kneels in cover or when holding under fire, and runs on his own cycle
     const co=s.cohorts[u.c],moving=u.alive&&u.walk>.3,face=moving||u.target===-1?u.h:u.turret
-    E.set(-fall*1.45,face+PI,0,'YXZ');Q.setFromEuler(E);P.y+=fall*.3-sink*1.4;S.setScalar(1);M.compose(P,Q,S)
+    if(u.alive){E.set(0,face+PI,0,'YXZ');Q.setFromEuler(E)}
+    else{ // thrown by what killed him: a low-gravity arc, tumbling if it was a blast, then he lies where he lands
+     const h1=hash(u.id*7.3),h2=hash(u.id*3.1+5),vy=(2.5+4*h1)*min(u.kp,1.8),tl=max(.5,2*vy/GRAV),k=sat(u.dead/tl),tt=k*tl,dist=(1.5+4.5*h2)*u.kp*k
+     P.copy(FW(x+u.kx*dist,y+u.ky*dist));P.y+=vy*tt-.5*GRAV*tt*tt+.3*k
+     E.set(-(1.45*k+(u.kp>1.5?6.283*(1+floor(h1*2))*k:0)),atan2(u.ky,u.kx)+PI+(h2-.5),0,'YXZ');Q.setFromEuler(E)
+     if(u.kp>1.5)F3.blob(FW(x,y,.14),1.6,1.6,.45)}
+    S.setScalar(1);M.compose(P,Q,S)
     const fr=!u.alive?IDLE:moving?RUN+((floor(u.phase*NRUN)%NRUN)+NRUN)%NRUN:(u.cover||co.order==='hold'&&u.target!==-1)?CROUCH:IDLE
     const tn=u.alive?TONE[u.team]:[.2,.17,.19];men.put(M,fr,tn[0],tn[1],tn[2],u.alive?sat(1-u.flash*5)*.9:0)
     if(u.alive){const picked=sel.has(u.c),rs=Ty.r*(picked?1.45:1.15);P.copy(FW(x,y,.12));S.set(rs,1,rs);M3.compose(P,Q.identity(),S);rings.setMatrixAt(nr,M3);rings.setColorAt(nr,col.setHex(picked?0xfff0d2:TEAMC[u.team]));nr++}
     continue}
+   const dead=!u.alive;if(dead){E.set(0,u.h+PI,0,'YXZ');Q.setFromEuler(E);S.setScalar(sc);MU.compose(P,Q,S);ground=P.y}
    E.set(-fall*.5,u.h+PI,fall*(u.id%2?1.25:-1.25),'YXZ');Q.setFromEuler(E);P.y-=fall*1.2*sc+sink*5*sc;S.setScalar(sc)
    M.compose(P,Q,S)
    const tb=u.alive&&u.walk>.3?tables.walk[((floor(u.phase*NPH)%NPH)+NPH)%NPH]:tables.idle
    const kick=u.kick<.85?min(1,u.kick*21)*exp(-u.kick*5.9):0
-   M2.multiplyMatrices(M,tb.Carapace);M3.makeRotationY(wrap(u.turret-u.h)).setPosition(turretPos);M2.multiply(M3)
+   M2.multiplyMatrices(dead?MU:M,tb.Carapace);M3.makeRotationY(wrap(u.turret-u.h)).setPosition(turretPos);M2.multiply(M3)
+   if(dead)blow(M2,u,99,sc)
    for(const p of parts){
     const a=p.m.instanceMatrix.array
     if(p.name==='Turret')M2.toArray(a,n*16)
     else if(p.name==='Trunnion'){M3.makeTranslation(trunPos.x,trunPos.y,trunPos.z);M3.premultiply(M2);M3.toArray(a,n*16)}
     else if(p.name==='Recoil'){M3.makeTranslation(trunPos.x,trunPos.y,trunPos.z-.52*kick);M3.premultiply(M2);M3.toArray(a,n*16)}
+    else if(dead&&p.name!=='Hips'&&p.name!=='Carapace'){M3.multiplyMatrices(MU,tb[p.name]);blow(M3,u,p.i,sc);M3.toArray(a,n*16)}
     else{M3.multiplyMatrices(M,tb[p.name]);M3.toArray(a,n*16)}
    }
    const tn=u.alive?TONE[u.team]:[.2,.17,.19];ta[n*4]=tn[0];ta[n*4+1]=tn[1];ta[n*4+2]=tn[2];ta[n*4+3]=u.alive?sat(1-u.flash*5)*.9:0
    n++
+   if(dead){ // the wreck burns, then smoulders for the rest of the battle
+    const w=FW(x,y,1.6*sc),burn=1-sat((u.dead-28)/16),id=u.id;F3.blob(FW(x,y,.15),4.2*sc,4.2*sc,.55*sat(u.dead))
+    if(burn>0){F3.halo(FW(x,y,2.4*sc),5*sc*burn*(.85+.15*sin(t*13+id)))
+     for(let j=0;j<3;j++){const fl=(.8+.35*sin(t*(8+j*2.3)+id+j*2))*sc*burn,q=w.clone();q.x+=sin(t*5+j*2.1+id)*.7*sc+(j-1)*1.1*sc;q.y+=fl*.9+j*.4*sc;F3.fx(F3.ball,[0xff7a1a,0xffc23a,0xff4a12][j],q,fl*.8,fl*1.7,fl*.8,null,1,t*2+j)}}
+    for(let j=0;j<3;j++){const ph=(t*.3+j/3+id*.137)%1,q=w.clone();q.y+=(1+ph*9)*sc;q.x+=ph*3.2*sc;q.z+=ph*1.1*sc;const z=(.9+ph*2.1)*sc*(.75+.25*burn);F3.fx(F3.ball,j%2?0x332a39:0x4e3941,q,z,z,z,null,(.3+.25*burn)*(1-ph)*sat(u.dead*.7),ph*2+j)}
+   }
    if(u.alive){const picked=sel.has(u.c),rs=Ty.r*(picked?1.45:1.15);P.copy(FW(x,y,.12));S.set(rs,1,rs);M3.compose(P,Q.identity(),S);rings.setMatrixAt(nr,M3);rings.setColorAt(nr,col.setHex(picked?0xfff0d2:TEAMC[u.team]));nr++}
   }
   for(const p of parts){p.m.count=n;p.m.instanceMatrix.needsUpdate=true}
@@ -159,6 +185,8 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
   // the line the defender must stay behind, shown while a defence is being set
   if(api.zone)for(let y=-F.H/2+2;y<=F.H/2-2;y+=4)F3.fx(F3.disc,0xfff0d2,FW(F.ZONE-4,y,.2),.7,1,.7,null,.6)
   F3.end()
+  // a long way from a small thing: focus on the point looked at, and let near and far go soft
+  paper.env.dof.value.set(look.d,api.lens?.034:0)
   paper.frame(c,false,max(46,min(210,look.d*.62)))
  }
  function resize(){
@@ -167,7 +195,7 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
   paper.size(w,h);cam.aspect=w/h;portrait=w0<h0;cam.fov=portrait?44:36;cam.updateProjectionMatrix()
  }
  const ray=new T.Raycaster(),plane=new T.Plane(V(0,1,0),0),hitP=V()
- const api={frame,events,resize,look,zone:false,men,setLayout(){buildField()},get portrait(){return portrait},
+ const api={frame,events,resize,look,zone:false,lens:true,men,setLayout(){buildField()},get portrait(){return portrait},
   screen(x,y,h){const q=FW(x,y,h).project(cam);return [(q.x*.5+.5)*innerWidth,(.5-.5*q.y)*innerHeight,q.z<1&&abs(q.x)<1.1&&abs(q.y)<1.1]},
   pick(px,py){ray.setFromCamera({x:px/innerWidth*2-1,y:1-py/innerHeight*2},cam);return ray.ray.intersectPlane(plane,hitP)?[-hitP.z,-hitP.x]:null},
   // world metres per screen pixel at the look point, along screen x and screen y
