@@ -11,13 +11,26 @@ const vert=`
  #ifdef USE_INSTANCING
  attribute vec4 tone;
  #endif
+ #ifdef USE_SKINNING
+ // rigid parts posed by bones already in world space; uTone tints the whole machine and flashes it when hit
+ uniform highp sampler2D boneTexture;
+ uniform vec4 uTone;
+ mat4 bone(float i){int s=textureSize(boneTexture,0).x,j=int(i)*4,x=j%s,y=j/s;
+ return mat4(texelFetch(boneTexture,ivec2(x,y),0),texelFetch(boneTexture,ivec2(x+1,y),0),texelFetch(boneTexture,ivec2(x+2,y),0),texelFetch(boneTexture,ivec2(x+3,y),0));}
+ #endif
+ #if TYPE==3
+ attribute vec4 flow;
+ varying vec4 W;
+ #endif
  void main(){
  vec3 lin=max(color.rgb,vec3(0.));
  #ifdef USE_INSTANCING
  mat4 mm=modelMatrix*instanceMatrix;
  // livery: repaint only the ochre armour, as the prototype did per vertex
- if(tone.r>0.&&lin.r>.28&&lin.r>lin.b*1.34&&lin.g>.14*lin.r)lin=lin.r*tone.rgb;
+ if(tone.r>0.&&lin.r>.28&&lin.r>lin.b*1.34&&lin.g>.14*lin.r&&lin.g<.62*lin.r)lin=lin.r*tone.rgb;
  flashI=tone.a;
+ #elif defined(USE_SKINNING)
+ mat4 mm=bone(skinIndex.x);lin*=uTone.rgb;flashI=uTone.a;
  #else
  mat4 mm=modelMatrix;
  flashI=0.;
@@ -26,6 +39,9 @@ const vert=`
  P=wp.xyz;N=mat3(mm)*normal;
  C=pow(lin,vec3(.45454545));
  V=position;
+ #if TYPE==3
+ W=flow;
+ #endif
  L=(toLight*wp).xyz*.5+.5;
  gl_Position=projectionMatrix*viewMatrix*wp;
  }`
@@ -38,6 +54,9 @@ const frag=`
  uniform float span;
  varying vec3 P,N,C,V,L;
  varying float flashI;
+ #if TYPE==3
+ varying vec4 W;
+ #endif
  ${noise}
  float shade(vec2 offset,float bias){
  return step(texture2D(depthMap,L.xy+offset/1536.).x+bias*span,L.z);
@@ -71,6 +90,38 @@ const frag=`
  tint=C*(.783+.285*light)+vec3(.093,.037,.055)+band;
  tint=mix(tint,vec3(.288,.151,.197),.31*(1.-smoothstep(-.15,.212,light)));
  stamp=.31+dot(n,vec3(.103,-.057,.123));
+ #elif TYPE==3
+ // cliffs out of sand. W.xy keeps its value down a cliff face, so noise read from it runs in streaks from top to foot
+ float steep=smoothstep(.93,.62,n.y),rise=C.r*C.r;
+ vec2 q=W.xy;
+ float g1=noise(q*1.7),g2=noise(q*4.6+9.),g3=noise(q*11.+3.);
+ float bold=.45+.9*noise(q*.21+70.);
+ float groove=.5+(g1*.3+g2*.4+g3*.3-.5)*(.7+bold*.75);
+ float speck=noise(P.xz*5.3),broad=noise(P.xz*.11+3.),mid=noise(P.xz*.6);
+ // sand: cream, with drifts, fine wind lines and pale fans spreading from the cliffs
+ float wind=noise(P.xz*vec2(.5,2.1)+broad*3.);
+ vec3 sand=mix(vec3(.87,.71,.57),vec3(.98,.89,.78),smoothstep(.2,.8,broad*.6+wind*.4));
+ sand+=vec3(.05,.045,.035)*(speck-.5)+vec3(.05,.035,.02)*smoothstep(.55,.62,wind);
+ sand=mix(sand,vec3(.84,.6,.45),smoothstep(.62,.8,mid)*.28*(1.-smoothstep(.0,.3,W.z)));
+ // rock: burnt orange with dark grooves and pale dust caught in them, strata showing faintly
+ vec3 rockc=mix(vec3(.5,.215,.1),vec3(.83,.42,.18),smoothstep(.26,.66,groove));
+ rockc=mix(rockc,rockc*vec3(.9,.8,.78),smoothstep(.45,.75,noise(q*.35+20.))*.6);
+ rockc=mix(rockc,vec3(.93,.58,.29),smoothstep(.62,.86,groove)*.65);
+ rockc*=.93+.12*sin(P.y*2.6+noise(P.xz*.3)*5.)*(.4+.6*g2);
+ float dust=smoothstep(.42,.72,g1*.35+g2*.25+g3*.4)*(1.-smoothstep(.12,.8,rise+(g2-.5)*.5));
+ rockc=mix(rockc,vec3(.98,.87,.72),dust*.85);
+ // flat tops: tan, broken and cracked
+ vec3 cap=mix(vec3(.72,.52,.39),vec3(.89,.73,.59),mid*.6+speck*.4);
+ cap*=1.-.2*smoothstep(.05,.0,abs(noise(P.xz*1.15+7.)-.5))*W.w*smoothstep(.3,.6,g3+.2);cap*=.9+.2*g2;
+ vec3 flat_=mix(sand,cap,max(W.w,smoothstep(.25,.6,rise)));
+ tint=mix(flat_,rockc,steep);
+ // light: a low warm sun, cool violet shade, flutes shaded from their own grooves
+ float rough=(groove-.5)*1.5*steep+(speck-.5)*.12;
+ float lit=clamp(light*1.18+rough*.5,0.,1.15);
+ float sh=1.-occ;lit*=sh;
+ vec3 shadeCol=mix(vec3(.47,.38,.52),vec3(.6,.42,.42),steep*.7);
+ tint*=mix(shadeCol,vec3(1.1,1.03,.94),smoothstep(.02,.8,lit));
+ stamp=.345+.02*steep;
  #else
  float level=.51+.115*light+.28*smoothstep(.024,.091,light)+.126*smoothstep(.624,.677,light);
  level*=1.-occ*.342;
