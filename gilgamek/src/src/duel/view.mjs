@@ -186,7 +186,7 @@ export function createView(glbBuffer,lod,manBuffer,onReady){
   if(api.zone)for(let y=-F.H/2+2;y<=F.H/2-2;y+=4)F3.fx(F3.disc,0xfff0d2,FW(F.ZONE-4,y,.2),.7,1,.7,null,.6)
   F3.end()
   // a long way from a small thing: focus on the point looked at, and let near and far go soft
-  paper.env.dof.value.set(look.d,api.lens?.034:0)
+  paper.env.dof.value.set(look.d,api.lens?.017:0)
   paper.frame(c,false,max(46,min(210,look.d*.62)))
  }
  function resize(){
