@@ -29,7 +29,7 @@ function shape(x,y,rocks,rim){
  const fan=.17*(1-sm(-1.5,8,d))**2,wall=sm(.8,-1.25,d+(mid-.5)*.5),lean=sm(-1,-4,d+(big-.5)*2)
  out[0]=h*(fan+(1-.2)*(.8*wall+.2*lean)*(1-.0));out[1]=wall*(1-sm(-1.6,-2.5,d));out[2]=qx;out[3]=qy;out[4]=sm(-1.5,-2.4,d);return out
 }
-const NX=256,NZ=350,EX=(u)=>50*u+130*u**5,EZ=(v)=>84*v+130*v**5
+const NX=216,NZ=296,EX=(u)=>50*u+130*u**5,EZ=(v)=>84*v+130*v**5
 let field=null
 const inv=(f,t)=>{let a=-1,b=1;for(let i=0;i<18;i++){const m=(a+b)/2;if(f(m)<t)a=m;else b=m}return (a+b)/2}
 let ix=null,iz=null;const STEP=.5,LX=60,LZ=84
@@ -58,6 +58,12 @@ export function buildTerrain(mat,layoutName){
   // cut each square along its flatter diagonal so the flutes stay clean
   if(abs(h[a]-h[b+1])<abs(h[a+1]-h[b])){idx[m++]=a;idx[m++]=b;idx[m++]=b+1;idx[m++]=a;idx[m++]=b+1;idx[m++]=a+1}
   else{idx[m++]=a;idx[m++]=b;idx[m++]=a+1;idx[m++]=a+1;idx[m++]=b;idx[m++]=b+1}}
- const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3));g.setAttribute('flow',new T.BufferAttribute(w,4));g.setIndex(new T.BufferAttribute(idx,1));g.computeVertexNormals()
- field=h;const mesh=new T.Mesh(g,mat);mesh.name='Mars_ground';mesh.layers.enable(1);return mesh
+ const at={position:new T.BufferAttribute(p,3),color:new T.BufferAttribute(c,3),flow:new T.BufferAttribute(w,4)},whole=new T.BufferGeometry();whole.setAttribute('position',at.position);whole.setIndex(new T.BufferAttribute(idx,1));whole.computeVertexNormals();at.normal=whole.attributes.normal
+ // tiles that share one set of vertices, so the camera and the shadow only draw the ground they can see
+ field=h;const group=new T.Group();group.name='Mars_ground';const CX=6,CZ=8,sx=NX/CX,sz=NZ/CZ
+ for(let b=0;b<CZ;b++)for(let a=0;a<CX;a++){const t=new Uint32Array(sx*sz*6);for(let r=0;r<sz;r++)t.set(idx.subarray(((b*sz+r)*NX+a*sx)*6,((b*sz+r)*NX+(a+1)*sx)*6),r*sx*6)
+  const g=new T.BufferGeometry();for(const n in at)g.setAttribute(n,at[n]);g.setIndex(new T.BufferAttribute(t,1))
+  const box=new T.Box3();for(const r of [0,sz>>1,sz])for(const q of [0,sx>>1,sx]){const k=(b*sz+r)*(NX+1)+a*sx+q;box.expandByPoint(new T.Vector3(p[k*3],p[k*3+1],p[k*3+2]))}box.min.y=-4;box.max.y=32;g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere())
+  const m=new T.Mesh(g,mat);m.layers.enable(1);group.add(m)}
+ group.dispose=()=>{for(const m of group.children)m.geometry.dispose()};return group
 }

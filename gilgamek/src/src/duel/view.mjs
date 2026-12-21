@@ -45,7 +45,7 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
  ;(()=>{
   const C=c=>new T.Color(c)
   buildField=()=>{
-  if(rock){world.remove(rock);rock.geometry.dispose()}if(ground0){world.remove(ground0);ground0.geometry.dispose()}
+  if(rock){world.remove(rock);rock.geometry.dispose()}if(ground0){world.remove(ground0);ground0.dispose()}
   seedR=4411+layout()*97;ground0=buildTerrain(sandMat,LAYOUTS[layout()].name);world.add(ground0)
   const list=[]
   const add=(g,col,x,y,z)=>{g=g.toNonIndexed();g.deleteAttribute('uv');const cs=[],k=C(col);for(let i=0;i<g.attributes.position.count;i++)cs.push(k.r,k.g,k.b);g.setAttribute('color',new T.Float32BufferAttribute(cs,3));g.translate(x,y,z);list.push(g)}

@@ -54,10 +54,13 @@ const frag=`
  uniform float span;
  varying vec3 P,N,C,V,L;
  varying float flashI;
+ ${noise}
  #if TYPE==3
  varying vec4 W;
+ // the ground reads its noise from a small texture: a dozen layers a pixel is too much to compute on a weak GPU
+ uniform sampler2D noiseMap;
+ float nz(vec2 p){vec2 i=floor(p),f=p-i;return texture2D(noiseMap,(i+f*f*(3.-2.*f)+.5)/256.,-1.).r;}
  #endif
- ${noise}
  float shade(vec2 offset,float bias){
  return step(texture2D(depthMap,L.xy+offset/1536.).x+bias*span,L.z);
  }
@@ -94,25 +97,25 @@ const frag=`
  // cliffs out of sand. W.xy keeps its value down a cliff face, so noise read from it runs in streaks from top to foot
  float steep=smoothstep(.93,.62,n.y),rise=C.r*C.r;
  vec2 q=W.xy;
- float g1=noise(q*1.7),g2=noise(q*4.6+9.),g3=noise(q*11.+3.);
- float bold=.45+.9*noise(q*.21+70.);
+ float g1=nz(q*1.7),g2=nz(q*4.6+9.),g3=nz(q*11.+3.);
+ float bold=.45+.9*nz(q*.21+70.);
  float groove=.5+(g1*.3+g2*.4+g3*.3-.5)*(.7+bold*.75);
- float speck=noise(P.xz*5.3),broad=noise(P.xz*.11+3.),mid=noise(P.xz*.6);
+ float speck=nz(P.xz*5.3),broad=nz(P.xz*.11+3.),mid=nz(P.xz*.6);
  // sand: cream, with drifts, fine wind lines and pale fans spreading from the cliffs
- float wind=noise(P.xz*vec2(.5,2.1)+broad*3.);
+ float wind=nz(P.xz*vec2(.5,2.1)+broad*3.);
  vec3 sand=mix(vec3(.87,.71,.57),vec3(.98,.89,.78),smoothstep(.2,.8,broad*.6+wind*.4));
  sand+=vec3(.05,.045,.035)*(speck-.5)+vec3(.05,.035,.02)*smoothstep(.55,.62,wind);
  sand=mix(sand,vec3(.84,.6,.45),smoothstep(.62,.8,mid)*.28*(1.-smoothstep(.0,.3,W.z)));
  // rock: burnt orange with dark grooves and pale dust caught in them, strata showing faintly
  vec3 rockc=mix(vec3(.5,.215,.1),vec3(.83,.42,.18),smoothstep(.26,.66,groove));
- rockc=mix(rockc,rockc*vec3(.9,.8,.78),smoothstep(.45,.75,noise(q*.35+20.))*.6);
+ rockc=mix(rockc,rockc*vec3(.9,.8,.78),smoothstep(.45,.75,nz(q*.35+20.))*.6);
  rockc=mix(rockc,vec3(.93,.58,.29),smoothstep(.62,.86,groove)*.65);
- rockc*=.93+.12*sin(P.y*2.6+noise(P.xz*.3)*5.)*(.4+.6*g2);
+ rockc*=.93+.12*sin(P.y*2.6+nz(P.xz*.3)*5.)*(.4+.6*g2);
  float dust=smoothstep(.42,.72,g1*.35+g2*.25+g3*.4)*(1.-smoothstep(.12,.8,rise+(g2-.5)*.5));
  rockc=mix(rockc,vec3(.98,.87,.72),dust*.85);
  // flat tops: tan, broken and cracked
  vec3 cap=mix(vec3(.72,.52,.39),vec3(.89,.73,.59),mid*.6+speck*.4);
- cap*=1.-.2*smoothstep(.05,.0,abs(noise(P.xz*1.15+7.)-.5))*W.w*smoothstep(.3,.6,g3+.2);cap*=.9+.2*g2;
+ cap*=1.-.2*smoothstep(.05,.0,abs(nz(P.xz*1.15+7.)-.5))*W.w*smoothstep(.3,.6,g3+.2);cap*=.9+.2*g2;
  vec3 flat_=mix(sand,cap,max(W.w,smoothstep(.25,.6,rise)));
  tint=mix(flat_,rockc,steep);
  // light: a low warm sun, cool violet shade, flutes shaded from their own grooves
@@ -145,6 +148,11 @@ const frag=`
  tint=mix(tint,mix(vec3(1.,.73,.536),vec3(1.,.82,.627),smoothstep(2.,23.,P.y)),hz*(1.-studio));
  gl_FragColor=vec4(tint,stamp);
  }`
+// 256 x 256 random values, repeating; smoothed when read, so it stands in for the noise function above
+export function noiseTexture(){
+ const d=new Uint8Array(256*256*4);let s=20261221;for(let i=0;i<d.length;i++){s=(Math.imul(s,1664525)+1013904223)>>>0;d[i]=s>>>24}
+ const t=new T.DataTexture(d,256,256);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t
+}
 export function ink(renderer,world,camera){
  const lightDir=new T.Vector3(.56,.83,.41).normalize(),lightcam=new T.OrthographicCamera(-36,36,36,-36,.5,101)
  const shadow=new T.WebGLRenderTarget(1536,1536,{depthTexture:new T.DepthTexture(1536,1536)})
@@ -155,7 +163,7 @@ export function ink(renderer,world,camera){
  let studio={value:0},env={haze:{value:new T.Vector2(12,.0098)},span:{value:1},clip:{value:new T.Vector2(.28,370)},fade:{value:new T.Vector2(20,82)},dof:{value:new T.Vector2(100,0)}}
  function paint(type=0){
  return new T.ShaderMaterial({vertexShader:vert,fragmentShader:frag,vertexColors:true,defines:{TYPE:type},uniforms:{
- sun:{value:lightDir},toLight:{value:matrix},depthMap:{value:shadow.depthTexture},hit:{value:0},studio,haze:env.haze,span:env.span}})}
+ sun:{value:lightDir},toLight:{value:matrix},depthMap:{value:shadow.depthTexture},hit:{value:0},studio,haze:env.haze,span:env.span,...(type===3?{noiseMap:{value:noiseTexture()}}:{})}})}
  let sand=paint(1),rock=paint(2)
  let sky=new T.Mesh(new T.SphereGeometry(264,40,22),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{studio},vertexShader:`
  varying vec3 D;

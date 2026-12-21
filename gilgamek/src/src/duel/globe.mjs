@@ -1,6 +1,7 @@
 // Mars as a globe you can spin: the start of the game. Drag to rotate, tap a region to pick it.
 // The surface is NASA's own map of Mars, regraded (tools/mars-map.py), relit from its slopes, with thin dust haze and air on the limb.
 import * as T from 'three'
+import {noiseTexture} from '../ink.mjs'
 const {sin,cos,PI,min,max,abs,atan,tan,asin}=Math
 const dir=(lat,lon)=>{const a=lat*PI/180,b=lon*PI/180;return new T.Vector3(cos(a)*cos(b),sin(a),-cos(a)*sin(b))}
 const STATE=[0xff5a4a,0x7fe0cf,0xffd070]
@@ -15,22 +16,24 @@ export function createGlobe(canvas,tagBox,regions,onPick,maps){
               mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
   float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.1;a*=.5;}return s;}
   float fbm3(vec3 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*noise(p);p=p*2.03+7.1;a*=.5;}return s;}`
- // deep red space behind the planet
- scene.add(new T.Mesh(new T.SphereGeometry(90,24,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,
-  vertexShader:`varying vec3 P;void main(){P=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:NOISE+`varying vec3 P;void main(){float n=fbm3(P*2.2+4.),m=fbm3(P*5.+9.);
-   vec3 c=vec3(.035,.012,.016)+vec3(.2,.035,.02)*smoothstep(.42,.8,n)*(.45+.55*m)*smoothstep(-.9,.5,P.y);gl_FragColor=vec4(c,1.);}`})))
+ // deep red space behind the planet, worked out per corner because it is only soft cloud
+ scene.add(new T.Mesh(new T.SphereGeometry(90,72,48),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,
+  vertexShader:NOISE+`varying vec3 C;void main(){vec3 P=normalize(position);float n=fbm3(P*2.2+4.),m=fbm3(P*5.+9.);
+   C=vec3(.035,.012,.016)+vec3(.2,.035,.02)*smoothstep(.42,.8,n)*(.45+.55*m)*smoothstep(-.9,.5,P.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec3 C;void main(){gl_FragColor=vec4(C,1.);}`})))
  const tex=(src,srgb)=>{const t=new T.Texture(),im=new Image();im.onload=()=>{t.needsUpdate=true};im.src=src;t.image=im;t.wrapS=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
- const mat=new T.ShaderMaterial({uniforms:{sun:{value:sun},spin:{value:new T.Matrix3()},map:{value:tex(maps[0])},relief:{value:tex(maps[1])},time:{value:0}},
+ const mat=new T.ShaderMaterial({uniforms:{sun:{value:sun},spin:{value:new T.Matrix3()},map:{value:tex(maps[0])},relief:{value:tex(maps[1])},time:{value:0},noiseMap:{value:noiseTexture()}},
   vertexShader:`varying vec3 P;varying vec2 st;void main(){P=position;st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:NOISE+`
+  fragmentShader:`
+  uniform sampler2D noiseMap;float nz(vec2 p){vec2 i=floor(p),f=p-i;return texture2D(noiseMap,(i+f*f*(3.-2.*f)+.5)/256.,-1.).r;}
+  float nz3(vec2 p){return nz(p)*.57+nz(p*2.03+17.)*.29+nz(p*4.1+5.)*.14;}
   varying vec3 P;varying vec2 st;uniform vec3 sun;uniform mat3 spin;uniform sampler2D map,relief;uniform float time;
   void main(){
    vec3 p=normalize(P),east=normalize(cross(vec3(0.,1.,0.),p)+vec3(1e-5)),north=cross(p,east);
    vec3 c=texture2D(map,st).rgb;c=pow(c,vec3(1.45));float gy=dot(c,vec3(.3,.55,.15));c=mix(vec3(gy),c,mix(1.32,1.,smoothstep(.55,.9,gy)));c*=vec3(1.08,.93,.9);
    vec2 g=(texture2D(relief,st).rg-.5)*2.;
    // ground finer than the map, so the surface holds up when it is close
-   float e=.012,n0=fbm3(p*46.),nx=fbm3((p+east*e)*46.),ny=fbm3((p+north*e)*46.);
+   vec2 q=st*vec2(256.,128.);float n0=nz3(q),nx=nz3(q+vec2(.45,0.)),ny=nz3(q+vec2(0.,.45));
    vec3 G=normalize(spin*p);float gl=dot(G,sun),low=1.-smoothstep(.05,.75,gl);
    vec2 s=g*(.62+.5*low)+vec2(nx-n0,ny-n0)*.55;
    vec3 N=normalize(spin*normalize(p-east*s.x-north*s.y));
@@ -40,9 +43,9 @@ export function createGlobe(canvas,tagBox,regions,onPick,maps){
    vec3 light=mix(vec3(1.15,.55,.32),vec3(1.12,1.04,.95),smoothstep(.0,.55,gl));
    vec3 col=c*(lit*1.42+.035)*day*light;
    // thin dust streaming along the latitudes, and ice cloud near the caps
-   float veil=fbm3(vec3(p.x*2.2,p.y*7.,p.z*2.2)+vec3(time*.012,0.,time*.008));veil=smoothstep(.5,.78,veil);
+   float veil=nz3(st*vec2(16.,18.)+vec2(time*.02,0.));veil=smoothstep(.5,.78,veil);
    col=mix(col,vec3(.86,.56,.38)*day*max(0.,gl)*1.1,veil*.26);
-   float ice=smoothstep(.5,.75,fbm3(p*vec3(5.,3.,5.)+9.))*smoothstep(.62,.9,abs(p.y));col=mix(col,vec3(.86,.84,.86)*day*max(0.05,gl)*1.1,ice*.4);
+   float ice=smoothstep(.5,.75,nz3(st*vec2(32.,14.)+9.))*smoothstep(.62,.9,abs(p.y));col=mix(col,vec3(.86,.84,.86)*day*max(0.05,gl)*1.1,ice*.4);
    float face=max(G.z,0.),rim=1.-face;
    col*=mix(.62,1.,pow(face,.4));
    col+=vec3(1.,.52,.28)*pow(rim,2.6)*.55*day+vec3(.42,.6,.95)*pow(rim,8.)*.75*smoothstep(-.25,.35,gl);
