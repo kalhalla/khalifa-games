@@ -48,7 +48,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>FREYA · SKATING TEST v0.15</h1><p id="stat"></p></div>
+<div id="hud"><h1>FREYA · SKATING TEST v0.16</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -638,7 +638,7 @@ function twist(bone, rx, ry, rz){ // turn a bone about the figure's own axes: x 
   bone.parent.getWorldQuaternion(_pq); TW.getWorldQuaternion(_hq); _pq.premultiply(_hq.invert()); _pi.copy(_pq).invert();
   _rq.setFromEuler(_eu.set(rx, ry, rz, 'YXZ')); bone.quaternion.premultiply(_pq).premultiply(_rq).premultiply(_pi); bone.userData.out.copy(bone.quaternion);
 }
-const FIG_SCALE = 1.08, zeroT = () => ({ tLx: 0, tLz: 0, sL: 0, tRx: 0, tRz: 0, sR: 0, aLx: 0, aLz: 0, aRx: 0, aRz: 0, sp: 0, hy: 0, sw: 0, fL: 0, fR: 0, eL: 0, eR: 0, hpy: 0, hpz: 0, hdx: 0, rb: 0, hm: 0 });
+const FIG_SCALE = 1.0, LEG_ADD = 0.3, zeroT = () => ({ tLx: 0, tLz: 0, sL: 0, tRx: 0, tRz: 0, sR: 0, aLx: 0, aLz: 0, aRx: 0, aRz: 0, sp: 0, hy: 0, sw: 0, fL: 0, fR: 0, eL: 0, eR: 0, hpy: 0, hpz: 0, hpx: 0, hdx: 0, rb: 0, hm: 0 });
 const figMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1420 }), litMat = new THREE.MeshBasicMaterial({ vertexColors: true });   // litMat: Piko's lantern belly
 const FIG = { me: {}, ot: {}, co: {} }, other = w => w === 'piko' ? 'freya' : 'piko';   // each character three times over: you, your friend, and the companion who follows you
 function figure(src, clips, kind){ // one skater from a loaded scene: bones by name and its own clips. Freya and Piko share the bone names that matter
@@ -651,6 +651,7 @@ function figure(src, clips, kind){ // one skater from a loaded scene: bones by n
   const mixer = new THREE.AnimationMixer(src), acts = {};
   for (const c of clips){ let clip = c; if (c.name === 'Pirouette'){ clip = c.clone(); clip.tracks = clip.tracks.filter(t => !/^Root\.quaternion$/.test(t.name)); } // the game turns the skater; the clip only shapes the body
     acts[c.name] = mixer.clipAction(clip); }
+  if (kind !== 'piko'){ const add = LEG_ADD; let lift = 0; for (const b of [B.legL, B.legR, B.footL, B.footR]){ const d = b.position.y * add; b.position.y += d; if (b === B.legL || b === B.footL) lift -= d; } src.position.y += lift; }   // her legs as modelled are too short for a stride to read from above, so the knee and ankle sit lower
   if (acts.Idle) acts.Idle.play(); mixer.update(0); holder.updateMatrixWorld(true);
   const wp = b => b.getWorldPosition(new V3()), L1 = wp(B.upL).distanceTo(wp(B.legL)), L2 = wp(B.legL).distanceTo(wp(B.footL));
   return { kind, meshes, holder, mixer, acts, cur: 'Idle', B, t: zeroT(), L1, L2, lean: kind === 'piko' ? 0.45 : 1, still: 0, glide: 0, trick: 0, cheer: 0, spP: 0 };
@@ -920,9 +921,9 @@ const STRIDE = {
   Ss:  [[0, 1.0], [0.3, 1.2], [0.6, 1.15], [1, 0.9]],
   sw:  [[0, 0], [0.3, 0.1], [0.6, 0.11], [1, 0]],                                         // hips carried across over the gliding skate
   roll:[[0, 0], [0.35, 0.13], [0.6, 0.12], [1, 0]], yaw: [[0, 0], [0.5, 0.2], [1, 0]],
-  sp:  [[0, 0.5], [0.5, 0.68], [1, 0.5]],
-  Pax: [[0, 0.5], [0.55, -0.9], [1, -0.7]], Sax: [[0, -0.7], [0.55, 0.6], [1, 0.5]],      // the arm on the pushing side comes through
-  Paz: [[0, 0], [0.5, -0.3], [1, -0.25]], Saz: [[0, -0.25], [0.55, 0.1], [1, 0]],
+  sp:  [[0, 0.42], [0.5, 0.56], [1, 0.42]], hp: [[0, 0.42], [0.5, 0.52], [1, 0.42]],   // she folds at the hips as well as the waist, so her skates stay flat
+  Pax: [[0, 0.6], [0.55, -1.1], [1, -0.85]], Sax: [[0, -0.85], [0.55, 0.75], [1, 0.6]],      // the arm on the pushing side comes through
+  Paz: [[0, 0.55], [0.5, 0.25], [1, 0.3]], Saz: [[0, 0.3], [0.55, 0.7], [1, 0.55]],
   Pe:  [[0, -0.3], [0.5, -1.0], [1, -0.8]], Se: [[0, -0.8], [0.55, -0.2], [1, -0.3]] };
 function key(K, u){ let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], p0 = K[i - 1] || a, p3 = K[i + 2] || b, h = b[0] - a[0], t = clamp((u - a[0]) / h, 0, 1);
   const m0 = (b[1] - p0[1]) / Math.max(1e-6, b[0] - p0[0]) * h, m1 = (p3[1] - a[1]) / Math.max(1e-6, p3[0] - a[0]) * h, t2 = t * t, t3 = t2 * t;
@@ -952,23 +953,23 @@ function pose(dt, R = ME){ const { sk, g, body, P } = R, N = R.N; if (N) TW = N.
     if (sk.spin > 0){ clip = 'Pirouette'; }
     else if (N.trick > 0){ clip = 'Spiral'; }
     else if (N.cheer > 0){ clip = 'Celebrate'; }
-    else if (sk.stop){ tg.tLx = tg.tRx = -0.5; tg.sL = tg.sR = 0.9; tg.tLz = 0.22; tg.tRz = -0.22; tg.aLz = 0.7; tg.aRz = -0.7; tg.sp = 0.12; tg.hm = 0.5; }   // skates side-on to her travel, knees deep, arms wide
+    else if (sk.stop){ tg.tLx = tg.tRx = -0.5; tg.sL = tg.sR = 0.9; tg.tLz = 0.22; tg.tRz = -0.22; tg.aLz = 0.8; tg.aRz = -0.8; tg.sp = 0.12; tg.hpx = 0.15; tg.hm = 0.5; }   // skates side-on to her travel, knees deep, arms wide
     else if (sk.pushing){ const act = left ? 'L' : 'R', sup = left ? 'R' : 'L', sg = left ? 1 : -1, u = (sk.stride % PI) / PI, K = STRIDE; quick = true;
       tg['t' + act + 'x'] = key(K.Ptx, u); tg['t' + act + 'z'] = sg * key(K.Ptz, u); tg['s' + act] = key(K.Ps, u); tg['f' + act] = key(K.Pf, u);
       tg['t' + sup + 'x'] = key(K.Stx, u); tg['t' + sup + 'z'] = -sg * key(K.Stz, u); tg['s' + sup] = key(K.Ss, u);
       tg['a' + act + 'x'] = key(K.Pax, u); tg['a' + sup + 'x'] = key(K.Sax, u); tg['a' + act + 'z'] = sg * key(K.Paz, u); tg['a' + sup + 'z'] = -sg * key(K.Saz, u);
       tg['e' + act] = key(K.Pe, u); tg['e' + sup] = key(K.Se, u);
-      tg.sp = key(K.sp, u); tg.sw = -sg * key(K.sw, u); tg.hpz = -sg * key(K.roll, u); tg.hpy = sg * key(K.yaw, u); tg.hdx = -0.6; tg.hm = 0.6; }
-    else if (moving){ tg.tLx = -0.82; tg.sL = 1.25; tg.tRx = -0.64; tg.sR = 1.05; tg.tLz = 0.22; tg.tRz = -0.22; tg.aLz = 0.05 + Math.max(0, -roll); tg.aRz = -0.05 - Math.max(0, roll); tg.aLx = tg.aRx = 0.15; tg.eL = tg.eR = -0.35; tg.sp = 0.42; tg.hdx = -0.4; tg.hm = 0.5; }   // the glide: low, wide, one skate a little ahead
+      tg.sp = key(K.sp, u); tg.sw = -sg * key(K.sw, u); tg.hpz = -sg * key(K.roll, u); tg.hpy = sg * key(K.yaw, u); tg.hpx = key(K.hp, u); tg.hdx = -0.85; tg.hm = 0.6; }
+    else if (moving){ tg.tLx = -0.82; tg.sL = 1.25; tg.tRx = -0.64; tg.sR = 1.05; tg.tLz = 0.22; tg.tRz = -0.22; tg.aLz = 0.55 + Math.max(0, -roll); tg.aRz = -0.55 - Math.max(0, roll); tg.aLx = tg.aRx = 0.15; tg.eL = tg.eR = -0.35; tg.sp = 0.36; tg.hpx = 0.34; tg.hdx = -0.6; tg.hm = 0.5; }   // the glide: low, wide, one skate a little ahead
     else if (N.still > 9 && N.acts.Idle_Thinking) clip = 'Idle_Thinking';
     tg.rb = Math.min(1, sp / 7); if (clip === 'Idle') tg.hy = clamp(sk.tv * 0.1 * Math.min(1, sp / 2), -0.35, 0.35);
     figPlay(N, clip, clip === 'Pirouette' ? 0.1 : 0.2);
     if (clip === 'Pirouette'){ const a = N.acts.Pirouette, d = a.getClip().duration; N.spP = sk.spinTotal ? 1 - sk.spin / sk.spinTotal : (N.spP + dt * 0.8) % 1; a.paused = true; a.time = d * (0.2 + 0.62 * clamp(N.spP, 0, 1)); } else N.spP = 0;
     N.mixer.update(dt);
     const kq = quick ? Math.min(1, dt * 24) : k; for (const c in tg) T[c] += (tg[c] - T[c]) * kq;
-    twist(B.hips, 0, T.hpy, T.hpz); twist(B.spine, T.sp * N.lean, -T.hpy * 1.7, -T.hpz * 1.2); twist(B.head, T.hdx * N.lean, T.hy, 0); twist(B.armL, T.aLx, 0, T.aLz); twist(B.armR, T.aRx, 0, T.aRz); twist(B.faL, T.eL, 0, 0); twist(B.faR, T.eR, 0, 0);
-    twist(B.upL, T.tLx, 0, T.tLz); twist(B.legL, T.sL, 0, 0); twist(B.footL, -(T.tLx + T.sL) + T.fL, 0, -T.tLz);
-    twist(B.upR, T.tRx, 0, T.tRz); twist(B.legR, T.sR, 0, 0); twist(B.footR, -(T.tRx + T.sR) + T.fR, 0, -T.tRz);
+    const hp = T.hpx * N.lean; twist(B.hips, hp, T.hpy, T.hpz); twist(B.hem, -hp * 0.45, 0, 0); twist(B.spine, T.sp * N.lean, -T.hpy * 1.7, -T.hpz * 1.2); twist(B.head, T.hdx * N.lean, T.hy, 0); twist(B.armL, T.aLx, 0, T.aLz); twist(B.armR, T.aRx, 0, T.aRz); twist(B.faL, T.eL, 0, 0); twist(B.faR, T.eR, 0, 0);
+    twist(B.upL, T.tLx - hp, 0, T.tLz); twist(B.legL, T.sL, 0, 0); twist(B.footL, -(T.tLx + T.sL) + T.fL, 0, -T.tLz);
+    twist(B.upR, T.tRx - hp, 0, T.tRz); twist(B.legR, T.sR, 0, 0); twist(B.footR, -(T.tRx + T.sR) + T.fR, 0, -T.tRz);
     twist(B.rib1, -T.rb * 0.5, 0, 0); twist(B.rib2, -T.rb * 0.35, 0, 0);
     const ext = Math.max(N.L1 * Math.cos(T.tLx) * Math.cos(T.tLz) + N.L2 * Math.cos(T.tLx + T.sL), N.L1 * Math.cos(T.tRx) * Math.cos(T.tRz) + N.L2 * Math.cos(T.tRx + T.sR));
     N.holder.position.y = -(N.L1 + N.L2 - ext); N.holder.position.x = T.sw; }
