@@ -50,14 +50,17 @@ Balance is rough. Over six seeded battles the computer general won four.
 
 ## Mars Wars (link test; folder and events still say duel)
 
-`dist/duel.html`, published at `/gilgamek/duel/`. One battle by link, no server. It opens on Mars: drag to spin, tap one of ten regions to attack the computer's defence there, or defend it and send a link. The attacker has three minutes to destroy the beacon or every defender. The result link carries the outcome and the attacker's orders, so the defender can watch a replay.
+`dist/duel.html`, published at `/gilgamek/duel/`. One battle by link, no server. It opens on Mars: drag to spin, tap one of ten regions to attack the computer's defence there, or defend it and send a link. The attacker has four minutes to destroy the beacon or every defender. The result link carries the outcome and the attacker's orders, so the defender can watch a replay.
 
 - **Forces.** Each side has three rifle squads (ten strong for the attacker, eight for the defender) and three vehicle squads picked in the hangar from the 48 vehicles of the Mars Fleet. A squad is one to four vehicles, worth about the same whichever you pick.
 - **Vehicles.** `src/duel/fleet.mjs`: class (toughness, speed, flight) times equipment (gun, range, blast, or support: shield, jam, spot, repair, mark). `TUNE` holds nudges from `node tools/balance.mjs 500 json`, which plays battles with random picks. Models: `assets/fleet/*.glb`, packed into `assets/fleet.bin` by `node tools/fleet-pack.mjs`; drawn by `vehicles.mjs` (one skinned mesh each, parts as bones); `hangar.mjs` is the picker's turntable.
 - **Marines.** `marine.mjs` builds a pressure suit round the joints of the rigged astronaut (`assets/marine-poses.json`, from `node tools/marine-poses.mjs`): 13 poses, drawn as instances.
-- **Ground.** `terrain.mjs` grows fluted cliffs and sand from the same circles the rules use for rock; the look is `TYPE 3` in `ink.mjs`. `qa/terrain.test.mjs` checks that what is drawn matches what blocks. Three layouts (`LAYOUTS` in `sim.mjs`): badlands, canyon floor, colony.
+- **Field.** 285 x 160 m. Three places in `places.mjs` (open desert outpost, canyon floor, colony) and their mirror images make six layouts; it lists buildings with footprints, roads, yards, pads and rocks as plain data. Low things (solar tables, pipelines, barriers) stop movement but not shots.
+- **Buildings.** `structures.mjs` builds every structure in code (domes, halls, spires, hangars, tanks, refinery, greenhouses, solar, containers, shuttle, mast, drill, crane, monorail, beacon). Add one: a function in `M`, a footprint in `KIND`, then place it.
+- **Ground.** `terrain.mjs` grows cliffs and a near-flat plain from the rock circles the rules use; `groundmap.mjs` paints roads, yards, pads and tracks into a picture laid over the sand; the look is `TYPE 3` in `ink.mjs`. `qa/terrain.test.mjs` checks that the cliffs drawn match what blocks.
+- **Small map.** Top right: squads, buildings, what the camera sees. Tap or drag to go there.
 - **Globe.** NASA's Mars map (`assets/mars-nasa.jpg`, from github.com/nasa/NASA-3D-Resources, free of copyright), regraded by `python3 tools/mars-map.py` into colour and slope maps.
-- **Links** carry a version (`VERSION` in `link.mjs`, now 2). Raise it whenever squads, stats or layouts change, or old replays will play out wrongly; older links get a polite message.
+- **Links** carry a version (`VERSION` in `link.mjs`, now 3). Raise it whenever squads, stats or layouts change, or old replays will play out wrongly; older links get a polite message.
 - **Defence orders.** Hold stays in cover, except that one squad at a time goes out if the beacon is being shelled from beyond reach. Counter waits, then charges. Hunt goes straight out.
 - Events: `duel_setup`, `duel_hangar:attack|defend`, `duel_test`, `duel_link:made`, `duel_share:challenge|result`, `duel_shared:…`, `duel_open:challenge|result`, `duel_start:link|practice(_retry)`, `duel_end:…`, `duel_replay`, `duel_practice`, `duel_quality` (the page lowered its resolution to keep up).
 - Lens: depth of field in the final pass of `ink.mjs` (`env.dof`); the pause sheet turns it off.

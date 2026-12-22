@@ -1,6 +1,6 @@
 // Mars duel, link test. One player sets a defence and sends a link; the other attacks it for three minutes
 // and sends the result back. Nothing is stored on a server: the plan, the result and the orders ride in the link.
-import {createBattle,step,fixPlan,F,STANCES,DEFAULT_PLAN} from './sim.mjs'
+import {createBattle,step,fixPlan,F,STANCES,DEFAULT_PLAN,LAYOUTS,MESAS,BASES} from './sim.mjs'
 import {createView} from './view.mjs'
 import {createSound} from '../sound.mjs'
 import {createGlobe} from './globe.mjs'
@@ -18,10 +18,10 @@ const lay=()=>REGIONS[region].place,dlay=()=>REGIONS[duel.t].place
 let shown=0,globe,region=0,taken=store.get('taken',[])
 let view,s,scene='loading',mode='home',paused=false,acc=0,last=0,clock=0,speed=1,frameN=0,toastT=0,fireBudget=0
 let hangar,picks=[fixPicks(store.get('av',ATT_V),ATT_V),fixPicks(store.get('dv',DEF_V),DEF_V)]
-let duel=null,plan=fixPlan(store.get('plan2',DEFAULT_PLAN)),seed=rand(),log=null,replay=null,replayK=0,tries=0,outcome=null,me=cleanName(store.get('name','')),mismatch=false
+let duel=null,plan=fixPlan(store.get('plan3',DEFAULT_PLAN)),seed=rand(),log=null,replay=null,replayK=0,tries=0,outcome=null,me=cleanName(store.get('name','')),mismatch=false
 const bytes=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer
 createView(window.FLEETP,bytes(window.FLEETB),window.POSES,v=>{view=v;view.resize();globe=createGlobe($('globe'),$('gtags'),REGIONS,pickRegion,window.MARS);hangar=createHangar(globe.renderer,view.fleet)
- addEventListener('resize',()=>{view.resize();view.clamp();globe.resize()});bind();fresh({seed:7,plan:DEFAULT_PLAN},26);boot();if(!capture)requestAnimationFrame(loop);window.ready=1})
+ addEventListener('resize',()=>{view.resize();view.clamp();globe.resize();drawMapBase()});bind();fresh({seed:7,plan:DEFAULT_PLAN},88);boot();if(!capture)requestAnimationFrame(loop);window.ready=1})
 
 function go(n,m){scene=n;if(m)mode=m;document.body.dataset.scene=n;document.body.dataset.mode=mode;setPaused(false);view.zone=mode==='setup';tip()}
 function setPaused(v){paused=v;document.body.dataset.paused=v?'1':'0'}
@@ -32,8 +32,23 @@ const names=p=>p.map(i=>(FLEET[i].n>1?FLEET[i].n+' ':'')+FLEET[i].name).join(', 
 function fresh(o,lookX){
  s=createBattle(o);if(s.layout!==shown){shown=s.layout;view.setLayout()}view.clearVehicles();sel.clear();clock=0;acc=0;speed=1;$('speed').textContent='×1'
  $('tags').innerHTML='';tags.clear();chips()
- if(lookX!=null){view.look.x=lookX;view.look.y=0;view.look.d=view.portrait?112:84;view.clamp()}
+ if(lookX!=null){view.look.x=lookX;view.look.y=0;view.look.d=view.portrait?128:96;view.clamp()}
+ drawMapBase()
 }
+// --- the small map: the whole field, squads as marks, what the camera sees as a frame. Tap or drag on it to go there.
+const mapC=$('map'),mapX=mapC.getContext('2d'),mapB=document.createElement('canvas');let mapUp=true
+const mapXY=(x,y)=>{const u=(x+F.W/2)/F.W,v=(y+F.H/2)/F.H;return mapUp?[v*mapC.width,(1-u)*mapC.height]:[u*mapC.width,v*mapC.height]}
+function drawMapBase(){
+ if(!view||!s)return;mapUp=view.portrait;const k=2;mapC.width=mapB.width=(mapUp?76:152)*k;mapC.height=mapB.height=(mapUp?135:85)*k;const c=mapB.getContext('2d'),m=mapB.width/(mapUp?F.H:F.W),L=LAYOUTS[s.layout],sg=L.flip?-1:1
+ c.fillStyle='#c99a72';c.fillRect(0,0,mapB.width,mapB.height);c.lineWidth=5.5*m;c.strokeStyle='#8d6f64';for(const R of L.place.roads){c.beginPath();R.forEach(([x,y],i)=>c[i?'lineTo':'moveTo'](...mapXY(x,y*sg)));c.stroke()}
+ for(const [x,y,r,kind] of MESAS){c.beginPath();c.arc(...mapXY(x,y),r*m,0,7);c.fillStyle=kind===0?'#8a4526':kind===4?'#4d5a86':'#efe0cc';c.fill()}
+}
+function drawMap(){
+ const c=mapX,w=mapC.width;c.drawImage(mapB,0,0);const [bx,by]=mapXY(BASES[1].x,0);c.fillStyle='#ff5a4a';c.strokeStyle='#1d1420';c.lineWidth=3;c.beginPath();c.moveTo(bx,by-10);c.lineTo(bx+9,by);c.lineTo(bx,by+10);c.lineTo(bx-9,by);c.closePath();c.stroke();c.fill()
+ for(const q of s.cohorts){if(!q.alive)continue;const [x,y]=mapXY(q.mx,q.my),R=q.kind==='marine'?6:7.5,on=sel.has(q.id);c.beginPath();if(q.kind==='marine')c.arc(x,y,R,0,7);else c.rect(x-R,y-R*.8,R*2,R*1.6);c.lineWidth=on?6:3;c.strokeStyle=on?'#fff0d2':'#1d1420';c.stroke();c.fillStyle=q.team?'#e8452c':'#3fd0b8';c.fill()}
+ const k=view.corners();if(k.every(Boolean)){c.beginPath();k.forEach(([x,y],i)=>c[i?'lineTo':'moveTo'](...mapXY(x,y)));c.closePath();c.lineWidth=3;c.strokeStyle='#fff6e0';c.stroke()}
+}
+function mapGo(e){const b=mapC.getBoundingClientRect(),u=(e.clientX-b.left)/b.width,v=(e.clientY-b.top)/b.height;if(mapUp){view.look.x=(1-v)*F.W-F.W/2;view.look.y=u*F.H-F.H/2}else{view.look.x=u*F.W-F.W/2;view.look.y=v*F.H-F.H/2}view.clamp()}
 function chips(){
  const box=$('chips');box.innerHTML=''
  for(const c of s.cohorts.filter(c=>c.team===mine())){
@@ -69,7 +84,7 @@ function place(x,y){
  const c=s.cohorts[id];if(x<F.ZONE)toast('Stay behind the dotted line')
  plan[c.idx]=[x,y,plan[c.idx][2]];replan(id)
 }
-function replan(keep){plan=fixPlan(plan,lay());store.set('plan2',plan);s=createBattle({seed,plan,layout:lay(),def:picks[1],att:picks[0]});sel.clear();if(keep!=null)sel.add(keep);chips();stanceButtons();sound.play('go')}
+function replan(keep){plan=fixPlan(plan,lay());store.set('plan3',plan);s=createBattle({seed,plan,layout:lay(),def:picks[1],att:picks[0]});sel.clear();if(keep!=null)sel.add(keep);chips();stanceButtons();sound.play('go')}
 // --- one sheet for every screen that is mostly words
 function sheet({title,sub='',stats='',lines=[],name=false,buttons=[]}){
  $('stitle').textContent=title;$('ssub').textContent=sub;$('sstats').textContent=stats
@@ -115,27 +130,27 @@ function hangarUI(jump){
 }
 function choose(i,jump){picks[hside][hslot]=i;store.set(hside?'dv':'av',picks[hside]);sound.unlock();sound.play('ui');hangarUI(jump)}
 function closeHangar(){globe.drag=null;sound.play('go');hback()}
-function setup(){seed=rand();mode='setup';plan=fixPlan(plan,lay());fresh({seed,plan,layout:lay(),def:picks[1],att:picks[0]},28);go('setup','setup');ev('duel_setup')}
-function backToSetup(){mode='setup';fresh({seed,plan,layout:lay(),def:picks[1],att:picks[0]},28);go('setup','setup')}
-function testDefence(){mode='test';fresh({seed,plan,auto:true,layout:lay(),def:picks[1],att:picks[0]},0);speed=2;$('speed').textContent='×2';go('battle','test');ev('duel_test')}
+function setup(){seed=rand();mode='setup';plan=fixPlan(plan,lay());fresh({seed,plan,layout:lay(),def:picks[1],att:picks[0]},84);go('setup','setup');ev('duel_setup')}
+function backToSetup(){mode='setup';fresh({seed,plan,layout:lay(),def:picks[1],att:picks[0]},84);go('setup','setup')}
+function testDefence(){mode='test';fresh({seed,plan,auto:true,layout:lay(),def:picks[1],att:picks[0]},40);speed=2;$('speed').textContent='×2';go('battle','test');ev('duel_test')}
 function getLink(){
  mode='setup'
- sheet({title:'Send it',sub:'Your defence of '+REGIONS[region].name+' is set',lines:['Whoever opens the link gets three minutes to take your beacon. Ask them to send the result back.'],name:true,buttons:[
+ sheet({title:'Send it',sub:'Your defence of '+REGIONS[region].name+' is set',lines:['Whoever opens the link gets four minutes to take your beacon. Ask them to send the result back.'],name:true,buttons:[
   ['Send the challenge',()=>{const n=readName(),url=urlFor({v:VERSION,n,s:seed,t:region,f:picks[1],c:plan});const made=store.get('mine',[]);if(!made.includes(seed)){made.push(seed);store.set('mine',made.slice(-30));ev('duel_link','made')}
-   share('challenge',`${n} has dug in at ${REGIONS[region].name} on Mars. You have three minutes to take the beacon.`,url)}],
+   share('challenge',`${n} has dug in at ${REGIONS[region].name} on Mars. You have four minutes to take the beacon.`,url)}],
   ['Back',backToSetup,1]]})
 }
 function brief(){
- mode='brief';fresh({seed:duel.s,plan:duel.c,layout:dlay(),def:duel.f,att:picks[0]},26)
+ mode='brief';fresh({seed:duel.s,plan:duel.c,layout:dlay(),def:duel.f,att:picks[0]},88)
  const own=!duel.practice&&store.get('mine',[]).includes(duel.s)
  sheet({title:(duel.practice?'The computer':duel.n)+' holds '+REGIONS[duel.t].name,sub:PLACES[dlay()]+' · take the beacon in '+mmss(F.TIME),name:true,
-  lines:[...(own?['This is your own defence. Send the link to someone, or attack it yourself.']:[]),'Against you: 24 marines, '+names(duel.f)+'.','You bring: 30 marines, '+names(picks[0])+'.','Tap a squad card, then the ground to send it, or a red banner to attack that squad. Destroy the beacon or every defender.'],
+  lines:[...(own?['This is your own defence. Send the link to someone, or attack it yourself.']:[]),'Against you: 24 marines, '+names(duel.f)+'.','You bring: 30 marines, '+names(picks[0])+'.','Tap a squad card, then the ground to send it, or a red banner to attack that squad. Destroy the beacon or every defender. Tap the small map to jump there.'],
   buttons:[['Attack',attack],['Choose vehicles',()=>openHangar(0,brief),1],...(duel.practice?[['Back',home,1]]:[])]})
 }
 function attack(){
  if(!$('sname').hidden)readName()
  tries=store.get('try'+duel.s,0)+1;store.set('try'+duel.s,tries)
- fresh({seed:duel.s,plan:duel.c,layout:dlay(),def:duel.f,att:picks[0]},-34);log={list:[],last:0,full:false};outcome=null
+ fresh({seed:duel.s,plan:duel.c,layout:dlay(),def:duel.f,att:picks[0]},-96);log={list:[],last:0,full:false};outcome=null
  go('battle','attack');sound.play('go');ev('duel_start',(duel.practice?'practice':'link')+(tries>1?'_retry':''))
 }
 function finished(r){
@@ -153,7 +168,7 @@ function finished(r){
      ['Your turn: set a defence',()=>{region=duel.t;setup()},1],['Attack again',attack,1]]})
 }
 function report(){
- mode='report';fresh({seed:duel.s,plan:duel.c,layout:dlay(),def:duel.f,att:duel.r.f},26)
+ mode='report';fresh({seed:duel.s,plan:duel.c,layout:dlay(),def:duel.f,att:duel.r.f},88)
  const r=duel.r
  sheet({title:r.w===0?r.a+' took the beacon':r.a+' was beaten',sub:duel.n+"'s defence of "+REGIONS[duel.t].name+' · '+mmss(r.t)+(r.k>1?' · attempt '+r.k:''),stats:`${r.l[0]} attackers left · ${r.l[1]} defenders left · beacon ${r.b}%`,
   lines:mismatch?['This device played the replay out differently. The result above is the one that counted.']:[],
@@ -185,6 +200,7 @@ function hud(){
  let t=tags.get('b');const b=s.bases[1]
  if(!t){const e=el('div','tag base',`<b>Beacon</b><div class="bar"><i></i></div>`);e.style.setProperty('--c','#ff5a4a');tb.append(e);t={e,i:e.querySelector('i')};tags.set('b',t)}
  const [x,y,ok]=view.screen(b.x,b.y,15);t.e.style.display=ok?'':'none';t.e.style.transform=`translate(${x.toFixed(1)}px,${(y-22).toFixed(1)}px)`;t.i.style.transform=`scaleX(${b.hp/b.maxHp})`
+ if(capture||frameN%3===0)drawMap()
  if(frameN%6)return
  for(const b of $('chips').children){const c=s.cohorts[b.dataset.c];if(!c)continue;b.classList.toggle('sel',sel.has(c.id));b.classList.toggle('dead',!c.alive);b.classList.toggle('broken',c.broken&&c.alive);b.querySelector('i').style.transform=`scaleX(${c.alive?Math.min(1,c.alive/c.n0*c.hp):0})`}
  $('nd').textContent=s.count[0];$('ne').textContent=s.count[1];$('fbar').firstChild.style.transform=`scaleX(${s.count[0]/Math.max(1,s.count[0]+s.count[1])})`
@@ -212,7 +228,7 @@ function loop(now){
  if(scene==='battle'&&!paused&&!s.result){acc+=dt*speed;let n=0;fireBudget=2;while(acc>=F.DT&&n++<8&&!s.result){tick();acc-=F.DT}if(n>=8)acc=0}
  else if(s.result)clock+=dt
  pace(dt)
- if(scene==='sheet')view.look.y=Math.sin(now/5000)*8
+ if(scene==='sheet')view.look.y=Math.sin(now/5000)*14
  keysPan(dt)
  if(scene==='hangar')hangar.frame(dt)
  else if(scene==='globe'||mode==='region')globe.frame(dt)
@@ -235,12 +251,13 @@ function bind(){
   else{moved+=Math.abs(dx)+Math.abs(dy);if(moved>10)pan(dx,dy)}})
  const up=e=>{if(!pts.has(e.pointerId))return;const one=pts.size===1;pts.delete(e.pointerId);spread=0
   if(!(one&&moved<=10&&performance.now()-downT<450))return
-  const q=view.pick(e.clientX,e.clientY);if(!q||Math.abs(q[0])>F.W/2+4||Math.abs(q[1])>F.H/2+4)return
+  const q=view.pick(e.clientX,e.clientY);if(!q||Math.abs(q[0])>F.W/2+6||Math.abs(q[1])>F.H/2+6)return
   if(scene==='setup')place(q[0],q[1]);else if(scene==='battle'&&mode==='attack'){if(sel.size)give('advance',q[0],q[1]);else tip()}}
  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);spread=0})
  cv.addEventListener('wheel',e=>{e.preventDefault();view.look.d*=Math.exp(e.deltaY*.0012);view.clamp()},{passive:false})
  addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;held.add(e.code);if(scene==='battle'&&(e.code==='Escape'||e.code==='KeyP'))setPaused(!paused)})
  addEventListener('keyup',e=>held.delete(e.code));addEventListener('blur',()=>held.clear())
+ mapC.addEventListener('pointerdown',e=>{e.stopPropagation();mapC.setPointerCapture(e.pointerId);mapC.on=1;mapGo(e)});mapC.addEventListener('pointermove',e=>{if(mapC.on)mapGo(e)});for(const n of ['pointerup','pointercancel'])mapC.addEventListener(n,()=>{mapC.on=0})
  $('ohold').onclick=()=>give('hold');$('oback').onclick=()=>give('retreat')
  for(const b of $('stances').children)b.onclick=()=>{const id=[...sel][0];if(id==null){toast('Tap a squad first');return}const c=s.cohorts[id];plan[c.idx][2]=+b.dataset.k;replan(id)}
  $('btest').onclick=testDefence;$('blink').onclick=getLink;$('bhome').onclick=home;$('bveh').onclick=()=>openHangar(1,backToSetup);$('hdone').onclick=closeHangar

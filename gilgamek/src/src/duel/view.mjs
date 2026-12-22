@@ -7,6 +7,8 @@ import {createFx} from '../fx.mjs'
 import {F,TYPES,MESAS,COVER,BASES,LAYOUTS,layout} from './sim.mjs'
 import {AURA_R} from './fleet.mjs'
 import {buildTerrain,groundAt,clearance} from './terrain.mjs'
+import {createKit} from './structures.mjs'
+import {paintGround,MARGIN} from './groundmap.mjs'
 import {createMarines,NRUN,IDLE,CROUCH,AIM,RUN} from './marine.mjs'
 import {openFleet,createVehicles} from './vehicles.mjs'
 const {sin,cos,atan2,min,max,abs,exp,hypot,PI,floor,sqrt}=Math
@@ -23,7 +25,7 @@ let seedR=4411;const rr=()=>((seedR=Math.imul(1664525,seedR)+1013904223>>>0)/429
 export function createView(fleetPack,fleetBuffer,poses,onReady){
  const renderer=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:location.search.includes('capture')})
  document.body.prepend(renderer.domElement)
- const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,1,1200);let rock=null,ground0=null,buildField=null
+ const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,6,900);let rock=null,ground0=null,buildField=null,built=[],paintTex=null
  // --- blowing things apart. Everything here is a pure function of the unit and the time since it died, so a replay looks the same.
  const GRAV=5,hash=v=>{const q=sin(v*127.1+311.7)*43758.5453;return q-floor(q)},MU=new T.Matrix4(),RB=new T.Matrix4(),AX=new T.Vector3(),PB=new T.Vector3();let ground=0
  // throw one rigid part of a dead Mek: up and away from the blast, spinning, then lying where it lands
@@ -37,8 +39,8 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
   m.setPosition(0,0,0);m.premultiply(RB);m.setPosition(PB)
  }
  const paper=ink(renderer,world,cam)
- paper.env.haze.value.set(70,.002);paper.env.clip.value.set(1,1200);paper.env.fade.value.set(260,900)
- const F3=createFx(world,fground),sandMat=paper.paint(3)
+ paper.env.haze.value.set(150,.0009);paper.env.clip.value.set(6,900);paper.env.fade.value.set(240,620)
+ const F3=createFx(world,fground),sandMat=paper.paint(3),mat=paper.paint()
  let portrait=false,quality=1,shake=0
  const look={x:0,y:0,d:150}
  // --- land
@@ -46,41 +48,43 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
   const C=c=>new T.Color(c)
   buildField=()=>{
   if(rock){world.remove(rock);rock.geometry.dispose()}if(ground0){world.remove(ground0);ground0.dispose()}
-  seedR=4411+layout()*97;ground0=buildTerrain(sandMat,LAYOUTS[layout()].name);world.add(ground0)
-  const list=[]
+  for(const m of built){world.remove(m);m.geometry.dispose()}built=[]
+  const L=LAYOUTS[layout()],P=L.place,kit=createKit(311+layout()*7919);seedR=4411+layout()*97
+  ground0=buildTerrain(sandMat,P);world.add(ground0)
+  // the painted ground
+  if(!paintTex){paintTex=new T.CanvasTexture(paintGround(P,L.flip));paintTex.flipY=false;paintTex.premultiplyAlpha=true;paintTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());sandMat.uniforms.paintMap.value=paintTex;sandMat.uniforms.paintArea.value.set(F.W/2+MARGIN,F.H/2+MARGIN,1,0)}
+  else{paintGround(P,L.flip,paintTex.image);paintTex.needsUpdate=true}
+  const list=[],works=new Map()
   const add=(g,col,x,y,z)=>{g=g.toNonIndexed();g.deleteAttribute('uv');const cs=[],k=C(col);for(let i=0;i<g.attributes.position.count;i++)cs.push(k.r,k.g,k.b);g.setAttribute('color',new T.Float32BufferAttribute(cs,3));g.translate(x,y,z);list.push(g)}
-  const colony=MESAS.some(m=>m[3]===1||m[3]===2)
-  for(const [sx,sy,r,kind] of MESAS){const b=FW(sx,sy)
-   if(kind===1){ // a habitat dome on a stone drum, with a lit door
-    add(new T.CylinderGeometry(r*.86,r*.92,1.6,14),0xb9826a,b.x,b.y+.8,b.z);add(new T.SphereGeometry(r*.8,14,7,0,6.283,0,PI/2),0xead9c6,b.x,b.y+1.6,b.z)
-    add(new T.CylinderGeometry(r*.82,r*.82,.35,14),0x8a4a3c,b.x,b.y+1.75,b.z);add(new T.CylinderGeometry(r*.2,r*.26,.8,8),0x463b49,b.x,b.y+1.6+r*.8,b.z)
-    add(new T.BoxGeometry(1.6,2.2,1),0x463b49,b.x,b.y+1.1,b.z+r*.86);add(new T.BoxGeometry(1,1.4,.3),0xffd070,b.x,b.y+1,b.z+r*.86+.45);continue}
-   if(kind===2){ // a flat-roofed block in red stone with a roof unit and a strip of lit windows
-    const w=r*1.5,d=r*1.25,h=3.4+rr()*2.4,st=rr()>.5?0xc98a6c:0xb9785c
-    add(new T.BoxGeometry(w,h,d),st,b.x,b.y+h/2,b.z);add(new T.BoxGeometry(w+.5,.4,d+.5),0x8a4a3c,b.x,b.y+h+.2,b.z)
-    add(new T.BoxGeometry(w*.35,1.1,d*.4),0xa5644e,b.x-w*.18,b.y+h+.95,b.z);add(new T.BoxGeometry(w*.7,.5,.2),0xffd070,b.x,b.y+h*.6,b.z+d/2+.06)
-    add(new T.BoxGeometry(w*.5,h*.45,d*.5),st,b.x+w*.62,b.y+h*.22,b.z+d*.2);continue}
-  }
+  // stand a piece on the field, turned rot degrees from the line to the beacon; pieces are gathered into tiles so far ones can be skipped
+  const stand=(g,x,y,rot,h=0)=>{const a=rot*PI/180,b=FW(x,y,h),m=new T.Matrix4().makeBasis(V(-sin(a),0,-cos(a)),V(0,1,0),V(cos(a),0,-sin(a))).setPosition(b);g.applyMatrix4(m);const key=floor((x+F.W/2)/58)+':'+floor((y+F.H/2)/54);if(!works.has(key))works.set(key,[]);works.get(key).push(g)}
+  const sg=L.flip?-1:1
+  for(const [k,x,y,rot] of P.build)stand(kit.make(k),x,y*sg,rot*sg)
+  stand(kit.beacon(),BASES[1].x,0,0)
+  // street lamps along the roads
+  for(const R of P.roads)for(let i=1;i<R.length;i++){const [ax,ay]=R[i-1],[bx,by]=R[i],d=hypot(bx-ax,by-ay),n=floor(d/24);for(let k=0;k<n;k++){const u=(k+.5)/n,side=k%2?1:-1,x=ax+(bx-ax)*u-(by-ay)/d*5.6*side,y=(ay+(by-ay)*u+(bx-ax)/d*5.6*side)*sg;if(abs(x)<F.W/2&&!MESAS.some(([a,b,r])=>hypot(x-a,y-b)<r+.5)&&hypot(x-BASES[1].x,y)>14)stand(kit.lamp(),x,y,Math.atan2((by-ay)*sg,bx-ax)*180/PI+(side*sg>0?90:-90)+180)}}
+  // the monorail: spans between piers, and a train
+  if(P.rail){let far=0;for(let i=1;i<P.rail.length;i++){const [ax,ay]=P.rail[i-1],[bx,by]=P.rail[i],d=hypot(bx-ax,by-ay),n=max(1,Math.round(d/18)),rot=Math.atan2((by-ay)*sg,bx-ax)*180/PI;for(let k=0;k<n;k++)stand(kit.rail(d/n),ax+(bx-ax)*k/n,(ay+(by-ay)*k/n)*sg,rot);if(i===2){const u=.45;stand(kit.train(),ax+(bx-ax)*u,(ay+(by-ay)*u)*sg,rot)}}}
   for(const [sx,sy] of COVER){const b=FW(sx,sy),w=1.45+rr()*.75,h=1.9+rr()*1.1
-   if(colony){add(new T.BoxGeometry(w*1.3,h*.8,w*1.3),rr()>.5?0x6b5a66:0x8a6a5c,b.x,b.y+h*.4,b.z);add(new T.BoxGeometry(w*1.36,.2,w*1.36),0xd9b79a,b.x,b.y+h*.8,b.z);continue}
+   if(P.build.some(([k,x,y])=>hypot(sx-x,sy-y*sg)<24)&&rr()<.8){stand(kit.prop(),sx,sy,rr()*360);continue}
    // a boulder split into two or three leaning blocks, with chips round it
    const hue=rr()>.5?0x8f5433:0xa06a45,big=1+rr()*.35
    list.push(slab([[b.y-.6,w*1.25*big,w*1.1,.62],[b.y+h*.45,w*1.02*big,w,.92],[b.y+h*.9,w*.86*big,w*.8,1.1,.22],[b.y+h*1.12,w*.5*big,w*.45,1.4,.4]],b.x,b.z,C(hue),6))
    {const a=rr()*6.283,q=.5+rr()*.25;list.push(slab([[b.y-.5,w*q*1.2,w*q,.62],[b.y+h*q*.6,w*q,w*q*.9,1],[b.y+h*q*1.1,w*q*.5,w*q*.6,1.3,.2]],b.x+cos(a)*w*1.25,b.z+sin(a)*w*1.25,C(hue),5))}
    for(let i=0;i<4;i++){const a=rr()*6.283,d=w*(1.4+rr()*1.1),q=.18+rr()*.3;list.push(slab([[b.y-.2,q*1.2,q,.7],[b.y+q*.9,q*.7,q*.8,1.2]],b.x+cos(a)*d,b.z+sin(a)*d,C(hue),5))}}
   // fallen stone gathered along the foot of the cliffs
-  for(const [mx,my,r,kind] of MESAS){if(kind===1||kind===2)continue
+  for(const [mx,my,r,kind] of MESAS){if(kind)continue
    for(let i=0;i<9;i++){const a=rr()*6.283,d=r+1.2+rr()*3.4,x=mx+cos(a)*d,y=my+sin(a)*d;if(abs(x)>F.W/2+6||abs(y)>F.H/2+5||MESAS.some(([a1,b1,r1])=>hypot(x-a1,y-b1)<r1+.6))continue
     const b=FW(x,y),w=.35+rr()*rr()*1.5,h=w*(.8+rr()*.7);list.push(slab([[b.y-.4,w*1.15,w*1.1,.7],[b.y+h*.55,w,w*.95,1],[b.y+h,w*.55,w*.6,1.25]],b.x,b.z,C(rr()>.4?0xb8693a:0xd59a68),6))}}
-  {const bs=BASES[1],b=FW(bs.x,bs.y)
-   for(let i=0;i<5;i++){const w=11-i*1.9,y=b.y+i*1.7+.85;add(new T.BoxGeometry(w,1.8,w),i%2?0x8c4a38:0x6b3733,b.x,y,b.z);add(new T.BoxGeometry(w+.4,.25,w+.4),0x463b49,b.x,y+.9,b.z)}
-   add(new T.CylinderGeometry(.12,.3,8,6),0x463b49,b.x,b.y+12.5,b.z);add(new T.CylinderGeometry(.9,1.2,1.6,8),0xff5a4a,b.x,b.y+9.3,b.z)}
-  for(let i=0;i<=14;i++)for(const s of [-1,1]){const b=FW(-F.W/2+i*F.W/14,s*(F.H/2+3));add(new T.CylinderGeometry(.5,.8,2,6),0x463b49,b.x,b.y+1,b.z);add(new T.CylinderGeometry(.4,.4,1.6,6),i%2?0xf4dab2:0xb33120,b.x,b.y+2.8,b.z)}
+  // loose stones scattered on the open sand
+  for(let i=0;i<150;i++){const x=(rr()-.5)*F.W*1.05,y=(rr()-.5)*F.H*1.05,w=.18+rr()*rr()*.8;if(P.roads.some(R=>R.some(([a,b])=>hypot(x-a,y-b*sg)<9)))continue;const b=FW(x,y);list.push(slab([[b.y-.2,w*1.2,w,.7],[b.y+w*.8,w*.7,w*.8,1.2]],b.x,b.z,C(rr()>.5?0xb8794e:0x9c6040),5))}
+  for(let i=0;i<=24;i++)for(const s of [-1,1]){const b=FW(-F.W/2+i*F.W/24,s*(F.H/2+3));add(new T.CylinderGeometry(.5,.8,2,6),0x463b49,b.x,b.y+1,b.z);add(new T.CylinderGeometry(.4,.4,1.6,6),i%2?0xf4dab2:0xb33120,b.x,b.y+2.8,b.z)}
   rock=new T.Mesh(mergeGeometries(list),paper.rock);rock.name='Front_rock';rock.layers.enable(1);world.add(rock)
+  for(const gs of works.values()){const m=new T.Mesh(mergeGeometries(gs),mat);m.name='Works';m.layers.enable(1);world.add(m);built.push(m)}
   };buildField()
  })()
  // --- the forces
- const mat=paper.paint(),men=createMarines(world,mat,poses),fleet=openFleet(fleetPack,fleetBuffer),cars=createVehicles(world,paper,fleet)
+ const men=createMarines(world,mat,poses),fleet=openFleet(fleetPack,fleetBuffer),cars=createVehicles(world,paper,fleet)
  const tracerG=new T.BoxGeometry(1,1,1),tracers=new T.InstancedMesh(tracerG,new T.MeshBasicMaterial({color:0xffffff}),500);tracers.frustumCulled=false;tracers.count=0;world.add(tracers)
  const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,depthWrite:false,blending:T.AdditiveBlending}),400);sparks.frustumCulled=false;sparks.count=0;world.add(sparks)
  const ringG=new T.RingGeometry(.87,1,20).rotateX(-PI/2),rings=new T.InstancedMesh(ringG,new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false}),MAXU);rings.frustumCulled=false;rings.count=0;world.add(rings)
@@ -168,7 +172,7 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
    if(bs.hp<bs.maxHp*.6&&bs.hp>0)F3.dust(FW(bs.x,bs.y,8),(t*.7)%1.2,floor(t*.7),3,1.2)
    if(bs.hp<=0)F3.explode(FW(bs.x,bs.y,6),(t%2.5),4,true,floor(t/2.5))}
   // the line the defender must stay behind, shown while a defence is being set
-  if(api.zone)for(let y=-F.H/2+2;y<=F.H/2-2;y+=4)F3.fx(F3.disc,0xfff0d2,FW(F.ZONE-4,y,.2),.7,1,.7,null,.6)
+  if(api.zone)for(let y=-F.H/2+2;y<=F.H/2-2;y+=5)F3.fx(F3.disc,0xfff0d2,FW(F.ZONE-4,y,.2),.7,1,.7,null,.6)
   F3.end()
   // a long way from a small thing: focus on the point looked at, and let near and far go soft
   paper.env.dof.value.set(look.d,api.lens?.017:0)
@@ -184,9 +188,11 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
   headH(c){const Ty=TYPES[c.kind];return Ty.marine?4.5:airH(Ty,c.mx,c.my)+(Ty.air?Ty.h+1:Ty.h+.5)},
   screen(x,y,h){const q=FW(x,y,h).project(cam);return [(q.x*.5+.5)*innerWidth,(.5-.5*q.y)*innerHeight,q.z<1&&abs(q.x)<1.1&&abs(q.y)<1.1]},
   pick(px,py){ray.setFromCamera({x:px/innerWidth*2-1,y:1-py/innerHeight*2},cam);return ray.ray.intersectPlane(plane,hitP)?[-hitP.z,-hitP.x]:null},
+  // the four corners of what the camera sees, as sim positions, for the small map
+  corners(){return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>{ray.setFromCamera({x,y},cam);const p=ray.ray.intersectPlane(plane,hitP);return p?[-hitP.z,-hitP.x]:null})},
   // world metres per screen pixel at the look point, along screen x and screen y
   scale(){const m=2*look.d*Math.tan(cam.fov*PI/360)/innerHeight;return [m,m/sin(basis().pitch)]},
-  clamp(){look.x=max(-F.W/2-6,min(F.W/2+6,look.x));look.y=max(-F.H/2-6,min(F.H/2+6,look.y));look.d=max(34,min(portrait?260:170,look.d))}}
+  clamp(){look.x=max(-F.W/2-6,min(F.W/2+6,look.x));look.y=max(-F.H/2-6,min(F.H/2+6,look.y));look.d=max(34,min(portrait?430:300,look.d))}}
  setTimeout(()=>onReady&&onReady(api),0)
  return api
 }

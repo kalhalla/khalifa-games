@@ -58,7 +58,7 @@ const frag=`
  #if TYPE==3
  varying vec4 W;
  // the ground reads its noise from a small texture: a dozen layers a pixel is too much to compute on a weak GPU
- uniform sampler2D noiseMap;
+ uniform sampler2D noiseMap,paintMap;uniform vec4 paintArea;
  float nz(vec2 p){vec2 i=floor(p),f=p-i;return texture2D(noiseMap,(i+f*f*(3.-2.*f)+.5)/256.,-1.).r;}
  #endif
  float shade(vec2 offset,float bias){
@@ -117,6 +117,9 @@ const frag=`
  vec3 cap=mix(vec3(.72,.52,.39),vec3(.89,.73,.59),mid*.6+speck*.4);
  cap*=1.-.2*smoothstep(.05,.0,abs(nz(P.xz*1.15+7.)-.5))*W.w*smoothstep(.3,.6,g3+.2);cap*=.9+.2*g2;
  vec3 flat_=mix(sand,cap,max(W.w,smoothstep(.25,.6,rise)));
+ // roads, yards and pads painted over the sand (paintArea: field half length and half width with margin, 1 if there is a picture)
+ vec2 pu=vec2(-P.z/paintArea.x,-P.x/paintArea.y)*.5+.5;
+ if(paintArea.z>.5&&abs(pu.x-.5)<.499&&abs(pu.y-.5)<.499){vec4 pc=texture2D(paintMap,pu,-.6);pc*=1.-max(steep,smoothstep(.05,.2,W.z));flat_=flat_*(1.-pc.a)+pc.rgb*(.94+.12*speck);}
  tint=mix(flat_,rockc,steep);
  // light: a low warm sun, cool violet shade, flutes shaded from their own grooves
  float rough=(groove-.5)*1.5*steep+(speck-.5)*.12;
@@ -136,6 +139,8 @@ const frag=`
  tint+=vec3(.975,.895,.772)*(.153*step(.966,shin)+edge*.203*max(.0,light+.26))*(1.-occ);
  tint+=vec3(.072,.058,.043)*step(.865,shin);
  if(C.b>.884&&C.g>.819&&C.r<.75)tint=vec3(.536,1.,1.);
+ if(C.r>.995&&C.b<.6)tint=vec3(1.,.83,.45);
+ else if(C.b>.995&&C.r<.8&&C.g>.9)tint=vec3(.62,.96,1.);
  float hatch=step(.71,fract((gl_FragCoord.x+.64*gl_FragCoord.y)*.219));
  tint*=1.-hatch*.087*(1.-smoothstep(.25,.59,level));
  tint=mix(tint,vec3(1.,.89,.692),max(hit,flashI));
@@ -163,7 +168,7 @@ export function ink(renderer,world,camera){
  let studio={value:0},env={haze:{value:new T.Vector2(12,.0098)},span:{value:1},clip:{value:new T.Vector2(.28,370)},fade:{value:new T.Vector2(20,82)},dof:{value:new T.Vector2(100,0)}}
  function paint(type=0){
  return new T.ShaderMaterial({vertexShader:vert,fragmentShader:frag,vertexColors:true,defines:{TYPE:type},uniforms:{
- sun:{value:lightDir},toLight:{value:matrix},depthMap:{value:shadow.depthTexture},hit:{value:0},studio,haze:env.haze,span:env.span,...(type===3?{noiseMap:{value:noiseTexture()}}:{})}})}
+ sun:{value:lightDir},toLight:{value:matrix},depthMap:{value:shadow.depthTexture},hit:{value:0},studio,haze:env.haze,span:env.span,...(type===3?{noiseMap:{value:noiseTexture()},paintMap:{value:null},paintArea:{value:new T.Vector4(1,1,0,0)}}:{})}})}
  let sand=paint(1),rock=paint(2)
  let sky=new T.Mesh(new T.SphereGeometry(264,40,22),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{studio},vertexShader:`
  varying vec3 D;
