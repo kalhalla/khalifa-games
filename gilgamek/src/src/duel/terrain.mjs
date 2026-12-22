@@ -65,6 +65,6 @@ export function buildTerrain(mat,P){
  for(let b=0;b<CZ;b++)for(let a=0;a<CX;a++){const t=new Uint32Array(sx*sz*6);for(let r=0;r<sz;r++)t.set(idx.subarray(((b*sz+r)*NX+a*sx)*6,((b*sz+r)*NX+(a+1)*sx)*6),r*sx*6)
   const g=new T.BufferGeometry();for(const n in at)g.setAttribute(n,at[n]);g.setIndex(new T.BufferAttribute(t,1))
   const box=new T.Box3();for(const r of [0,sz>>1,sz])for(const q of [0,sx>>1,sx]){const k=(b*sz+r)*(NX+1)+a*sx+q;box.expandByPoint(new T.Vector3(p[k*3],p[k*3+1],p[k*3+2]))}box.min.y=-4;box.max.y=32;g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere())
-  const m=new T.Mesh(g,mat);m.layers.enable(1);group.add(m)}
+  const m=new T.Mesh(g,mat);m.renderOrder=2;let top=0;for(let r=0;r<=sz;r++)for(let q=0;q<=sx;q++)top=Math.max(top,c[((b*sz+r)*(NX+1)+a*sx+q)*3]);if(top>.03)m.layers.enable(1);group.add(m)}
  group.dispose=()=>{for(const m of group.children)m.geometry.dispose()};return group
 }

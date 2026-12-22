@@ -5,7 +5,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 const {PI,sin,cos,max,min,abs}=Math,TAU=PI*2
 const hex=h=>{const c=new T.Color(h);return [c.r,c.g,c.b]}
-const LIT=[1,.72,.2],COOL=[.5,.92,1],RED=hex(0xff5a3c),GREEN=hex(0x74c987)
+const LIT=[1,.72,.2],COOL=[.5,.92,1],RED=hex(0xf9482c),GREEN=hex(0x74c987)
 const STONE=[0xcf9470,0xbd7a57,0xd8a784,0xb56f50].map(hex),ROOF=[0xe0bd9b,0xcfa27e,0xd9b08d].map(hex),TRIM=hex(0x7d4536),DEEP=hex(0x51303a),WHITE=hex(0xece3d6),OFF=hex(0xcfc2b4),METAL=hex(0x918b95),STEEL=hex(0x6a6472),DARK=hex(0x37313d),RUST=hex(0xa6512f),ORANGE=hex(0xe07a35),YELLOW=hex(0xd9a03a),PANEL=hex(0x27345c),PANEL2=hex(0x33477a),TEAL=hex(0x4f8f8c)
 export function createKit(seed=1){
  let q=seed>>>0||1;const r=()=>((q=(Math.imul(q,1664525)+1013904223)>>>0)/4294967296),pick=a=>a[Math.floor(r()*a.length)]
