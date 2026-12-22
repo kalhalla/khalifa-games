@@ -56,7 +56,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>FREYA · SKATING TEST v0.27</h1><p id="stat"></p></div>
+<div id="hud"><h1>FREYA · SKATING TEST v0.28</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -115,6 +115,7 @@ const CONFIG = {
   tuneVol: 0.2,        // the background music alone, under the skates, birds and bells
   snowDrag: 0.9,       // fraction of speed lost per second on a snow sheet
   snowPush: 0.6,       // how much of her push survives on snow
+  townView: 1,         // in the towns the camera sits lower and further back: 0 = as on the lake, 1 = full
   focusBand: 1.2       // how deep the sharp zone round her is: 1 keeps little but her in focus, 4 is the old wide focus
 };
 const DEFAULTS = { ...CONFIG }, CFG_KEY = 'ip_cfg_v02';
@@ -143,6 +144,9 @@ scene.fog = new THREE.Fog(0x5c4f86, 90, 300);
 const camera = new THREE.PerspectiveCamera(16, 1, 8, 700);
 const ZOOMS = [0.72, 1, 1.55]; let zoomI = 1, camB = 60, camD = 60; // the camera draws in when she slows, and pulls back as she flies
 const camFocus = new V3(0, 0, -1.5);
+let townK = 0, viewD = 60, slope = 0.62; const EL = [58, 45], _buf = new THREE.Vector2(); // townK: how far the camera has come down to its town place. viewD: how far it can see, for deciding what to draw. slope: how much of its height a wall hides behind it
+const uSee = { value: new THREE.Vector4(0, 0, 0, 0) }; // where she is on the canvas, how deep, and how wide a window to open round her
+const peep = m => { const f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'); m.onBeforeCompile = (sd, g) => { if (own) f(sd, g); sd.uniforms.uSee = uSee; sd.fragmentShader = 'uniform vec4 uSee;\n' + sd.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (uSee.w > 1.0 && gl_FragCoord.z < uSee.z){ vec2 q = floor(mod(gl_FragCoord.xy, 4.0)), h = floor(q * 0.5), l = q - 2.0 * h; float b = (4.0 * mod(2.0 * l.x + 3.0 * l.y, 4.0) + mod(2.0 * h.x + 3.0 * h.y, 4.0) + 0.5) / 16.0; if (smoothstep(uSee.w, uSee.w * 0.62, distance(gl_FragCoord.xy, uSee.xy)) > b) discard; }'); }; m.customProgramCacheKey = () => 'peep' + (own ? f.toString().length + f.toString().slice(0, 40) : m.type); return m; }; // a building that stands between her and the camera dissolves round her
 
 /* ---------- lens from Mars Wars: depth of field from true distance, focus locked on her ---------- */
 let lens = true;
@@ -456,6 +460,7 @@ const inkMat = new THREE.MeshBasicMaterial({ color: 0x33222e, side: THREE.BackSi
 const TILES = new Map(), TILED = new Map(), tile = (x, z) => { const k = Math.floor(x / 22) + ',' + Math.floor(z / 22), kd = Math.floor(x / 20) + ',' + Math.floor(z / 20); let t = TILES.get(k), d = TILED.get(kd); if (!t) { TILES.set(k, t = { s: new Kit(), g: new Kit() }); t.s.J = []; t.s.JN = []; } if (!d) TILED.set(kd, d = new Kit()); return { s: t.s, g: t.g, d }; }; // s: solid, casts a shadow. g: lit things. d: small dressing, in smaller tiles and only drawn close by
 const kitMat = stony(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1a161c, side: THREE.DoubleSide })), kitMatS = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1a161c, side: THREE.DoubleSide }), kitGlow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const NEARK = []; // dressing meshes that are only worth drawing close to the camera
+for (const m of [kitMat, kitMatS, kitGlow, inkMat]) peep(m);
 function buildTiles(){ const mk = (K, mat, cast, near) => { if (!K.P.length) return; const m = new THREE.Mesh(K.geo(), mat); m.castShadow = cast; m.receiveShadow = mat !== kitGlow; scene.add(m); if (near) NEARK.push(m); K.P = K.N = K.C = null; }; for (const t of TILES.values()){ if (t.s.J.length){ const m = new THREE.Mesh(inkGeo(t.s), inkMat); scene.add(m); } mk(t.s, kitMat, true); mk(t.g, kitGlow, false); } for (const d of TILED.values()) mk(d, kitMatS, false, true); TILES.clear(); TILED.clear(); }
 const LAMPS = [], dress = (x, y, z, yaw, k = 'd') => tile(x, z)[k].at(x, y, z, yaw), ICE = 0xcfeaf6;
 /* ---------- the ships, caught when the river froze ---------- */
@@ -534,7 +539,7 @@ function buildNorth(){
 /*@@wildlife@@*/
 /*@@folk@@*/
 function shipFade(dt){ // a ship between her and the camera turns to glass, so the sails never hide her
-  for (const S of SHIPS){ if (Math.hypot(S.x - sk.x, S.z - sk.z) > 60 && S.o === 1) continue; let hid = false; const c = Math.cos(S.yaw), s = Math.sin(S.yaw); for (let h = 1; h < 23 * S.k && !hid; h += 1){ const dx = sk.x - S.x, dz = sk.z + h * 0.62 - S.z, a = dx * c - dz * s, b = dx * s + dz * c; hid = Math.abs(a) < S.B * (h > 6 * S.k ? 0.72 : 0.5) && Math.abs(b) < S.L / 2 + 1; }
+  for (const S of SHIPS){ if (Math.hypot(S.x - sk.x, S.z - sk.z) > 60 && S.o === 1) continue; let hid = false; const c = Math.cos(S.yaw), s = Math.sin(S.yaw); for (let h = 1; h < 23 * S.k && !hid; h += 1){ const dx = sk.x - S.x, dz = sk.z + h * slope - S.z, a = dx * c - dz * s, b = dx * s + dz * c; hid = Math.abs(a) < S.B * (h > 6 * S.k ? 0.72 : 0.5) && Math.abs(b) < S.L / 2 + 1; }
     const want = hid ? 0.26 : 1; S.o += (want - S.o) * Math.min(1, dt * 6); if (!hid && S.o > 0.985) S.o = 1; for (const m of S.mats){ const t = S.o < 1; if (m.transparent !== t){ m.transparent = t; m.depthWrite = !t; m.needsUpdate = true; } m.opacity = S.o; } } }
 function buildTown(){
   const far = (list, x, z, d) => !list.some(q => Math.hypot(q[0] - x, q[1] - z) < d), lamps = [], boats = [[-40, -306], [34, -306], [58, -306]], cots = [];
@@ -1273,23 +1278,25 @@ function tick(dt){
     ot.pushing = !!(f & 1); ot.stop = !!(f & 2); ot.spin = f & 4 ? 1 : 0; ot.onSnow = !!(f & 8); ot.stopSide = f & 16 ? 1 : -1; if (ot.pushing) ot.stride += dt * CONFIG.strideHz * PI * (1.18 - 0.5 * Math.min(1, ot.speed / CONFIG.maxSpeed)); ot.spinTotal = 0;
     OT.g.visible = true; pose(dt, OT); trails(ot, OT.tr, OT.N);
     if (now - MP.at > 7000){ MP.on = false; OT.g.visible = false; toast('Lost touch with your friend'); } }
-  _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5); camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
-  { const want = Talk.f ? 40 : 50 + 38 * Math.min(1, sk.speed / 8); camB += (want - camB) * Math.min(1, dt * (want < camB ? 0.9 : 1.5)); camD += (camB * ZOOMS[zoomI] - camD) * Math.min(1, dt * 7); }
+  _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5 - 2.6 * townK); camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
+  { const near = inTown(sk.z, sk.x) ? CONFIG.townView : 0; townK += (near - townK) * Math.min(1, dt * 0.9); const want = (Talk.f ? 40 : 50 + 38 * Math.min(1, sk.speed / 8)) + townK * (Talk.f ? 14 : 26 - 18 * Math.min(1, sk.speed / 8)); camB += (want - camB) * Math.min(1, dt * (want < camB ? 0.9 : 1.5)); camD += (camB * ZOOMS[zoomI] - camD) * Math.min(1, dt * 7); }
   if (AU.ctx && AU.glide){ const t = AU.ctx.currentTime, on = AU.on ? 1 : 0, v = Math.min(1, sk.speed / CONFIG.maxSpeed), lat = Math.min(1, Math.abs(sk.lat || 0) / 2.5), sn = sk.onSnow ? 1 : 0;
     AU.glide.g.gain.setTargetAtTime(on * (v > 0.03 ? 0.012 + 0.075 * v * v : 0), t, 0.12); AU.glide.f.frequency.setTargetAtTime(sn ? 900 : 1700 + 2600 * v, t, 0.15); AU.wob.gain.setTargetAtTime(on * 0.05 * v, t, 0.2);
     AU.carve.g.gain.setTargetAtTime(on * 0.11 * lat * v * (1 - sn), t, 0.06); AU.carve.f.frequency.setTargetAtTime(3800 + 3000 * lat, t, 0.1); AU.rumble.g.gain.setTargetAtTime(on * 0.16 * v, t, 0.3);
     if (on && sk.speed > 2 && performance.now() > (AU.pingAt || 0)){ AU.pingAt = performance.now() + 9000 + Math.random() * 16000; icePing(); } }
   if (AU.ctx && AU.lp) AU.lp.frequency.setTargetAtTime(2200 + Math.min(1, sk.speed / 6) * 11000, AU.ctx.currentTime, 0.5); // the music opens out as she gathers speed
-  camera.position.set(camFocus.x, camD * 0.85, camFocus.z + camD * 0.53); camera.lookAt(camFocus.x, 0.8, camFocus.z);
+  { const e = (EL[0] + (EL[1] - EL[0]) * Math.min(1.4, townK)) * PI / 180; slope = 1 / Math.tan(e); viewD = camD * (1 + 0.12 * townK); camera.position.set(camFocus.x, camD * Math.sin(e), camFocus.z + camD * Math.cos(e)); camera.lookAt(camFocus.x, 0.8, camFocus.z); }
+  { let hid = false; if (townK > 0.02) hid = WILD.covers(sk.x, sk.z, 1 / slope); camera.updateMatrixWorld(); const b = renderer.getDrawingBufferSize(_buf); _t.set(sk.x, 0.8, sk.z).applyMatrix4(camera.matrixWorldInverse); const d = -_t.z; _t.z += 3; _t.applyMatrix4(camera.projectionMatrix); const z = _t.z * 0.5 + 0.5; _t.set(sk.x, 0.8, sk.z).project(camera);
+    const R = 3 * b.y / 2 / (d * Math.tan(camera.fov * PI / 360)); uSee.value.set((_t.x + 1) / 2 * b.x, (_t.y + 1) / 2 * b.y, z, uSee.value.w + ((hid ? R : 0) - uSee.value.w) * Math.min(1, dt * 7)); }
   scene.fog.near = camD * 0.95; scene.fog.far = camD + 210;
   sun.target.position.set(Math.round(camFocus.x / 4) * 4, 0, Math.round(camFocus.z / 4) * 4); sun.position.copy(sun.target.position).add(SUNOFF); sun.target.updateMatrixWorld();
-  { const hb = Math.max(17, camD * 0.3), sc = sun.shadow.camera; if (Math.abs(sc.right - hb) > 1){ sc.left = -hb; sc.right = hb; sc.top = hb; sc.bottom = -hb; sc.updateProjectionMatrix(); } }
+  { const hb = Math.max(17, viewD * 0.3), sc = sun.shadow.camera; if (Math.abs(sc.right - hb) > 1){ sc.left = -hb; sc.right = hb; sc.top = hb; sc.bottom = -hb; sc.updateProjectionMatrix(); } }
 }
 const LIT = { a: [0xd0ccf6, 0x6c5c80, 0xffb486, 0x5c4f86, SKY], b: [0xe4eef8, 0x64809a, 0xffd9b8, 0x5f7f98, 0x2c4a5e] }; for (const k of ['a', 'b']) LIT[k] = LIT[k].map(c => new THREE.Color(c)); let litK = -1;
 function skyTick(){ const k = clamp((-camFocus.z - 40) / 60, 0, 1); if (Math.abs(k - litK) < 0.004) return; litK = k; const m = (o, i) => o.copy(LIT.a[i]).lerp(LIT.b[i], k); m(hemi.color, 0); m(hemi.groundColor, 1); m(sun.color, 2); m(scene.fog.color, 3); m(scene.background, 4); hemi.intensity = 1.28 + 0.2 * k; sun.intensity = 1.6 - 0.15 * k; }
 function render(){ skyTick();
-  flushTrails(); Talk.place(); { const Rx = 5 + camD * 0.15 * Math.max(0.8, camera.aspect), Rz = 7 + camD * 0.2; for (const m of NEARK){ const b = m.geometry.boundingSphere; m.visible = Math.abs(b.center.x - camFocus.x) < b.radius + Rx && Math.abs(b.center.z - camFocus.z) < b.radius + Rz; } }
-  if (lens){ postMat.uniforms.band.value += (CONFIG.focusBand * (Talk.f ? 2.6 : 1) - postMat.uniforms.band.value) * 0.12; camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
+  flushTrails(); Talk.place(); { const Rx = 5 + viewD * 0.15 * Math.max(0.8, camera.aspect), Rz = 7 + viewD * 0.2; for (const m of NEARK){ const b = m.geometry.boundingSphere; m.visible = Math.abs(b.center.x - camFocus.x) < b.radius + Rx && Math.abs(b.center.z - camFocus.z) < b.radius + Rz; } }
+  if (lens){ postMat.uniforms.band.value += (CONFIG.focusBand * (Talk.f ? 2.6 : 1 + 0.9 * townK) - postMat.uniforms.band.value) * 0.12; camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
 }
 api = window.__ip = { Q, QL, MP, ot, OT, CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = camB * ZOOMS[i]; }, FOLK, Talk, MAPC, PLACES, SHIPS, MANSIONS, HOUSES, camFocus, WORLD, FIG, NEARK, halos: null, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
@@ -1314,7 +1321,7 @@ $('bLens').onclick = e => { lens = !lens; e.currentTarget.classList.toggle('on',
 $('bMusic').onclick = e => { AU.on = !AU.on; e.currentTarget.classList.toggle('on', AU.on); if (AU.on) audioUnlock(); else if (AU.ctx) AU.ctx.suspend(); };
 $('bSteer').onclick = e => { steerMode = steerMode === 'thumb' ? 'stick' : 'thumb'; e.currentTarget.textContent = 'Steer: ' + steerMode; };
 $('bClear').onclick = () => { trI = 0; trMesh.count = 0; snI = 0; snMesh.count = 0; chI = 0; chMesh.count = 0; resetSkater(); };
-const TUNE = [['tuneVol', 0, 1, .02, 'Music volume'], ['pushAccel', 2, 20, .5, 'Push power'], ['maxSpeed', 3, 16, .5, 'Top speed'], ['strideKick', 0, 1, .05, 'Stride pulse'], ['glideDrag', 0, .8, .01, 'Glide drag'], ['grip', 1, 20, .5, 'Edge grip (low = slidey)'], ['carveKeep', 0, 1, .05, 'Speed kept in turns'], ['turnRate', 2, 12, .25, 'Turn rate'], ['turnSpeedRef', 1, 15, .5, 'Turn falloff with speed'], ['stopBrake', .5, 8, .1, 'Stop sharpness'], ['camLead', 0, 1.2, .05, 'Camera look-ahead'], ['strideSize', .5, 2.5, .1, 'Push-off size'], ['focusBand', .5, 5, .25, 'Focus depth'], ['snowDrag', 0, 4, .1, 'Snow drag']];
+const TUNE = [['tuneVol', 0, 1, .02, 'Music volume'], ['townView', 0, 1.4, .05, 'Town camera (0 = high, 1 = low)'], ['pushAccel', 2, 20, .5, 'Push power'], ['maxSpeed', 3, 16, .5, 'Top speed'], ['strideKick', 0, 1, .05, 'Stride pulse'], ['glideDrag', 0, .8, .01, 'Glide drag'], ['grip', 1, 20, .5, 'Edge grip (low = slidey)'], ['carveKeep', 0, 1, .05, 'Speed kept in turns'], ['turnRate', 2, 12, .25, 'Turn rate'], ['turnSpeedRef', 1, 15, .5, 'Turn falloff with speed'], ['stopBrake', .5, 8, .1, 'Stop sharpness'], ['camLead', 0, 1.2, .05, 'Camera look-ahead'], ['strideSize', .5, 2.5, .1, 'Push-off size'], ['focusBand', .5, 5, .25, 'Focus depth'], ['snowDrag', 0, 4, .1, 'Snow drag']];
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG)); } catch (e) {} };
 function buildTune(){ const box = $('sliders'); box.textContent = ''; for (const [key, min, max, step, name] of TUNE){ const l = document.createElement('label'), b = document.createElement('b'), v = document.createElement('span'), r = document.createElement('input'); b.textContent = name; v.textContent = CONFIG[key]; r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = CONFIG[key]; r.oninput = () => { CONFIG[key] = +r.value; v.textContent = r.value; saveCfg(); }; l.append(b, v, r); box.append(l); } }
 $('bTune').onclick = () => { buildTune(); $('tune').hidden = false; $('bar').hidden = true; };
