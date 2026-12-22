@@ -1,0 +1,8 @@
+exports.wild=[[0,8],[-25,-15],[30,20],[8,-70],[-16,-120],[8,-178],[4,-262],[-38,-252],[40,-300],[128,-330],[120,-392],[74,-460],[95,-515],[92,-588],[92,-655]];
+exports.cost=[[0,-262,3.14],[60,-598,3],[9,-112,3.14],[0,8,0],[-28,-14,2],[4,-290,1.5],[-40,-272,2],[68,-298,1.6],[128,-336,3.14],[70,-450,3],[92,-586,3.14],[92,-654,1.6]];
+// the same 24 phone views (x, z, heading) and 12 free views (x, y, z, distance, height angle, side angle, lens) every time, so pictures with the same number can be laid side by side
+exports.phone=[['lake-start',0,8,3.14],['lake-west',-28,-14,2],['lake-east',32,18,4],['lake-north-gate',7.5,-48,3.14],['river-bend',9,-72,3.14],['river-islet',-13,-118,3.6],['river-upper',9,-178,2.8],
+['main-canal-bridge',4,-250,3.14],['main-canal',0,-262,3.14],['ringhaven-church',4,-298,3.14],['harbour-west-ship',-38,-302.2,4.7],['harbour-east-ships',47,-303,1.57],['ring24',-15,-283,2.4],['ring46-bridge',28,-261,2.3],['ring68',-44,-252,.7],
+['reach-herring-queen',125,-343,2.6],['reach-old-ironjaw',109,-417,4],['reach-long-patience',82,-490,3.4],['house-marrowmere',72,-431,3.9],['house-vell-towers',121,-333,3.6],
+['starholm-gate',92,-558,3.14],['starholm-basin',92,-588,3.14],['starholm-ring-south-west',50,-576,2.8],['starholm-ring-north',92,-654,1.57]];
+exports.beauty=[['lake-island-hut',-16,2,-26,34,30,20],['gate-and-river',7,2,-56,40,34,-15],['river-trees',-8,2,-120,38,30,10],['ringhaven-main',4,3,-262,38,36,0],['ringhaven-ring',30,3,-262,36,34,25],['harbour-front',4,4,-316,44,30,0],['big-boat',34,2,-306,20,28,20],['herring-queen',132,3,-347,26,28,30],['old-ironjaw',102,3,-422,26,28,-30],['marrowmere-house',56,4,-438,36,30,25],['star-tower',92,5,-602,46,32,0],['starholm-ring',120,3,-645,36,34,15]];

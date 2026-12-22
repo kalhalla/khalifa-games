@@ -1,0 +1,21 @@
+// shared by the test pages: opens the game with a few labels slipped in as it loads (nothing about its behaviour changes), so faults can be traced to the function that made them
+const {chromium}=require('/opt/npm-tools/node_modules/playwright');const fs=require('fs');const R='/home/claude/team';
+const PARTS=['houses','boats','landscape','trees','folk','wildlife'];
+function owners(){const o={};for(const p of PARTS){let s='';try{s=fs.readFileSync(`${R}/parts/${p}.js`,'utf8')+fs.readFileSync(`${R}/frozen/${p}.js`,'utf8');}catch(e){}for(const m of s.matchAll(/^function (\w+)\(/gm))o[m[1]]=p;}return o;}
+function inject(html){const own=owners(),miss=[];const rep=(a,b)=>{if(typeof a==='string'?!html.includes(a):!a.test(html)){miss.push(String(a).slice(0,50));return;}html=html.replace(a,b);};
+ const names=Object.keys(own).filter(n=>new RegExp('^function '+n+'\\(','m').test(html)&&!/Tick$|Fade$|^(surf|lathe|tube|block|inked|stucco|launch|flatGeo|folkGeo|onSnow)$/.test(n));
+ rep('const obstacles = [];',`const obstacles = []; { const L = window.__L = [], cur = window.__cur = () => { const q = L.filter(n => !/^(build|people|dress)/.test(n)); return q.length ? q.slice(0, 3).join('>') : L[0] || ''; }; const w = (n, f) => function(...a){ L.push(n); try { return f.apply(this, a); } finally { L.pop(); } }; ${names.map(n=>`${n} = w('${n}', ${n});`).join(' ')}
+ const p0 = obstacles.push; obstacles.push = function(...a){ for (const o of a) Object.defineProperty(o, 'src', { value: cur() || 'base', enumerable: false }); return p0.apply(this, a); }; window.__POS = new Map(); window.__inst = (n, f) => (...a) => { const o = f(...a), ad = o.add, bu = o.build; o.add = (...q) => { const l = cur(); if (l) window.__POS.set(n + Math.round(q[0] * 50) + ',' + Math.round(q[1] * 50) + ',' + Math.round(q[2] * 50), l); return ad(...q); }; o.build = () => { const k = scene.children.length; const r = bu.call(o); for (let i = k; i < scene.children.length; i++) scene.children[i].name = n; return r; }; return o; }; }`);
+ html=html.replace(/(\w+) = instancer\(/g,"$1 = window.__inst('$1', instancer)(");
+ rep('const TILES = new Map()',`{ const at0 = Kit.prototype.at, geo0 = Kit.prototype.geo; Kit.prototype.at = function(x, y, z, ...r){ (this.SEG = this.SEG || []).push([this.P ? this.P.length / 9 : 0, window.__cur(), x, y, z]); return at0.call(this, x, y, z, ...r); }; Kit.prototype.geo = function(){ const g = geo0.call(this); g.userData.seg = this.SEG || []; return g; }; }\nconst TILES = new Map()`);
+ rep('resetSkater(); { const at',`window.__T = { RIV, INLET, RIV2, MAIN, HARBOUR, RADIALS, TOWN, T2, T2R, ISLANDS, SHORE, SHORE_B, LAMPS, shoreMargin, inTown, CONFIG, tick, own: ${JSON.stringify(own)} };\nresetSkater(); { const at`);
+ return [html,miss];}
+async function open(url,o={}){const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-networking','--disable-sync','--no-first-run','--disable-component-update','--js-flags=--max-old-space-size=4096']});
+ const ctx=await b.newContext({viewport:{width:o.w||390,height:o.h||700},deviceScaleFactor:1,hasTouch:!!o.touch});const p=await ctx.newPage();const errs=[];let miss=[];
+ p.on('pageerror',e=>errs.push('page error: '+e.message.slice(0,300)));p.on('console',m=>{if(/error|warning/.test(m.type())&&!/GL Driver|GPU stall|404/.test(m.text()))errs.push('console '+m.type()+': '+m.text().slice(0,300));});
+ if(o.quest!==0)await ctx.addInitScript(q=>{try{localStorage.setItem('ip_quest_v1',JSON.stringify(q));}catch(e){}},{lit:[1,1,1,1,1,1,1,1],sign:true,gate:true}); // the river gate open
+ if(!o.plain)await p.route(u=>u.href.split('?')[0]===url,async r=>{const f=await r.fetch();const[h,m]=inject(await f.text());miss=m;await r.fulfill({response:f,body:h});});
+ const t0=Date.now();await p.goto(url+'?notrack=1#dev');await p.waitForFunction('window.__ip&&window.__ip.model&&window.__ip.piko',null,{timeout:200000});const load=Date.now()-t0;
+ if(!o.live)await p.evaluate(()=>{window.__ip.manual=true;});await p.click('#bSolo',{timeout:60000}).catch(()=>errs.push('could not press the solo button'));
+ if(miss.length)errs.push('TESTER: labels not fitted: '+miss.join(' | '));return {b,ctx,p,errs,load};}
+module.exports={open,R,PARTS};
