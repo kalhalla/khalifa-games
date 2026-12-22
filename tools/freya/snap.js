@@ -1,0 +1,10 @@
+// node snap.js out.jpg who 'x,z,h[,zoomD]' ... : game view at places, with cost
+const {chromium}=require('/opt/npm-tools/node_modules/playwright');
+(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const W=+(process.env.W||390),H=+(process.env.H||620);const p=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:+(process.env.DPR||1)});p.on('pageerror',e=>console.log('[err]',e.message));p.on('console',m=>{if(/error|warning/.test(m.type())&&!/GL Driver|GPU stall/.test(m.text()))console.log('[page]',m.text().slice(0,200))});
+const t0=Date.now();await p.goto('http://localhost:8123/freya/?notrack=1#dev');await p.waitForFunction('window.__ip&&window.__ip.model&&window.__ip.piko',null,{timeout:120000});console.log('load ms',Date.now()-t0);
+if(process.argv[3]=='piko')await p.click('.coat[data-c=piko]');await p.click('#bSolo').catch(()=>{});if(!process.env.HUD)await p.addStyleTag({content:'#bar,#hint,#bShare,#quest,#hud{display:none!important}'});
+await p.evaluate(()=>{window.__ip.manual=true;});const S=[];
+for(const a of process.argv.slice(4)){const q=a.split(',').map(Number);const r=await p.evaluate(([x,z,h,zi,cam])=>{const a=window.__ip,s=a.sk;s.x=x;s.z=z;s.h=h||0;s.vx=s.vz=0;s.speed=0;a.zoom=zi===undefined?1:zi;a.lens=!window.__nolens;a.camFocus&&a.camFocus.set(x,0,z);a.sim(1.5,{throttle:0});for(let k=0;k<14;k++)a.step(0.02,{throttle:0});a.renderer.info.autoReset=false;a.renderer.info.reset();a.step(0.03,{throttle:0});const i=a.renderer.info.render;a.renderer.info.autoReset=true;return [i.calls,i.triangles];},q);console.log(a,'calls',r[0],'tris',r[1]);
+ S.push((await p.screenshot({type:'jpeg',quality:85})).toString('base64'));}
+const q=await b.newPage({viewport:{width:Math.min(S.length,3)*W,height:100}});await q.setContent('<body style="margin:0;display:flex;flex-wrap:wrap;background:#111">'+S.map(s=>`<img width=${W} src="data:image/jpeg;base64,${s}">`).join(''));await q.waitForTimeout(200);await q.screenshot({path:process.argv[2],fullPage:true,type:'jpeg',quality:84});await b.close();})();

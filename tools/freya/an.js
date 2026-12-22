@@ -1,0 +1,12 @@
+// node an.js out.jpg who mode n dt : side / front / game-angle close views
+const {chromium}=require('/opt/npm-tools/node_modules/playwright');
+(async()=>{const [,,out,who,mode,n,dt]=process.argv;const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const W=250,H=270;const p=await b.newPage({viewport:{width:W,height:H},deviceScaleFactor:1});p.on('pageerror',e=>console.log('[err]',e.message));p.on('console',m=>{if(/error|warning/.test(m.type())&&!/GL Driver|GPU stall|404/.test(m.text()))console.log('[page]',m.text().slice(0,300))});
+await p.goto('http://localhost:8123/freya/?notrack=1#dev');await p.waitForFunction('window.__ip&&window.__ip.model&&window.__ip.piko',null,{timeout:120000});await p.click(`.coat[data-c=${who}]`);await p.evaluate(()=>{document.querySelector('#bSolo').click();window.__ip.manual=true;const s=window.__ip.sk;s.x=0;s.z=12;s.h=Math.PI;});
+const R=[];for(let i=0;i<+n;i++){R.push(await p.evaluate(([mode,i,dt])=>{const a=window.__ip,s=a.sk,c=a.camera;
+ const inp=()=>mode=='push'?{steer:null,throttle:1}:mode=='start'?{steer:null,throttle:1}:mode=='cross'?{steer:s.h+1.2,throttle:1}:mode=='curve'?{steer:s.h+0.9,throttle:0.0}:{throttle:0};
+ if(i==0&&mode!='start')a.sim(1.7,{steer:null,throttle:1}); if(i==0&&mode=='stop')a.hardStop(); if(i==0&&mode=='cross')for(let k=0;k<50;k++)a.sim(1/60,inp());if(i==0&&(mode=='glide'))a.sim(0.7,inp());
+ const N=Math.round(dt*60);for(let k=0;k<N;k++)a.sim(1/60,inp());a.step(0.0001,inp());const o=[];const dir=mode=='stop'?Math.PI:s.h;
+ for(const [dx,dy,dz,ty] of [[4.6,1.2,0,.72],[0,1.3,4.6,.72],[1.4,5,-2.6,.6]]){const ch=Math.cos(dir),sh=Math.sin(dir);c.position.set(s.x+dx*ch+dz*sh,dy,s.z-dx*sh+dz*ch);c.fov=24;c.near=.1;c.updateProjectionMatrix();c.lookAt(s.x,ty,s.z);a.renderer.setRenderTarget(null);a.renderer.render(a.scene,c);o.push(a.renderer.domElement.toDataURL('image/jpeg',.85));}
+ c.fov=16;c.near=8;c.updateProjectionMatrix();return o;},[mode,i,+dt]));}
+const cols=R.length;const q=await b.newPage({viewport:{width:cols*W,height:100}});await q.setContent('<body style="margin:0;background:#111">'+[0,1,2].map(v=>'<div style="display:flex">'+R.map(r=>`<img width=${W} src="${r[v]}">`).join('')+'</div>').join(''));await q.waitForTimeout(200);await q.screenshot({path:out,fullPage:true,type:'jpeg',quality:85});await b.close();})();
