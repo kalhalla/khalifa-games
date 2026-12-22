@@ -56,7 +56,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>FREYA · SKATING TEST v0.18</h1><p id="stat"></p></div>
+<div id="hud"><h1>FREYA · SKATING TEST v0.19</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -170,7 +170,7 @@ function resize(){ const w = window.innerWidth, h = window.innerHeight; renderer
 window.addEventListener('resize', resize); resize();
 
 /* ---------- light: dusk. A cold blue sky overhead, and the last low orange sun raking long shadows across the snow ---------- */
-scene.add(new THREE.HemisphereLight(0xd0ccf6, 0x6c5c80, 1.28));
+const hemi = new THREE.HemisphereLight(0xd0ccf6, 0x6c5c80, 1.28); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffb486, 1.6);
 const SUNOFF = new V3(-72, 13, -22); sun.position.copy(SUNOFF); sun.castShadow = true; scene.add(sun.target);
 sun.shadow.mapSize.set(2048, 2048);
@@ -194,21 +194,22 @@ const MAIN = [[4, -232, 4.2], [4, -300, 4.2]], HARBOUR = [[-66, -300, 8], [74, -
 const RIV2 = [[66, -300, 8], [104, -306, 9], [130, -328, 12], [138, -360, 15.5], [122, -394, 16.5], [94, -422, 16.5], [72, -454, 15.5], [78, -488, 13.5], [98, -512, 10], [95, -536, 7], [92, -556, 4.8]].flatMap((b, i, P) => { if (i === P.length - 1) return [b]; const a = P[i - 1] || b, c = P[i + 1], d = P[i + 2] || c, o = []; for (let k = 0; k < 3; k++){ const t = k / 3; o.push([0, 1, 2].map(q => q === 2 ? b[q] + (c[q] - b[q]) * t : 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t))); } return o; }); // eased through its corners, so the banks curve
 const T2 = { x: 92, z: -604, basin: 21, isle: 6.5, ring: 50, hw: 3.4 }, T2R = [0, 1, 2, 3, 4].map(k => { const a = PI / 2 + k * TAU / 5, c = Math.cos(a), s = Math.sin(a), w = k ? 3 : 4.6; return [[T2.x + c * 16, T2.z + s * 16, w], [T2.x + c * 50, T2.z + s * 50, w]]; });
 const WORLD = { x0: -124, x1: 192, z0: -690, z1: 124 };
+const vhash = (ix, iz) => { const v = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453; return v - Math.floor(v); };
+const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz), a = vhash(ix, iz), b = vhash(ix + 1, iz), c = vhash(ix, iz + 1), d = vhash(ix + 1, iz + 1); return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz; };
+const ragged = (x, z) => (vnoise(x * 0.3 + 11, z * 0.3) - 0.42) * 2.6 + (vnoise(x * 0.1, z * 0.1 + 7) - 0.45) * 3.4; // a river eats its banks into bites and shelves
 function iceD(x, z){ // distance to the nearest shore: negative on the ice, positive on land
   let d = Math.hypot(x, z) - lakeR(Math.atan2(z, x));
-  if (z < -30 && z > -250) d = Math.min(d, lineD(x, z, RIV));
+  if (z < -30 && z > -250) d = Math.min(d, lineD(x, z, RIV) + (z < -62 && z > -222 ? ragged(x, z) * Math.min(1, (-62 - z) / 10, (z + 222) / 8) : 0));
   if (z > 30) d = Math.min(d, lineD(x, z, INLET));
   if (z < -215){ d = Math.min(d, lineD(x, z, MAIN), lineD(x, z, HARBOUR), lineD(x, z, RADIALS[0]), lineD(x, z, RADIALS[1]));
     if (z >= TOWN.z){ const r = Math.hypot(x - TOWN.x, z - TOWN.z); for (const R of TOWN.rings) d = Math.min(d, Math.abs(r - R) - TOWN.hw); } }
-  if (z < -285 && x > 20){ if (z > -572) d = Math.min(d, lineD(x, z, RIV2));
+  if (z < -285 && x > 20){ if (z > -572) d = Math.min(d, lineD(x, z, RIV2) + (x > 98 || z < -352 ? ragged(x, z) * clamp(Math.max((x - 98) / 8, (-352 - z) / 8), 0, 1) * clamp((z + 536) / 12, 0, 1) : 0));
     if (z < -530){ const r = Math.hypot(x - T2.x, z - T2.z); d = Math.min(d, Math.max(r - T2.basin, T2.isle - r), Math.abs(r - T2.ring) - T2.hw); if (r > 12) for (const q of T2R) d = Math.min(d, lineD(x, z, q)); } }
   return d;
 }
 const inT1 = (x, z) => z < TOWN.edge && z > -352 && x < 98, inT2 = (x, z) => z < -530 && Math.hypot(x - T2.x, z - T2.z) < 67;
 const inTown = (z, x) => inT1(x, z) || inT2(x, z);
 const shoreMargin = (z, x) => inTown(z, x) ? 0.45 : z > -44 ? 2.7 : z < -60 ? 1.2 : 1.2 + 1.5 * (z + 60) / 16; // she keeps clear of the lake's broken floes; in the canals she can skate to the quay
-const vhash = (ix, iz) => { const v = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453; return v - Math.floor(v); };
-const vnoise = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz), a = vhash(ix, iz), b = vhash(ix + 1, iz), c = vhash(ix, iz + 1), d = vhash(ix + 1, iz + 1); return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz; };
 const ISLANDS = [[-16, -26, 7], [22, -14, 5], [-30, 10, 6], [14, 24, 8], [26, -30, 4.5], [-8, 38, 4.5], [36, 10, 4]];
 const SPIRES = [[7, -10, 1.3], [-9, 6, 1.1], [-24, -8, 1.4], [4, -34, 1.5], [26, 6, 1.2], [-2, 18, 1.0], [-38, -14, 1.3], [12, -44, 1.2]];
 const ROCKS = [[16, -2, 1.0], [-14, 20, 1.2], [-20, -40, 1.3], [30, 30, 1.1]];
@@ -249,6 +250,18 @@ function iceTex(){ // tiling close-up detail, painted after old pond ice at dusk
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(600 / 32, 600 / 32); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
 }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 1100), new THREE.MeshPhongMaterial({ color: 0xd8d4e8, emissive: 0x1a1a48, map: iceTex(), specular: 0x4a3a54, shininess: 40 }));
+ground.material.onBeforeCompile = sd => { // the lake is violet; from the sluice gate north the ice is river ice: deep green and teal, with the stony bed showing gold and brown where it runs shallow
+  sd.vertexShader = 'varying vec2 vGw;\n' + sd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGw = (modelMatrix * vec4(position, 1.0)).xz;');
+  sd.fragmentShader = `varying vec2 vGw; float gh(vec2 p){ p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+    float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }\n` + sd.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    #ifdef USE_MAP
+      float gk = smoothstep(-48.0, -78.0, vGw.y), gl = dot(diffuseColor.rgb, vec3(0.34, 0.4, 0.26)); vec2 w = vGw + 5.0 * vec2(gn(vGw * 0.11), gn(vGw * 0.11 + 9.0)); float a = gn(w * 0.075) * 0.62 + gn(w * 0.19) * 0.38, bed = smoothstep(0.52, 0.8, gn(w * 0.2 + 40.0) * 0.6 + gn(w * 0.7) * 0.4);
+      vec3 teal = mix(vec3(0.012, 0.075, 0.098), vec3(0.05, 0.3, 0.32), smoothstep(0.28, 0.72, a)); teal = mix(teal, vec3(0.15, 0.13, 0.05), bed * 0.4); teal *= 0.42 + 5.6 * gl;
+      diffuseColor.rgb = mix(diffuseColor.rgb, teal, gk);
+    #endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    #ifdef USE_MAP
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.004, 0.03, 0.036), gk);
+    #endif`); };
 ground.material.map.repeat.set(900 / 32, 1100 / 32); ground.position.z = -160;
 ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground);
 
@@ -287,12 +300,17 @@ const SHORE_B = [], SHORE = []; // points along every shoreline: [x, z, nx, nz],
       for (let m = 1; m < poly.length - 1; m++) for (const q of [poly[0], poly[m + 1], poly[m]]){ pos.push(q[0], height(q[0], q[1], q[2]), q[1]); colour(q[0], q[1], q[2], col); }
       if (cross.length === 2){ const gx = (c[1][2] + c[2][2] - c[0][2] - c[3][2]) / 2, gz = (c[2][2] + c[3][2] - c[0][2] - c[1][2]) / 2, gl = Math.hypot(gx, gz) || 1, nx = -gx / gl, nz = -gz / gl, [p1, p2] = cross, w = inTown(p1[1], p1[0]) ? 1.0 : p1[1] < -50 ? 2.2 : p1[1] > 44 ? 1.4 : 3.4;
         S.push([(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2, nx, nz]);
-        for (const [q, e] of [[p1, 0], [p2, 0], [p2, 1], [p1, 0], [p2, 1], [p1, 1]]){ sp.push(q[0] + nx * w * e, 0.016, q[1] + nz * w * e); sc.push(0.45, 0.72, 0.86, e ? 0 : 0.11); } }
+        const river = p1[1] < -60 && !inTown(p1[1], p1[0]); for (const q of [p1, p2]){ const k = Math.round(q[0] * 32) + ',' + Math.round(q[1] * 32); let n = EN.get(k); if (!n) EN.set(k, n = [0, 0]); n[0] += nx; n[1] += nz; } EDGE.push([sp, sc, p1, p2, w, river ? 0.32 : 0.11]); }
     } };
+  const EN = new Map(), EDGE = []; // the shallows run out from the bank along directions shared between neighbours, so the pale margin has no gaps in it
   lay(-124, 124, -444, 124, SHORE); lay(124, WORLD.x1, -560, -250, SHORE_B); lay(BAKE ? -124 : 0, 124, WORLD.z0, -444, SHORE_B); lay(124, WORLD.x1, WORLD.z0, -560, SHORE_B);
   if (BAKE) lay(124, WORLD.x1, -250, 124, []);
+  const SN = new Map(), nk = (x, z) => Math.round(x * 16) * 100003 + Math.round(z * 16); // every corner is shaded with its neighbours, so the snow lies in curves and not in facets
+  for (const t of LT.values()) for (let i = 0; i < t.pos.length; i += 9){ const p = t.pos, ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2], X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx; for (let k = 0; k < 9; k += 3){ const q = nk(p[i + k], p[i + k + 2]); let n = SN.get(q); if (!n) SN.set(q, n = [0, 0, 0]); n[0] += X; n[1] += Y; n[2] += Z; } }
+  const hump = (x, z) => 1.9 * vnoise(x * 0.13 + 4, z * 0.17) + 0.8 * vnoise(x * 0.34, z * 0.4 + 6), softNormals = p => { const o = new Array(p.length); for (let i = 0; i < p.length; i += 3){ const x = p[i], z = p[i + 2], n = SN.get(nk(x, z)), l = Math.hypot(n[0], n[1], n[2]) || 1; let a = n[0] / l * 0.75, b = n[1] / l, c = n[2] / l * 0.75; if (!inTown(z, x)){ const h = hump(x, z), k = Math.min(1, Math.max(0, iceD(x, z)) / 3) * 0.75; a -= (hump(x + 0.7, z) - h) / 0.7 * k; c -= (hump(x, z + 0.7) - h) / 0.7 * k; } const m = Math.hypot(a, b, c) || 1; o[i] = a / m; o[i + 1] = b / m; o[i + 2] = c / m; } return o; };
+  for (const [sp, sc, p1, p2, w, al] of EDGE) for (const [q, e] of [[p1, 0], [p2, 0], [p2, 1], [p1, 0], [p2, 1], [p1, 1]]){ const n = EN.get(Math.round(q[0] * 32) + ',' + Math.round(q[1] * 32)), l = Math.hypot(n[0], n[1]) || 1; sp.push(q[0] + n[0] / l * w * e, 0.016, q[1] + n[1] / l * w * e); sc.push(0.45, 0.76, 0.84, e ? 0 : al); }
   const lm = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x161c30 }), sm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }); let tris = 0;
-  for (const t of LT.values()){ const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(t.col, 3)); geo.computeVertexNormals(); const land = new THREE.Mesh(geo, lm); land.receiveShadow = true; scene.add(land); tris += t.pos.length / 9;
+  for (const t of LT.values()){ const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(t.col, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(softNormals(t.pos), 3)); const land = new THREE.Mesh(geo, lm); land.receiveShadow = true; scene.add(land); tris += t.pos.length / 9;
     if (t.sp.length){ const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(t.sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(t.sc, 4)); const shal = new THREE.Mesh(sg, sm); shal.renderOrder = 2.1; scene.add(shal); } } // pale shallows under every bank
   api_world.tris = tris; api_world.shore = SHORE.length;
 }
@@ -347,20 +365,32 @@ const rocks = instancer(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambe
 const reeds = instancer(up1(new THREE.ConeGeometry(0.05, 1, 3)), new THREE.MeshLambertMaterial({ color: 0xffffff }), true);
 const blocks = instancer(up1(new THREE.CylinderGeometry(1, 1, 1, 6)), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
 const cones = instancer(up1(new THREE.ConeGeometry(1, 1, 7)), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
-function pine(x, z, s){ // a spire of drooping triangular boughs, tier on tier, with snow lying on many of them
-  const h = sr(3.2, 7.5) * s, ya = srand() * TAU, tiers = 4 + Math.floor(h / 1.7), base = sr(1.2, 1.9) * s * (0.7 + h / 12), tone = [0x24544a, 0x2f6a54, 0x1c4038, 0x3a7860, 0x2a5e58], t0 = Math.floor(srand() * 5), snowy = sr(.3, .75);
-  wood.add(x, 0, z, sr(-.05, .05), ya, 0, 0.2 * s, h * 0.95, 0.2 * s, 0x4a3f3a);
-  for (let t = 0; t < tiers; t++){ const u = t / (tiers - 1), y = h * (0.2 + 0.72 * u), r = base * (1 - u * 0.8) + 0.25 * s, nb = 7 - Math.floor(u * 3), off = srand() * TAU;
-    for (let b = 0; b < nb; b++){ const az = off + b / nb * TAU + sr(-.22, .22), droop = sr(.22, .62), len = r * sr(.8, 1.2), w = len * sr(.55, .85), yy = y + sr(-.12, .12);
-      needles.add(x, yy, z, droop, az, 0, w, 1, len, tone[(t0 + (srand() < .3 ? 1 : 0) + b % 2) % 5]);
-      if (srand() < snowy) needles.add(x, yy + 0.08, z, droop * 0.92, az, 0, w * 0.74, 1, len * sr(.55, .8), 0xf4f8fc); } }
-  cones.add(x, h * 0.88, z, 0, ya, 0, 0.26 * s, h * 0.17, 0.26 * s, tone[t0]); if (snowy > .5) cones.add(x, h * 0.96, z, 0, ya, 0, 0.17 * s, h * 0.1, 0.17 * s, 0xf4f8fc); }
+/* ---------- the trees: firs bowed under snow and bare trees white with rime. Each bough is one painted card, so a tree is feathery close to and cheap far off ---------- */
+const cardTex = draw => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+const d5 = (() => { let q = 5501; return () => (q = (q * 16807) % 2147483647) / 2147483647; })(), s5 = (a, b) => a + (b - a) * d5();
+const firTex = cardTex(x => { x.lineCap = 'round'; const L = (a, b, c, d, w, col) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); }, twigs = []; // a fir bough seen from above, stem at the bottom: dark needles beneath, snow lying along every twig
+  L(64, 256, 64, 14, 7, '#3a4648'); for (let i = 0; i < 17; i++){ const y = 246 - i * 14, r = 60 * Math.pow(1 - i / 17.5, 0.72) * (i < 2 ? 0.7 : 1) * s5(.82, 1.05); for (const e of [-1, 1]) twigs.push([64, y, 64 + e * r, y - r * s5(.62, .9)]); }
+  for (const [a, b, c, d] of twigs){ const n = Math.max(3, Math.hypot(c - a, d - b) / 5); L(a, b, c, d, 9, '#23423f'); for (let k = 1; k <= n; k++){ const u = k / n, px = a + (c - a) * u, py = b + (d - b) * u, l = 9 * (1.15 - u * 0.5); for (const e of [-1, 1]) L(px, py, px + e * l * 0.7, py - l, 2.6, d5() < .5 ? '#2c524c' : '#1b3638'); } }
+  for (const [a, b, c, d] of twigs){ const n = Math.max(3, Math.hypot(c - a, d - b) / 6); for (let k = 0; k <= n; k++){ const u = k / n; if (d5() < 0.13) continue; const px = a + (c - a) * u + s5(-2, 2), py = b + (d - b) * u + s5(-2, 2), r = s5(3, 6.4) * (1.1 - u * 0.4); x.fillStyle = '#9db7c8'; x.beginPath(); x.ellipse(px + 1.4, py + 2, r, r * 0.8, 0, 0, TAU); x.fill(); x.fillStyle = d5() < .75 ? '#f3f8fb' : '#d5e3ec'; x.beginPath(); x.ellipse(px, py, r * 0.86, r * 0.7, 0, 0, TAU); x.fill(); } }
+  for (let y = 236; y > 16; y -= 9){ x.fillStyle = '#f3f8fb'; x.beginPath(); x.ellipse(64 + s5(-3, 3), y, s5(4, 8), 6, 0, 0, TAU); x.fill(); } });
+const frostTex = cardTex(x => { x.lineCap = 'round'; const grow = (a, b, t, l, w, n) => { const c = a + Math.sin(t) * l, d = b - Math.cos(t) * l; x.strokeStyle = w > 5 ? '#6f7480' : '#aab4c0'; x.lineWidth = w; x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); x.strokeStyle = n < 2 ? '#f2f6fa' : '#dbe4ec'; x.lineWidth = Math.max(2, w * 0.62); x.beginPath(); x.moveTo(a - 0.8, b - 0.8); x.lineTo(c - 0.8, d - 0.8); x.stroke(); if (n <= 0) return; const m = n > 3 ? 2 : 3; for (let i = 0; i < m; i++) grow(c, d, t + (i - (m - 1) / 2) * s5(.42, .78) + s5(-.14, .14), l * s5(.68, .88), Math.max(2.2, w * 0.66), n - 1); if (n > 1 && d5() < .8) grow(a + (c - a) * .55, b + (d - b) * .55, t + (d5() < .5 ? -1 : 1) * s5(.6, 1), l * .6, Math.max(2.2, w * .5), n - 2); }; grow(64, 254, 0, 62, 9, 4); }); // a branch furred with rime
+const cardGeo = (list, trunk) => { const P = [], N = [], U = [], I = []; // each card: [height, azimuth, droop, length, width, bend]; two folded quads, lit as part of one round crown
+  for (const [y, az, dr, len, wd, bend] of list){ const s = Math.sin(az), c = Math.cos(az), base = P.length / 3; for (let k = 0; k <= 2; k++){ const u = k / 2, a = dr + bend * u, r = len * u, out = Math.cos(a) * r, yy = y - Math.sin(a) * r; for (const e of [-1, 1]){ const sag = -0.16 * wd * (k ? 1 : 0.3), px = s * out + c * e * wd / 2, pz = c * out - s * e * wd / 2; P.push(px, yy + sag, pz); const nl = Math.hypot(s * .55 + c * e * .2, 1, c * .55 - s * e * .2); N.push((s * .55 + c * e * .2) / nl, 1 / nl, (c * .55 - s * e * .2) / nl); U.push(e * .5 + .5, u * 0.98 + 0.01); } } for (let k = 0; k < 2; k++){ const b = base + k * 2; I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g; };
+const cardMat = (map, em) => { const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, emissive: em }); m.onBeforeCompile = sd => { sd.fragmentShader = sd.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if (!gl_FrontFacing) normal = -normal;'); }; return m; }; // both faces of a card take the light of the crown
+const firMat = cardMat(firTex, 0x1a222c), frostMat = cardMat(frostTex, 0x2a2e38);
+const firGeo = () => { const L = [], T = 7, y0 = 0.9; for (let t = 0; t < T; t++){ const u = t / (T - 1), n = Math.round(7.4 - u * 3.4), off = d5() * TAU, r = 2.35 * Math.pow(1 - u, 0.82) + 0.62; for (let i = 0; i < n; i++) L.push([y0 + 5.2 * u + s5(-.12, .12), off + i / n * TAU + s5(-.16, .16), 0.12 + 0.2 * u + s5(-.08, .1), r * s5(.86, 1.1), r * s5(.62, .78), 0.42]); } for (let i = 0; i < 4; i++) L.push([5.95, i * 1.57 + .4, 0.75, 0.95, 0.8, 0.2]); for (let i = 0; i < 3; i++) L.push([5.5, i * 2.1, -1.4, 1.35, 0.95, 0.03]); return cardGeo(L); }; // seven or so tiers, a pointed top
+const frostGeo = () => { const L = []; for (let i = 0; i < 15; i++){ const u = i / 14; L.push([1.1 + u * 2.2, i * 2.4 + s5(-.3, .3), -(0.35 + 0.75 * u) + s5(-.15, .15), s5(2.1, 2.9) * (1 - u * 0.25), s5(1.7, 2.3), -0.12]); } return cardGeo(L); };
+const firs = [0, 1, 2].map(() => instancer(firGeo(), firMat)), frosts = [0, 1].map(() => instancer(frostGeo(), frostMat));
+const drifts = instancer((() => { const g = new THREE.SphereGeometry(1, 13, 3, 0, TAU, 0, PI / 2), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++){ const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), w = 1 + .16 * Math.sin(2 * a + 1) + .13 * Math.sin(3 * a + 2.2) + .09 * Math.sin(5 * a) + .05 * Math.sin(9 * a + 1); p.setX(i, x * w); p.setZ(i, z * w); const l = Math.hypot(n.getX(i), n.getY(i) + 1.7, n.getZ(i)); n.setXYZ(i, n.getX(i) / l, (n.getY(i) + 1.7) / l, n.getZ(i) / l); } return g; })(), new THREE.MeshLambertMaterial({ color: 0xe2e9f2, emissive: 0x161c30 }), false);  // a low swell of snow, shaded nearly as flat as the ground so its edge melts into it
+function pine(x, z, s){ const k = s * sr(.8, 1.12), w = k * sr(.86, 1.12), t = srand(); firs[Math.floor(srand() * 3)].add(x, 0, z, sr(-.03, .03), srand() * TAU, sr(-.03, .03), w, k * sr(.9, 1.2), w, t < .3 ? 0xe6eef4 : t < .6 ? 0xffffff : 0xd6e2ea); wood.add(x, 0, z, 0, 0, 0, 0.17 * k, 5.4 * k, 0.17 * k, 0x3c3836); drifts.add(x, -0.08, z, 0, srand() * TAU, 0, 1.5 * w, 0.3, 1.3 * w, 0xffffff); }
+function tree(x, z, s, leafy){ if (leafy && srand() < 0.3) return goldTree(x, z, s, true); const k = s * sr(.85, 1.2); frosts[srand() < .5 ? 0 : 1].add(x, 0, z, sr(-.05, .05), srand() * TAU, sr(-.05, .05), k, k * sr(.95, 1.25), k, srand() < .5 ? 0xffffff : 0xe2e4ee); wood.add(x, 0, z, sr(-.05, .05), 0, 0, 0.2 * k, 3.3 * k, 0.2 * k, 0x5c5a60); }
 function snowBlock(x, z, s){ blocks.add(x, -0.1, z, sr(-.06, .06), srand() * TAU, sr(-.06, .06), s * sr(.8, 1.2), s * sr(.35, .9), s * sr(.8, 1.2), [0xf4f8fc, 0xdce8f1, 0xffffff][Math.floor(srand() * 3)]); }
 function frostTree(x, z, s){ tree(x, z, s * 0.9, srand() < 0.14); } // deciduous: bare in winter, a few still holding leaves
 function crag(x, z, r){ // dark rock standing out of the ice, snow caught on its ledges
   const n = 6 + Math.floor(srand() * 4); for (let k = 0; k < n; k++){ const a = srand() * TAU, d = k ? r * sr(.2, .7) : 0, w = (k ? sr(.3, .55) : .62) * r, h = (k ? sr(.5, 1.1) : 1.5) * r; rocks.add(x + Math.cos(a) * d, h * .3, z + Math.sin(a) * d, sr(-.25, .25), srand() * 6, sr(-.25, .25), w, h, w * sr(.7, 1.1), [0x54463e, 0x463a36, 0x6a5a4e, 0x3c3330][k % 4]);
     if (k % 2) lumps.add(x + Math.cos(a) * d - .2, h * 1.02, z + Math.sin(a) * d - .1, 0, srand() * 6, 0, w * .7, w * .22, w * .7); } }
-function tree(x, z, s, leafy){ // a bare winter tree: trunk, boughs and twigs, a little snow caught in the forks
+function goldTree(x, z, s, leafy){ // a bare winter tree: trunk, boughs and twigs, a little snow caught in the forks
   const ya = srand() * TAU, h = sr(4.2, 7.2) * s, LEAF = [0xc7743a, 0xd99a4e, 0xa85a2e, 0xe0b060];
   wood.add(x, 0, z, sr(-.08, .08), ya, 0, 0.24 * s, h, 0.24 * s, 0x4f433d);
   const n = 5 + Math.floor(srand() * 3);
@@ -629,14 +659,17 @@ function buildNorth(){
   { // woods: thick along both rivers, and planted round the great houses. Their own dice, so nothing else moves when they change
     let q4 = 77431; const r4 = () => (q4 = (q4 * 16807) % 2147483647) / 2147483647, s4 = (a, b) => a + (b - a) * r4(), wood4 = [], free = (x, z, gap, m = 1) => iceD(x, z) > 1.7 && !inTown(z, x) && x > WORLD.x0 && x < WORLD.x1 && (!m || far(HOUSES, x, z, 3.4)) && !LAMPS.some(l => Math.abs(l[0] - x) < 1.7 && Math.abs(l[2] - z) < 1.7) && !wood4.some(t => Math.abs(t[0] - x) < gap && Math.abs(t[1] - z) < gap), plant = (x, z, s, kind) => { wood4.push([x, z]); kind < 0.62 ? pine(x, z, s) : tree(x, z, s, kind > 0.8); };
     for (const [x, z, nx, nz] of all){ if (inTown(z, x) || z > -58) continue; const near = nz < -0.35, thick = vnoise(x * 0.045 + 3, z * 0.045) > 0.4 ? 4 : 2; // in stands, with gaps between them; on the bank nearest the camera they keep back, so they never hide the ice
-      for (let i = 0; i < thick; i++){ if (r4() < 0.3) continue; const o = near ? s4(4.4, 17) : s4(2, 2 + 14 * r4() + 1.5), t = s4(-1.6, 1.6), px = x - nx * o - nz * t, pz = z - nz * o + nx * t; if (free(px, pz, 1.5)) plant(px, pz, (near ? s4(.6, 1.05) : s4(.7, 1.55)) * (o < 4 ? 0.75 : 1), r4()); } }
+      for (let i = 0; i < thick + 2; i++){ if (r4() < 0.22) continue; const o = near ? s4(5.4, 24) : s4(2.6, 8 + 16 * r4()), t = s4(-1.6, 1.6), px = x - nx * o - nz * t, pz = z - nz * o + nx * t; if (free(px, pz, 1.9)) plant(px, pz, (near ? s4(.62, 1.0) : s4(.75, 1.45)) * (o < 4.5 ? 0.72 : 1), r4()); }
+      for (let i = 0; i < 3; i++){ const o = s4(0.5, 1.9), t = s4(-1.4, 1.4), r = s4(.5, 1.25), px = x - nx * o - nz * t, pz = z - nz * o + nx * t; drifts.add(px, -0.02, pz, 0, r4() * 6, 0, r * s4(1, 1.5), r * s4(.16, .3), r, 0xffffff); } // snow heaped along the lip of the bank
+      if (r4() < 0.5){ const o = s4(2.5, 13), px = x - nx * o, pz = z - nz * o, r = s4(1.6, 3.6); if (far(HOUSES, px, pz, 5) && iceD(px, pz) > 1.4) drifts.add(px, -0.1, pz, 0, r4() * 6, 0, r * 1.5, r * s4(.2, .34), r, 0xffffff); }
+      if (r4() < 0.34){ const o = s4(0.9, 3.4), px = x - nx * o, pz = z - nz * o; if (iceD(px, pz) > 0.4 && far(HOUSES, px, pz, 2.6)) frosts[0].add(px, -0.1, pz, 0, r4() * 6, 0, s4(.2, .36), s4(.18, .34), s4(.2, .36), 0xffffff); } }
     for (const M of MANSIONS){ const W = (a, b) => [M.x + M.tx * a + M.fx * b, M.z + M.tz * a + M.fz * b];
-      for (let i = 0, n = 0; i < 420 && n < 74; i++){ const back = r4() < 0.6, a = back ? s4(-27, 27) : (r4() < .5 ? -1 : 1) * s4(15.5, 28), b = back ? s4(-23, -6.5) : s4(-10, 15), [px, pz] = W(a, b); if (free(px, pz, 1.7)){ plant(px, pz, s4(.9, 1.7), r4()); n++; } }  // a wood behind and to either side
-      for (const e of [-1, 1]) for (const b of [8.2, 10.6, 13]){ const [px, pz] = W(e * 5.6, b); if (!free(px, pz, 1.2, 0)) continue; plant(px, pz, 0.5, 0); const G = tile(px, pz).g.at(px, 0.1, pz); for (let i = 0; i < 12; i++){ const u = i / 12, a = i * 2.4; G.add('ballS', Math.sin(a) * 0.62 * (1 - u * 0.8), 0.7 + u * 1.7, Math.cos(a) * 0.62 * (1 - u * 0.8), 0.1, 0.1, 0.1, [0xffd070, 0xff9a6a, 0xfff0c0][i % 3]); } } } // small lit firs along the drive
+      for (let i = 0, n = 0; i < 420 && n < 90; i++){ const back = r4() < 0.6, a = back ? s4(-27, 27) : (r4() < .5 ? -1 : 1) * s4(15.5, 28), b = back ? s4(-23, -6.5) : s4(-10, 15), [px, pz] = W(a, b); if (free(px, pz, 1.7)){ plant(px, pz, s4(.9, 1.7), r4()); n++; } }  // a wood behind and to either side
+      for (const e of [-1, 1]) for (const b of [8.2, 10.6, 13]){ const [px, pz] = W(e * 5.6, b); if (!free(px, pz, 1.2, 0)) continue; plant(px, pz, 0.42, 0); const G = tile(px, pz).g.at(px, 0.1, pz); for (let i = 0; i < 12; i++){ const u = i / 12, a = i * 2.4; G.add('ballS', Math.sin(a) * 0.62 * (1 - u * 0.8), 0.7 + u * 1.7, Math.cos(a) * 0.62 * (1 - u * 0.8), 0.1, 0.1, 0.1, [0xffd070, 0xff9a6a, 0xfff0c0][i % 3]); } } } // small lit firs along the drive
     api_world.woods = wood4.length; }
 }
 function bluff(x, z, r){ // a shoulder of golden rock with snow on its ledges
-  for (let i = 0; i < 9; i++){ const a = r3() * TAU, d = r * Math.sqrt(r3()) * 0.8, k = 1 - d / r, q = r * s3(.3, .55), h = r * (0.35 + 0.75 * k) * s3(.7, 1.1), px = x + Math.cos(a) * d * 1.25, pz = z + Math.sin(a) * d * 0.8; rocks.add(px, h * 0.35, pz, s3(-.25, .25), r3() * 6, s3(-.25, .25), q * 1.15, h, q, p3([0xb87a34, 0xd09440, 0x8a5a38, 0xa86a30, 0x6a4a3a])); if (r3() < 0.75) lumps.add(px - 0.1, h * 1.18, pz - q * 0.14, s3(-.15, .15), r3() * 6, 0, q * 0.85, h * 0.2, q * 0.72); } }
+  for (let i = 0; i < 9; i++){ const a = r3() * TAU, d = r * Math.sqrt(r3()) * 0.8, k = 1 - d / r, q = r * s3(.3, .55), h = r * (0.35 + 0.75 * k) * s3(.7, 1.1), px = x + Math.cos(a) * d * 1.25, pz = z + Math.sin(a) * d * 0.8; rocks.add(px, h * 0.35, pz, s3(-.25, .25), r3() * 6, s3(-.25, .25), q * 1.15, h, q, p3([0x9a7348, 0xb08a52, 0x6e5a4a, 0x86684a, 0x5a4e48])); if (r3() < 0.85) drifts.add(px - 0.05, h * 1.0, pz - q * 0.12, s3(-.1, .1), r3() * 6, 0, q * 0.78, h * 0.3, q * 0.7, 0xffffff); } }
 function stall(x, z, yaw){ // a market stall: striped awning, goods, a lantern
   const T = tile(x, z), K = T.s, D = T.d, G = T.g; for (const q of [K, D, G]) q.at(x, 0.5, z, yaw); const c = p3([0xc8323c, 0x2f6a72, 0xe0a030, 0x7a4a8a]); K.add('box', 0, 0, 0, 2.2, 0.8, 0.9, 0x8a5a3a); D.add('box', 0, 0.8, 0.05, 2.3, 0.08, 1.05, 0xb08050); for (const a of [-1.05, 1.05]) for (const b of [-0.5, 0.6]) K.add('cyl4', a, 0, b, 0.09, b > 0 ? 1.8 : 2.2, 0.09, 0x5a4236);
   for (let i = 0; i < 6; i++) K.add('box', (i - 2.5) * 0.42, 1.98, 0.08, 0.42, 0.07, 1.5, i % 2 ? 0xf6ecd8 : c, 0.32); K.add('box', 0, 2.2, -0.35, 2.4, 0.13, 0.7, SNOWC, 0.32); for (let i = 0; i < 6; i++) D.add('disc', (i - 2.5) * 0.42, 1.72, 0.8, 0.4, 0.34, 1, i % 2 ? 0xf6ecd8 : c);
@@ -861,7 +894,7 @@ ISLANDS.forEach(([x, z, r]) => { for (let k = 0; k < 5; k++){ const a = srand() 
 }
 PLACES.push({ x: 0, z: 4, r: 40, name: 'Kingsmere', k: 'water' }, { x: -6, z: -112, r: 26, name: 'The North Water', k: 'water' }, { x: 4, z: -262, r: 42, name: 'Ringhaven', k: 'town' }, { x: 150, z: -376, r: 46, name: 'The Long Reach', k: 'water' }); PLACES.find(p => p.name === 'Starholm') || 0;
 buildNorth(); peopleTheWorld(); dressStreets(); buildTiles(); buildFolk();
-[wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass, walls, roofs, panes, hulls, lids, rims, arches, rails, roads, arcs, discs, drums, tapers, domes, balls, bands, portals, vaults, heads, pools, glints, halos].forEach(q => q.build());
+[...firs, ...frosts, drifts, wood, lumps, spires, rocks, reeds, blocks, cones, needles, leaves, grass, walls, roofs, panes, hulls, lids, rims, arches, rails, roads, arcs, discs, drums, tapers, domes, balls, bands, portals, vaults, heads, pools, glints, halos].forEach(q => q.build());
 
 /* ---------- blade lines: instanced marks in a ring buffer, as the Mars footprints were ---------- */
 const TR_N = 16000, trMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xe6e2f4, transparent: true, opacity: 0.5, depthWrite: false }), TR_N), trD = new THREE.Object3D();
@@ -1409,7 +1442,7 @@ function babble(f, ch){ const c = AU.ctx; if (!c || !AU.on || c.state !== 'runni
 /* ---------- the map: a painted chart of the frozen country that clears where you have skated ---------- */
 // map.webp is rendered from the game's own world by tools/freya/bake-map.js (north up, 3 pixels to the unit). Bake it again whenever the world moves.
 const MAPC = { cw: 4, ready: false, open: false, dirty: true }, MW = WORLD.x1 - WORLD.x0, MH = WORLD.z1 - WORLD.z0;
-{ const img = new Image(); img.onload = () => { MAPC.ready = true; MAPC.dirty = true; }; img.src = 'map.webp?v=18'; MAPC.img = img;
+{ const img = new Image(); img.onload = () => { MAPC.ready = true; MAPC.dirty = true; }; img.src = 'map.webp?v=19'; MAPC.img = img;
   const nx = Math.ceil(MW / MAPC.cw), nz = Math.ceil(MH / MAPC.cw), seen = new Uint8Array(nx * nz), KEY = 'ip_map_v1', S = 1.5; // the mask canvas has S pixels to the unit
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, fog = mk(Math.round(MW * S), Math.round(MH * S)), fx = fog.getContext('2d'); let route = [], found = new Set(), iceN = 0, seenN = 0, lastSave = 0;
   { const im = fx.createImageData(fog.width, fog.height), d = im.data; for (let j = 0; j < fog.height; j++) for (let i = 0; i < fog.width; i++){ const x = i / S, z = j / S, n = vnoise(x * 0.035, z * 0.035) * 0.55 + vnoise(x * 0.09 + 7, z * 0.09) * 0.3 + vnoise(x * 0.25, z * 0.25 + 3) * 0.15, k = 0.72 + 0.42 * n, q = (j * fog.width + i) * 4; const e = Math.min(1, Math.min(i, j, fog.width - 1 - i, fog.height - 1 - j) / 40); d[q] = 142 + (176 * k - 142) * e; d[q + 1] = 164 + (196 * k - 164) * e; d[q + 2] = 186 + (214 * k - 186) * e; d[q + 3] = 255; } fx.putImageData(im, 0, 0); } // drifting snow-cloud over everything not yet seen
@@ -1470,7 +1503,9 @@ function tick(dt){
   sun.target.position.set(Math.round(camFocus.x / 4) * 4, 0, Math.round(camFocus.z / 4) * 4); sun.position.copy(sun.target.position).add(SUNOFF); sun.target.updateMatrixWorld();
   { const hb = Math.max(17, camD * 0.3), sc = sun.shadow.camera; if (Math.abs(sc.right - hb) > 1){ sc.left = -hb; sc.right = hb; sc.top = hb; sc.bottom = -hb; sc.updateProjectionMatrix(); } }
 }
-function render(){
+const LIT = { a: [0xd0ccf6, 0x6c5c80, 0xffb486, 0x5c4f86, SKY], b: [0xe4eef8, 0x64809a, 0xffd9b8, 0x5f7f98, 0x2c4a5e] }; for (const k of ['a', 'b']) LIT[k] = LIT[k].map(c => new THREE.Color(c)); let litK = -1;
+function skyTick(){ const k = clamp((-camFocus.z - 40) / 60, 0, 1); if (Math.abs(k - litK) < 0.004) return; litK = k; const m = (o, i) => o.copy(LIT.a[i]).lerp(LIT.b[i], k); m(hemi.color, 0); m(hemi.groundColor, 1); m(sun.color, 2); m(scene.fog.color, 3); m(scene.background, 4); hemi.intensity = 1.28 + 0.2 * k; sun.intensity = 1.6 - 0.15 * k; }
+function render(){ skyTick();
   flushTrails(); Talk.place(); { const Rx = 5 + camD * 0.15 * Math.max(0.8, camera.aspect), Rz = 7 + camD * 0.2; for (const m of NEARK){ const b = m.geometry.boundingSphere; m.visible = Math.abs(b.center.x - camFocus.x) < b.radius + Rx && Math.abs(b.center.z - camFocus.z) < b.radius + Rz; } }
   if (lens){ postMat.uniforms.band.value += (CONFIG.focusBand * (Talk.f ? 2.6 : 1) - postMat.uniforms.band.value) * 0.12; camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
