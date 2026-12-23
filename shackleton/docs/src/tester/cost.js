@@ -1,0 +1,21 @@
+const L = require('./lib.js');
+const PAGE = `window.__cost=(first)=>{const gl=renderer.getContext(),px=new Uint8Array(4),R=renderer.info;R.autoReset=false;
+ const one=()=>{const t=__realNow();renderer.render(scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);return __realNow()-t};
+ one();one();R.reset();const ms=[];ms.push(one());const calls=R.render.calls,tris=R.render.triangles,points=R.render.points;for(let i=0;i<4;i++)ms.push(one());
+ const au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;R.reset();one();const c2=R.render.calls,t2=R.render.triangles;renderer.shadowMap.autoUpdate=au;R.autoReset=true;
+ return {calls,tris,points,callsNoShadow:c2,trisNoShadow:t2,ms:+(ms.reduce((a,b)=>a+b)/5).toFixed(1),msMin:+Math.min(...ms).toFixed(1),geometries:R.memory.geometries,textures:R.memory.textures,programs:R.programs.length,cam:camera.position.toArray().map(v=>+v.toFixed(2)),fov:camera.fov}};
+window.__tex=()=>{const s=new Map();scene.traverse(o=>{for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)for(const k in m){const t=m[k];if(t&&t.isTexture&&t.image)s.set(t.uuid,(t.image.width||0)*(t.image.height||0)*4*(t.generateMipmaps?1.33:1))}});let b=0;for(const v of s.values())b+=v;const g=new Map();scene.traverse(o=>{if(o.geometry&&!g.has(o.geometry.uuid)){let n=0;const a=o.geometry.attributes;for(const k in a)n+=(a[k].array||(a[k].data&&a[k].data.array)||[]).byteLength||0;if(o.geometry.index)n+=o.geometry.index.array.byteLength;g.set(o.geometry.uuid,n)}});let q=0;for(const v of g.values())q+=v;return {textureMB:+(b/1048576).toFixed(1),sceneTextures:s.size,geometryMB:+(q/1048576).toFixed(1),sceneGeometries:g.size}};1`;
+L.run('cost', async (b, port) => {
+  const g = await L.openPage(b, port, { w: 420, h: 700 }), R = { views: {}, loadSecs: g.loadSecs };
+  const sum = f => { let n = 0, z = 0; for (const s of L.served) if (f(s.u)) { n += s.bytes; z += s.gz; } return { bytes: n, gz: z }; };
+  R.bytes = { atLoad: sum(() => true), page: sum(u => /index\.html/.test(u)), three: sum(u => /^\/three/.test(u)), models: sum(u => /\.glb$/.test(u)) };
+  await L.begin(g); await g.must(L.CAM); await g.must(PAGE);
+  const add = async (n, src) => { await g.must(src + ';1'); R.views[n] = await g.must('__hide();__cost()'); console.log(' ', n, JSON.stringify(R.views[n])); };
+  for (const [x, z, h] of [[-10, 14, 0.8], [14, 14, 3.0], [20, 60, 2], [-28, 8, 4.2]]) await add(`game ${x},${z},${h}`, `(()=>{__pt.place(${x},${z},${h});robots.forEach((r,i)=>{const s=robotStates[i],px=${x}+Math.sin(${h})*(3+i)+Math.cos(${h})*(i-1)*1.5,pz=${z}+Math.cos(${h})*(3+i)-Math.sin(${h})*(i-1)*1.5;s.emote=null;s.pinned=null;s.target=null;s.scripted={x:px,z:pz};s.pos.set(px,shackletonScene.getGroundY(px,pz),pz);s.heading=${h}+3.14;s.state='idle'});__step(40);frame(1/30)})()`);
+  await add('ship outside', '__orbCam([20,shackletonScene.getGroundY(20,-2)+3,-2],34,14,15,45)');
+  R.memoryCrater = await g.must('__tex()'); await g.must('robotStates.forEach(s=>s.scripted=null);1');
+  await L.enterWreck(g);
+  for (const [n, x] of [['flight deck', 6], ['life support', 27], ['cargo bay', 50]]) await add('inside ' + n, `__pt.place(WL_ORIGIN.x+${x},WL_ORIGIN.z,1.57);__step(60);frame(1/30)`);
+  R.memory = await g.must('__tex()'); R.bytes.wholeStage = sum(() => true);
+  R.mainThreadLoad = null; R.errors = g.log.errors; R.renderer = 'software (SwiftShader), 420x700'; return R;
+});
