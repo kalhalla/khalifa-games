@@ -56,7 +56,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>FREYA · SKATING TEST v0.29</h1><p id="stat"></p></div>
+<div id="hud"><h1>FREYA · SKATING TEST v0.30</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -1994,7 +1994,7 @@ const Q = { lit: [], sign: false, gate: false, n: 0, acc: [], lastA: [], pts: []
   box(gg, span, 0.34, 0.5, stone, 0, 3.2, 0); const door = new THREE.Group(); gg.add(door); box(door, span - 1.4, 2.5, 0.45, iceM, 0, 1.3, 0); for (let i = 0; i < 9; i++) box(door, 0.22, 2.7, 0.6, stone, (i - 4) * (span - 2) / 8, 1.35, 0); box(door, span - 1.4, 0.2, 0.7, snowM, 0, 2.65, 0);
   for (let d = -G.a; d <= G.b; d += 1.2){ const o = { x: G.x + G.px * d, z: G.z + G.pz * d, r: 0.75 }; obstacles.push(o); G.obs.push(o); }
   const openGate = quiet => { Q.gate = true; for (const o of G.obs) o.x = 1e6; if (quiet){ door.position.y = -3.2; Q.open = 1; } else { toast('The sluice gate is opening. The river leads north.', 6000); for (const [f, t] of [[392, 0], [494, 0.35], [587, 0.7], [784, 1.1]]) bell(f, t, 0.14); chirp(true); if (N) N.cheer = 4.8; if (window.kgEvent) window.kgEvent('gate'); } save(); if (Q.hud) Q.hud(); };
-  Q.gate = !!saved.gate; if (Q.gate) openGate(true);
+  Q.gate = !!saved.gate || new URLSearchParams(location.search).get('at') === 'river'; if (Q.gate) openGate(true);
   const qEl = document.getElementById('quest'), hud = () => { Q.n = Q.lit.filter(Boolean).length; qEl.textContent = Q.gate ? 'The river is open' : `Lanterns ${Q.n}/${QL.length} · Sign ${Q.sign ? 'woken' : Math.round(Q.hits / Math.max(1, Q.pts.length) * 100) + '%'}`; }; Q.hud = hud; hud();
   const check = () => { hud(); if (!Q.gate && Q.sign && Q.n === QL.length) openGate(false); };
   Q.tick = dt => {
@@ -2077,7 +2077,7 @@ const MAPC = { cw: 4, ready: false, open: false, dirty: true }, MW = WORLD.x1 - 
 /* ---------- the river chapter: what the snow kept ---------- */
 // Five things lie frozen in the ice between the sluice gate and Ringhaven, each under a drift. A hard stop throws the snow clear. Each lights a lamp on the harbour boom; when all five burn, it swings open for her.
 const RV = { T: [], n: 0, open: false, told: false, k: 0, look: 0, hold: 0, at: [0, 0], hint: false, near: 0, tick(){}, marks(){} };
-{ const R = 2.35, SZ = 6.6, KEY = 'ip_river_v1', Qs = new URLSearchParams(location.search); let sv = {}; try { if (Qs.has('reset')) localStorage.removeItem(KEY); sv = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e){}
+{ const R = 2.35, SZ = 6.6, KEY = 'ip_river_v1', Qs = new URLSearchParams(location.search); let sv = {}; try { if (Qs.has('reset') || Qs.get('at') === 'river') localStorage.removeItem(KEY); sv = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e){}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ t: RV.T.map(q => q.done), open: RV.open, told: RV.told })); } catch (e){} };
   // the words change if Piko is the one skating
   const WORDS = [['Sledge tracks, cut deep. Something heavy went north.', 0], ["Father's hat. He never went anywhere without it.", "The king's hat. He never went anywhere without it."], ["Father's spectacles. The frost has drawn a star on one lens.", "The king's spectacles. The frost has drawn a star on one lens."], ["Father's staff, in two pieces. They must have been afraid of it.", "The king's staff, in two pieces. They must have been afraid of it."], ["Mother's ring, tied with her ribbon. This one didn't fall. She left it for me.", "The queen's ring, tied with her ribbon. This one didn't fall. She left it for Freya."]];
@@ -2127,7 +2127,7 @@ const RV = { T: [], n: 0, open: false, told: false, k: 0, look: 0, hold: 0, at: 
   const swing = e => { const a = 1.42 * e; B.H[0].rotation.y = a; B.H[1].rotation.y = -a; }, clearWay = () => B.obs.forEach((o, i) => { const l = i < 6, r = (l ? i : 11 - i) / 11 * (B.b - B.a), a = 1.42; o.x = (l ? B.a : B.b) + (l ? 1 : -1) * r * Math.cos(a); o.z = BZ - r * Math.sin(a); o.r = .5; });
   const count = () => { RV.n = RV.T.filter(q => q.done).length; lampsOn(); }; RV.told = !!sv.told;
   RV.unlock = quiet => { RV.open = true; clearWay(); lampsOn(); if (quiet){ RV.k = 1; swing(1); } else { RV.hold = 1.2; save(); toast('The harbour boom swings open. Ringhaven is ahead.', 6000); for (const [f, t] of [[392, 0], [523, .3], [659, .6], [784, .9], [1047, 1.3]]) Q.bell(f, t, .11); chirp(true); if (N) N.cheer = 3; if (window.kgEvent) window.kgEvent('boom'); Q.hud(); } };
-  count(); if (sv.open || Qs.get('at') || (MAPC.found && MAPC.found.has('Ringhaven'))) RV.unlock(true); // anyone who has already been to Ringhaven keeps their way in
+  count(); if (Qs.get('at') !== 'river' && (sv.open || Qs.get('at') || MAPC.found && MAPC.found.has('Ringhaven'))) RV.unlock(true); // anyone who has already been to Ringhaven keeps their way in
   const find = q => { q.done = true; count(); save(); const you = MP.who === 'piko', w = WORDS[q.i]; toast(you && w[1] ? w[1] : w[0], 7500, 6000); [[523, 659], [587, 740], [659, 831], [698, 880], [784, 988, 1175]][q.i].forEach((f, i) => Q.bell(f, i * .22, .12)); chirp(true); if (N) N.cheer = 2.2; for (let k = 0; k < 22; k++){ const a = rnd(0, TAU), d = rnd(.3, R); spawnP(q.x + Math.cos(a) * d, .1, q.z + Math.sin(a) * d, Math.cos(a) * 1.2, rnd(.8, 2.2), Math.sin(a) * 1.2, 0xffe6b0, rnd(.04, .08), rnd(.8, 1.7)); } if (window.kgEvent) window.kgEvent('trace', q.i + 1); Q.hud(); if (RV.n === 5 && !RV.open) setTimeout(() => { if (!RV.open) toast('Five lamps are burning at the harbour boom. Keep north.', 6000); }, 7800); };
   let lx = 0, lz = 0, said = 0;
   RV.look = 0; RV.at = [mid, BZ]; RV.tick = dt => { const T = idleT; said -= dt; { const w = !RV.open || RV.k < 1 || RV.hold > 0 ? sst(18, 13.6, Math.hypot(sk.x - mid, sk.z - BZ)) : 0; if (RV.open && RV.k >= 1) RV.hold -= dt; RV.look += (w - RV.look) * Math.min(1, dt * 2.2); } // near the boom the camera looks up the river to it
@@ -2208,7 +2208,7 @@ $('bTune').onclick = () => { buildTune(); $('tune').hidden = false; $('bar').hid
 $('bClose').onclick = () => { $('tune').hidden = true; $('bar').hidden = false; };
 $('bDef').onclick = () => { Object.assign(CONFIG, DEFAULTS); saveCfg(); buildTune(); };
 $('bCopy').onclick = async () => { const txt = TUNE.map(q => `${q[0]}: ${CONFIG[q[0]]}`).join(', '), out = $('cfgOut'); out.value = txt; out.hidden = false; try { await navigator.clipboard.writeText(txt); $('bCopy').textContent = 'Copied'; } catch (e) { out.select(); $('bCopy').textContent = 'Select and copy below'; } };
-resetSkater(); { const at = { ringhaven: [4, -236], reach: [112, -309], starholm: [92, -553] }[(new URLSearchParams(location.search).get('at') || '').toLowerCase()]; if (at){ sk.x = at[0]; sk.z = at[1]; pg.x = at[0] + 1.2; pg.z = at[1] + 1.4; camFocus.set(at[0], 0, at[1]); } } // ?at=ringhaven, ?at=reach and ?at=starholm start a test further on
+resetSkater(); { const at = { river: [8, -61], ringhaven: [4, -236], reach: [112, -309], starholm: [92, -553] }[(new URLSearchParams(location.search).get('at') || '').toLowerCase()]; if (at){ sk.x = at[0]; sk.z = at[1]; pg.x = at[0] + 1.2; pg.z = at[1] + 1.4; camFocus.set(at[0], 0, at[1]); } } // ?at=river starts the river chapter afresh; ?at=ringhaven, ?at=reach and ?at=starholm start a test further on
 tick(1 / 60);
 requestAnimationFrame(frame);
 
