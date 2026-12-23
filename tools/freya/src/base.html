@@ -56,7 +56,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="stMain"><button id="bSolo" class="big">Skate alone</button><button id="bCoop" class="big alt">Skate with a friend</button></div>
 <div id="stCoop" hidden><button id="bInvite" class="big">Invite a friend ↗</button><p id="stLink" class="link"></p><p id="stStat" class="lab">Making your invitation…</p><button id="bGo" class="big alt">Start skating</button></div>
 <div id="stJoin" hidden><button id="bJoin" class="big">Join your friend</button></div></div></div>
-<div id="hud"><h1>FREYA · SKATING TEST v0.28</h1><p id="stat"></p></div>
+<div id="hud"><h1>FREYA · SKATING TEST v0.29</h1><p id="stat"></p></div>
 <div id="hint">Hold to skate · circle a dark lantern to light it</div>
 <div id="stick"><i id="knob"></i></div>
 <div id="bar">
@@ -1163,6 +1163,7 @@ const Q = { lit: [], sign: false, gate: false, n: 0, acc: [], lastA: [], pts: []
 { let saved = {}; try { if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem('ip_quest_v1'); saved = JSON.parse(localStorage.getItem('ip_quest_v1') || '{}'); } catch (e){}
   const save = () => { try { localStorage.setItem('ip_quest_v1', JSON.stringify({ lit: Q.lit, sign: Q.sign, gate: Q.gate })); } catch (e){} };
   const bell = (f, at = 0, g0 = 0.12) => { const c = AU.ctx; if (!c || !AU.on || c.state !== 'running' || !AU.sfx) return; const t = c.currentTime + at; for (const [m, k] of [[1, 1], [2.01, 0.4], [3.02, 0.16]]){ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f * m; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(g0 * k, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0003, t + 1.6); o.connect(g); g.connect(AU.sfx); o.start(t); o.stop(t + 1.7); } };
+  Q.bell = bell;
   // lanterns
   QL.forEach((L, i) => { let c = [L.x, L.z, 0]; for (const [ix, iz, r] of ISLANDS) if (Math.hypot(L.x - ix, L.z - iz) < r + 1.5) c = [ix, iz, r]; L.cx = c[0]; L.cz = c[1]; L.rr = c[2] ? c[2] + 3.2 : 3.4; L.max = c[2] ? c[2] + 11 : 9; L.o0 = L.sp.material.opacity; L.p0 = L.pl.material.opacity;
     L.ring = new THREE.Mesh(new THREE.RingGeometry(L.rr - 0.09, L.rr + 0.09, 72), new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })); L.ring.rotation.x = -PI / 2; L.ring.position.set(L.cx, 0.03, L.cz); L.ring.renderOrder = 5; scene.add(L.ring);
@@ -1251,7 +1252,7 @@ const MAPC = { cw: 4, ready: false, open: false, dirty: true }, MW = WORLD.x1 - 
     const pin = (x, z, h0, col, r) => { const a = X(x), b = Z(z); c.save(); c.translate(a, b); c.rotate(-h0 + PI); c.beginPath(); c.moveTo(0, -r * 1.5); c.lineTo(r, r); c.lineTo(0, r * 0.45); c.lineTo(-r, r); c.closePath(); c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); c.fill(); c.restore(); };
     if (full){ c.textAlign = 'center'; const seenAt = (x, z) => { const i = Math.floor((x - WORLD.x0) / MAPC.cw), j = Math.floor((z - WORLD.z0) / MAPC.cw); return seen[i + j * nx] & 2; };
       for (const p of PLACES){ if (!found.has(p.name)) continue; const a = X(p.x), b = Z(p.z), big = p.k === 'town' || p.k === 'water'; if (a < -80 || a > w + 80 || b < -40 || b > h + 40 || (!big && s < 1.05)) continue; if (!big){ c.beginPath(); c.arc(a, b, 3.4, 0, TAU); c.fillStyle = p.k === 'ship' ? '#ffd27a' : '#ff9a5a'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#1a2440'; c.stroke(); } c.font = `${p.k === 'water' ? 'italic 600' : '700'} ${big ? 15 : 12}px Georgia, "Times New Roman", serif`; c.lineWidth = 3.5; c.strokeStyle = 'rgba(16,26,52,.82)'; c.strokeText(p.name, a, b - (big ? 0 : 9)); c.fillStyle = p.k === 'water' ? '#d8f4f2' : '#fff6e4'; c.fillText(p.name, a, b - (big ? 0 : 9)); }
-      QL.forEach((L, i) => { if (Q.gate || !seenAt(L.x, L.z)) return; c.beginPath(); c.arc(X(L.x), Z(L.z), 3.6, 0, TAU); c.fillStyle = Q.lit[i] ? '#ffc84a' : '#33406a'; c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#fff'; c.stroke(); }); }
+      QL.forEach((L, i) => { if (Q.gate || !seenAt(L.x, L.z)) return; c.beginPath(); c.arc(X(L.x), Z(L.z), 3.6, 0, TAU); c.fillStyle = Q.lit[i] ? '#ffc84a' : '#33406a'; c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#fff'; c.stroke(); }); if (Q.gate) RV.marks(c, X, Z, seenAt); }
     if (MP.on) pin(ot.x, ot.z, ot.h, '#7a3cc0', full ? 8 : 6); pin(sk.x, sk.z, sk.h, MP.who === 'piko' ? '#7a3cc0' : '#d0202a', full ? 9 : 6.5); };
   const mc = $('mini'), m2 = mc.getContext('2d'), D = Math.min(2, window.devicePixelRatio || 1); mc.width = mc.height = 84 * D; const mini = () => { if (!MAPC.open) paint(m2, 84, 84, D, sk.x, sk.z, 0.92, false); };
   const el = $('map'), cv = $('mapC'), c2 = cv.getContext('2d'), V = { x: 0, z: 0, s: 1, min: 0.5 };
@@ -1265,6 +1266,7 @@ const MAPC = { cw: 4, ready: false, open: false, dirty: true }, MW = WORLD.x1 - 
   cv.addEventListener('pointermove', e => { const p = tp.get(e.pointerId); if (!p) return; const q = [e.offsetX, e.offsetY]; if (tp.size === 1){ V.x -= (q[0] - p[0]) / V.s; V.z -= (q[1] - p[1]) / V.s; ask(); } else { const o = [...tp].find(([id]) => id !== e.pointerId)[1], a = Math.hypot(p[0] - o[0], p[1] - o[1]), b = Math.hypot(q[0] - o[0], q[1] - o[1]); if (a > 10) zoomAt((q[0] + o[0]) / 2, (q[1] + o[1]) / 2, b / a); } tp.set(e.pointerId, q); });
   for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => tp.delete(e.pointerId)); cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
 }
+/*@@river@@*/
 /* ---------- loop ---------- */
 function tick(dt){
   if (!(dt > 0)) return;
@@ -1272,14 +1274,14 @@ function tick(dt){
   const n = dt > 0.012 ? 2 : 1; for (let i = 0; i < n; i++){ physics(dt / n); }
   companion(dt);
   for (const p of parts){ if (!p.on) continue; p.life -= dt; if (p.life <= 0){ p.on = false; p.m.visible = false; continue; } const u = 1 - p.life / p.max; p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt); if (p.m.position.y < 0.04){ p.m.position.y = 0.04; p.v.set(0, 0, 0); } p.m.scale.setScalar(p.s * 2.4 * (1 + p.grow * u)); p.m.material.opacity = p.a * Math.min(1, (1 - u) * 2.5); }
-  pose(dt); trails(sk, tr, N); Q.tick(dt); folkTick(dt); wildlifeTick(dt); shipFade(dt); Talk.tick(dt); MAPC.tick(dt);
+  pose(dt); trails(sk, tr, N); Q.tick(dt); RV.tick(dt); folkTick(dt); wildlifeTick(dt); shipFade(dt); Talk.tick(dt); MAPC.tick(dt);
   if (MP.on && MP.last){ const p = MP.last, now = performance.now(), age = Math.min(0.3, (now - MP.at) / 1000), k = Math.min(1, dt * 12), f = p[6] | 0; let dh = p[4] - ot.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     ot.vx = p[2]; ot.vz = p[3]; ot.x += (p[0] + p[2] * age - ot.x) * k; ot.z += (p[1] + p[3] * age - ot.z) * k; ot.h += dh * k; ot.turnVel = p[5] || 0; ot.lat = p[7] || 0; ot.speed = Math.hypot(ot.vx, ot.vz);
     ot.pushing = !!(f & 1); ot.stop = !!(f & 2); ot.spin = f & 4 ? 1 : 0; ot.onSnow = !!(f & 8); ot.stopSide = f & 16 ? 1 : -1; if (ot.pushing) ot.stride += dt * CONFIG.strideHz * PI * (1.18 - 0.5 * Math.min(1, ot.speed / CONFIG.maxSpeed)); ot.spinTotal = 0;
     OT.g.visible = true; pose(dt, OT); trails(ot, OT.tr, OT.N);
     if (now - MP.at > 7000){ MP.on = false; OT.g.visible = false; toast('Lost touch with your friend'); } }
-  _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5 - 2.6 * townK); camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
-  { const near = inTown(sk.z, sk.x) ? CONFIG.townView : 0; townK += (near - townK) * Math.min(1, dt * 0.9); const want = (Talk.f ? 40 : 50 + 38 * Math.min(1, sk.speed / 8)) + townK * (Talk.f ? 14 : 26 - 18 * Math.min(1, sk.speed / 8)); camB += (want - camB) * Math.min(1, dt * (want < camB ? 0.9 : 1.5)); camD += (camB * ZOOMS[zoomI] - camD) * Math.min(1, dt * 7); }
+  _u.set(sk.x + sk.vx * CONFIG.camLead, 0, sk.z + sk.vz * CONFIG.camLead - 1.5 - 2.6 * townK); if (RV.look > .01){ _u.x += (RV.at[0] - _u.x) * RV.look * .72; _u.z += (RV.at[1] - _u.z) * RV.look * .72; } camFocus.lerp(_u, Math.min(1, dt * CONFIG.camFollow));
+  { const near = inTown(sk.z, sk.x) ? CONFIG.townView : 0; townK += (near - townK) * Math.min(1, dt * 0.9); const want = (Talk.f ? 40 : 50 + 38 * Math.min(1, sk.speed / 8)) + RV.look * (42 - 28 * Math.min(1, sk.speed / 8)) + townK * (Talk.f ? 14 : 26 - 18 * Math.min(1, sk.speed / 8)); camB += (want - camB) * Math.min(1, dt * (want < camB ? 0.9 : 1.5)); camD += (camB * ZOOMS[zoomI] - camD) * Math.min(1, dt * 7); }
   if (AU.ctx && AU.glide){ const t = AU.ctx.currentTime, on = AU.on ? 1 : 0, v = Math.min(1, sk.speed / CONFIG.maxSpeed), lat = Math.min(1, Math.abs(sk.lat || 0) / 2.5), sn = sk.onSnow ? 1 : 0;
     AU.glide.g.gain.setTargetAtTime(on * (v > 0.03 ? 0.012 + 0.075 * v * v : 0), t, 0.12); AU.glide.f.frequency.setTargetAtTime(sn ? 900 : 1700 + 2600 * v, t, 0.15); AU.wob.gain.setTargetAtTime(on * 0.05 * v, t, 0.2);
     AU.carve.g.gain.setTargetAtTime(on * 0.11 * lat * v * (1 - sn), t, 0.06); AU.carve.f.frequency.setTargetAtTime(3800 + 3000 * lat, t, 0.1); AU.rumble.g.gain.setTargetAtTime(on * 0.16 * v, t, 0.3);
@@ -1296,10 +1298,10 @@ const LIT = { a: [0xd0ccf6, 0x6c5c80, 0xffb486, 0x5c4f86, SKY], b: [0xe4eef8, 0x
 function skyTick(){ const k = clamp((-camFocus.z - 40) / 60, 0, 1); if (Math.abs(k - litK) < 0.004) return; litK = k; const m = (o, i) => o.copy(LIT.a[i]).lerp(LIT.b[i], k); m(hemi.color, 0); m(hemi.groundColor, 1); m(sun.color, 2); m(scene.fog.color, 3); m(scene.background, 4); hemi.intensity = 1.28 + 0.2 * k; sun.intensity = 1.6 - 0.15 * k; }
 function render(){ skyTick();
   flushTrails(); Talk.place(); { const Rx = 5 + viewD * 0.15 * Math.max(0.8, camera.aspect), Rz = 7 + viewD * 0.2; for (const m of NEARK){ const b = m.geometry.boundingSphere; m.visible = Math.abs(b.center.x - camFocus.x) < b.radius + Rx && Math.abs(b.center.z - camFocus.z) < b.radius + Rz; } }
-  if (lens){ postMat.uniforms.band.value += (CONFIG.focusBand * (Talk.f ? 2.6 : 1 + 0.9 * townK) - postMat.uniforms.band.value) * 0.12; camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
+  if (lens){ postMat.uniforms.band.value += (CONFIG.focusBand * (Talk.f ? 2.6 : 1 + 0.9 * townK + 9 * RV.look) - postMat.uniforms.band.value) * 0.12; camera.updateMatrixWorld(); _t.set(sk.x, 0.9, sk.z).applyMatrix4(camera.matrixWorldInverse); const fu = postMat.uniforms.focus; fu.value += (-_t.z - fu.value) * 0.2; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
   else renderer.render(scene, camera);
 }
-api = window.__ip = { Q, QL, MP, ot, OT, CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = camB * ZOOMS[i]; }, FOLK, Talk, MAPC, PLACES, SHIPS, MANSIONS, HOUSES, camFocus, WORLD, FIG, NEARK, halos: null, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
+api = window.__ip = { Q, QL, RV, MP, ot, OT, CONFIG, sk, input: null, manual: false, hardStop, reset: resetSkater, lakeR, iceD, world: api_world, obstacles, camera, scene, renderer, audio: AU, pg, startSpin, model: false, set zoom(i){ zoomI = i; camD = camB * ZOOMS[i]; }, FOLK, Talk, MAPC, PLACES, SHIPS, MANSIONS, HOUSES, camFocus, WORLD, FIG, NEARK, halos: null, set lens(v){ lens = v; }, get trail(){ return trI; }, get parts(){ return parts.filter(p => p.on).length; },
   sim(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); },
   step(sec, input){ this.manual = true; this.input = input || { throttle: 0 }; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) tick(1 / 60); render(); } };
 let slow = 0, last = performance.now(), fAcc = 0, fN = 0, fps = 0;
@@ -1312,7 +1314,7 @@ function frame(now){
 
 /* ---------- buttons and the tuning panel ---------- */
 const SHARE_URL = 'https://khalifa.games/freya/';
-function toast(msg, ms = 2600){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms); }
+function toast(msg, ms = 2600, keep = 0){ const now = performance.now(), hold = (toast.hold || 0) - now; if (!keep && hold > 0){ clearTimeout(toast.q); toast.q = setTimeout(() => toast(msg, ms), hold + 60); return; } if (keep) toast.hold = now + keep; const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms); }
 $('bShare').onclick = async () => { // the phone's own share sheet where there is one; otherwise copy the link; otherwise show it
   try { if (navigator.share){ await navigator.share({ title: document.title, text: 'Skate a frozen lake, a river and a town of canals with one thumb.', url: SHARE_URL }); return; } } catch (e){ if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(SHARE_URL); toast('Link copied: ' + SHARE_URL); } catch (e){ toast(SHARE_URL, 9000); } };
