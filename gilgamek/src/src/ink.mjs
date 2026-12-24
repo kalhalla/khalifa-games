@@ -22,8 +22,9 @@ const vert=`
  attribute vec4 flow;
  varying vec4 W;
  #endif
+ //HEAD
  void main(){
- vec3 lin=max(color.rgb,vec3(0.));
+ vec3 lin=max(color.rgb,vec3(0.)),pos=position,nor=normal;
  #ifdef USE_INSTANCING
  mat4 mm=modelMatrix*instanceMatrix;
  // livery: repaint only the ochre armour, as the prototype did per vertex
@@ -35,8 +36,9 @@ const vert=`
  mat4 mm=modelMatrix;
  flashI=0.;
  #endif
- vec4 wp=mm*vec4(position,1.);
- P=wp.xyz;N=mat3(mm)*normal;
+ //BODY
+ vec4 wp=mm*vec4(pos,1.);
+ P=wp.xyz;N=mat3(mm)*nor;
  C=pow(lin,vec3(.45454545));
  V=position;
  #if TYPE==3
@@ -175,6 +177,14 @@ export function ink(renderer,world,camera){
  function paint(type=0){
  return new T.ShaderMaterial({vertexShader:vert,fragmentShader:frag,vertexColors:true,defines:{TYPE:type},uniforms:{
  sun:{value:lightDir},toLight:{value:matrix},depthMap:{value:shadow.depthTexture},hit:{value:0},studio,haze:env.haze,span:env.span,...(type===3?{noiseMap:{value:noiseTexture()},paintMap:{value:null},paintArea:{value:new T.Vector4(1,1,0,0)}}:{})}})}
+ // A paint whose vertices are moved in the shader. head: GLSL before main (uniforms, attributes, functions). body: GLSL that may
+ // change pos and nor (before the matrix), mm (the matrix to the world), lin (linear colour) and flashI (0-1 hit flash).
+ // o.instanced: the livery of instance attribute tone is applied as for any instanced mesh. Use hook(mesh) so its shadow moves too.
+ function paintWith({head='',body='',uniforms={},defines={}}){
+ const m=paint(0);m.vertexShader=vert.replace('//HEAD',()=>head).replace('//BODY',()=>body);Object.assign(m.uniforms,uniforms);Object.assign(m.defines,defines)
+ const d=new T.ShaderMaterial({vertexShader:m.vertexShader,fragmentShader:'void main(){gl_FragColor=vec4(1.);}',vertexColors:true,defines:m.defines,uniforms:m.uniforms});m.userData.depth=d;return m}
+ // meshes on layer 2 cast their shadow with their own moving vertices; everything else casts it from layer 1
+ const hooked=new Set();const hook=mesh=>{hooked.add(mesh);mesh.layers.disable(1);mesh.layers.enable(2);return mesh},unhook=mesh=>hooked.delete(mesh)
  let sand=paint(1),rock=paint(2)
  let sky=new T.Mesh(new T.SphereGeometry(264,40,22),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{studio},vertexShader:`
  varying vec3 D;
@@ -251,8 +261,9 @@ export function ink(renderer,world,camera){
  lightcam.position.copy(pt).addScaledVector(lightDir,span*1.417);lightcam.lookAt(pt);lightcam.updateMatrixWorld()
  matrix.multiplyMatrices(lightcam.projectionMatrix,lightcam.matrixWorldInverse)
  world.overrideMaterial=depth;renderer.setRenderTarget(shadow);renderer.render(world,lightcam);world.overrideMaterial=null
+ if(hooked.size){let any=false;for(const m of hooked){m.userData.paint=m.material;m.material=m.material.userData.depth;any=any||m.visible}lightcam.layers.set(2);renderer.autoClear=false;if(any)renderer.render(world,lightcam);renderer.autoClear=true;lightcam.layers.set(1);for(const m of hooked)m.material=m.userData.paint}
  renderer.setRenderTarget(pass);renderer.render(world,camera)
  renderer.setRenderTarget(null);renderer.render(screen,ortho)
  }
- return {sand,rock,paint,frame,size,env}
+ return {sand,rock,paint,paintWith,hook,unhook,frame,size,env}
 }

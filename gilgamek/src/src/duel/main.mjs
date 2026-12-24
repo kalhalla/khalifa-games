@@ -1,6 +1,7 @@
 // Mars duel, link test. One player sets a defence and sends a link; the other attacks it for three minutes
 // and sends the result back. Nothing is stored on a server: the plan, the result and the orders ride in the link.
-import {createBattle,step,fixPlan,F,STANCES,DEFAULT_PLAN,LAYOUTS,MESAS,BASES} from './sim.mjs'
+import {createBattle,step,fixPlan,F,STANCES,DEFAULT_PLAN,LAYOUTS,MESAS,BASES,RIFLES,VEH} from './sim.mjs'
+import {hurt,hurtWork} from './sim.mjs'
 import {createView} from './view.mjs'
 import {createSound} from '../sound.mjs'
 import {createGlobe} from './globe.mjs'
@@ -27,11 +28,13 @@ function go(n,m){scene=n;if(m)mode=m;document.body.dataset.scene=n;document.body
 function setPaused(v){paused=v;document.body.dataset.paused=v?'1':'0'}
 const mine=()=>mode==='setup'?1:0
 const label=c=>c.kind==='marine'?String(c.idx+1):c.name
-const GLYPH={Meks:'M',Armour:'T',Artillery:'A',Drones:'D',Aerostats:'B',Rovers:'R'},short=c=>c.kind==='marine'?String(c.idx+1):GLYPH[byId[c.kind].type]+(byId[c.kind].n>1?'×'+byId[c.kind].n:'')
-const names=p=>p.map(i=>(FLEET[i].n>1?FLEET[i].n+' ':'')+FLEET[i].name).join(', ')
+const GLYPH={Meks:'M',Armour:'T',Artillery:'A',Drones:'D',Aerostats:'B',Rovers:'R'},short=c=>c.kind==='marine'?String(c.idx+1):GLYPH[byId[c.kind].type]+'×'+byId[c.kind].n*VEH
+const names=p=>p.map(i=>(FLEET[i].n*VEH>1?FLEET[i].n*VEH+' ':'')+FLEET[i].name).join(', ')
 function fresh(o,lookX){
- s=createBattle(o);if(s.layout!==shown){shown=s.layout;view.setLayout()}view.clearVehicles();sel.clear();clock=0;acc=0;speed=1;$('speed').textContent='×1'
- $('tags').innerHTML='';tags.clear();chips()
+ s=createBattle(o);if(s.layout!==shown){shown=s.layout;view.setLayout()}else view.mend();view.clearVehicles();sel.clear();clock=0;acc=0;speed=1;$('speed').textContent='×1'
+ $('tags').innerHTML='';tags.clear();barks.length=0;chips()
+ // unpack this battle's vehicles one at a time while the words are on screen, so the first shots don't stutter
+ {const want=[...new Set(s.units.map(u=>byId[u.type]?.i).filter(i=>i!=null))],own=s;const next=()=>{if(s!==own||!want.length)return;view.fleet.model?.(want.shift());setTimeout(next,30)};if(!capture)setTimeout(next,60)}
  if(lookX!=null){view.look.x=lookX;view.look.y=0;view.look.d=view.portrait?128:96;view.clamp()}
  drawMapBase()
 }
@@ -63,7 +66,7 @@ function pick(id){
 function stanceButtons(){const id=[...sel][0],c=id!=null?s.cohorts[id]:null;for(const b of $('stances').children)b.classList.toggle('on',!!c&&c.stance===+b.dataset.k)}
 function tip(){
  const t=$('tip');if(!s)return
- t.textContent=mode==='setup'?(sel.size?'Tap the ground behind the dotted line to place this squad. Then give it a standing order.':'Tap a squad, then tap the ground to place it. Hold stays in cover unless the beacon is shelled from out of reach. Counter waits, then charges. Hunt goes straight out.')
+ t.textContent=mode==='setup'?(sel.size?'Tap the ground behind the dotted line to place this squad. Then give it a standing order.':'Tap a squad, then tap the ground to place it. Hold digs in, and shifts only to protect the beacon. Counter waits, then charges. Hunt goes straight out.')
   :mode==='attack'?(sel.size?'Tap the ground to send them. Tap a red banner to attack that squad. Hold digs in behind rocks.':'Tap a squad card or banner, then tap the ground. Destroy the beacon or every defender.')
   :mode==='test'?'The computer is attacking your defence.':mode==='replay'?'Replay of the battle.':''
 }
@@ -72,8 +75,11 @@ function toast(msg){$('toast').textContent=msg;$('toast').classList.add('on');to
 function give(kind,x,y,chase=-1){
  if(mode!=='attack'||scene!=='battle'||paused||!sel.size||s.result)return
  const ids=[...sel].filter(id=>s.cohorts[id].alive&&s.cohorts[id].team===0);if(!ids.length)return
- for(const id of ids){
-  const o={tick:s.tick,cid:id,kind,x:kind==='advance'?Math.round(x):null,y:kind==='advance'?Math.round(y):null,chase}
+ // several squads sent to one spot line up abreast of it, in the order they already stand, instead of piling in
+ if(ids.length>1)ids.sort((a,b)=>s.cohorts[a].my-s.cohorts[b].my)
+ const gap=Math.min(24,(F.H-28)/ids.length),edge=F.H/2-10,mid=ids.length>1&&chase<0&&y!=null?Math.max(-edge+gap*(ids.length-1)/2,Math.min(edge-gap*(ids.length-1)/2,y)):y
+ for(const [k,id] of ids.entries()){
+  const yy=ids.length>1&&chase<0?mid+(k-(ids.length-1)/2)*gap:y,o={tick:s.tick,cid:id,kind,x:kind==='advance'?Math.round(x):null,y:kind==='advance'?Math.round(yy):null,chase}
   if(!logOrder(log,s,id,kind,o.x,o.y,chase))log.full=true
   applyOrder(s,o)}
  sound.play(kind==='retreat'?'dash':'go')
@@ -124,7 +130,7 @@ function hangarUI(jump){
  const cl=$('hclass');cl.innerHTML='';for(const [k,C] of Object.entries(CLASSES)){const b=el('button',k===v.type?'on':'',C.label);b.onclick=()=>{choose(FLEET.find(x=>x.type===k).i,true)};cl.append(b)}
  const li=$('hlist'),keep=li.scrollLeft;li.innerHTML='';for(const x of FLEET.filter(x=>x.type===v.type)){const b=el('button',x.i===v.i?'on':'',x.name);b.onclick=()=>choose(x.i);li.append(b);if(x.i===v.i&&jump)requestAnimationFrame(()=>{li.scrollLeft=b.offsetLeft-li.clientWidth/2+b.offsetWidth/2})}
  li.scrollLeft=keep
- $('hname').innerHTML=`${v.name} <em>${v.n>1?v.n+' in the squad':'alone'}</em>`;$('hrole').textContent=v.role;$('htext').textContent=v.text+(v.air?' Flies over cliffs.':v.lob&&v.tool!=='rocket'?' Fires over cliffs.':'')
+ $('hname').innerHTML=`${v.name} <em>${v.n*VEH} in the squad</em>`;$('hrole').textContent=v.role;$('htext').textContent=v.text+(v.air?' Flies over cliffs.':v.lob&&v.tool!=='rocket'?' Fires over cliffs.':'')
  const bar=(n,x)=>`<div><span>${n}</span><i style="--v:${Math.max(.06,Math.min(1,x)).toFixed(2)}"></i></div>`
  $('hstats').innerHTML=bar('Armour',v.hp*v.n/330)+bar('Fire',v.dmg/v.fire*v.n*(v.splash?1.6:1)/40)+bar('Range',v.range/44)+bar('Speed',v.speed/10)
 }
@@ -144,7 +150,7 @@ function brief(){
  mode='brief';fresh({seed:duel.s,plan:duel.c,layout:dlay(),def:duel.f,att:picks[0]},88)
  const own=!duel.practice&&store.get('mine',[]).includes(duel.s)
  sheet({title:(duel.practice?'The computer':duel.n)+' holds '+REGIONS[duel.t].name,sub:PLACES[dlay()]+' · take the beacon in '+mmss(F.TIME),name:true,
-  lines:[...(own?['This is your own defence. Send the link to someone, or attack it yourself.']:[]),'Against you: 24 marines, '+names(duel.f)+'.','You bring: 30 marines, '+names(picks[0])+'.','Tap a squad card, then the ground to send it, or a red banner to attack that squad. Destroy the beacon or every defender. Tap the small map to jump there.'],
+  lines:[...(own?['This is your own defence. Send the link to someone, or attack it yourself.']:[]),'Against you: '+RIFLES[1]*3+' marines, '+names(duel.f)+'.','You bring: '+RIFLES[0]*3+' marines, '+names(picks[0])+'.','Tap a squad card, then the ground to send it, or a red banner to attack that squad. Destroy the beacon or every defender. Tap the small map to jump there.'],
   buttons:[['Attack',attack],['Choose vehicles',()=>openHangar(0,brief),1],...(duel.practice?[['Back',home,1]]:[])]})
 }
 function attack(){
@@ -197,6 +203,7 @@ function hud(){
   t.e.classList.toggle('sel',sel.has(c.id));t.e.classList.toggle('broken',c.broken)
   const st=setupMode&&c.team?STANCES[c.stance]:'';if(t.st.textContent!==st){t.st.textContent=st;t.st.style.display=st?'':'none'}
  }
+ drawBarks()
  let t=tags.get('b');const b=s.bases[1]
  if(!t){const e=el('div','tag base',`<b>Beacon</b><div class="bar"><i></i></div>`);e.style.setProperty('--c','#ff5a4a');tb.append(e);t={e,i:e.querySelector('i')};tags.set('b',t)}
  const [x,y,ok]=view.screen(b.x,b.y,15);t.e.style.display=ok?'':'none';t.e.style.transform=`translate(${x.toFixed(1)}px,${(y-22).toFixed(1)}px)`;t.i.style.transform=`scaleX(${b.hp/b.maxHp})`
@@ -207,11 +214,17 @@ function hud(){
  const leftT=Math.max(0,F.TIME-s.time);$('clock').textContent=mmss(Math.ceil(leftT));$('clock').classList.toggle('low',leftT<30)
  if(performance.now()>toastT)$('toast').classList.remove('on')
 }
+// a word over a soldier's head when he acts on his own
+const barks=[]
+function bark(e){const u=s.units[e.id];if(!u||barks.length>4||Math.hypot(u.x-view.look.x,u.y-view.look.y)>view.look.d*.7||view.look.d>210)return;const q=el('div','bark'+(u.team?' e':''));q.textContent=String(e.word).slice(0,18);$('tags').append(q);barks.push({q,u,t:clock})}
+function drawBarks(){for(let i=barks.length-1;i>=0;i--){const b=barks[i],a=clock-b.t;if(a>1.3||a<0||!b.u.alive){b.q.remove();barks.splice(i,1);continue}const [x,y,ok]=view.screen(b.u.x,b.u.y,4.6);b.q.style.display=ok?'':'none';b.q.style.transform=`translate(${x.toFixed(1)}px,${(y-14-a*8).toFixed(1)}px) translate(-50%,-100%)`;b.q.style.opacity=a>1?(1.3-a)/.3:1}}
 function consume(){
  view.events(s.events,clock,sel,s)
  for(const e of s.events){
-  if(e.type==='fire'){if(fireBudget>0){const d=Math.hypot(e.x-view.look.x,e.y-view.look.y);if(d<view.look.d*.8){fireBudget--;sound.play('fire',.55+e.k*.35)}}}
+  if(e.type==='bark')bark(e)
+  else if(e.type==='fire'){if(fireBudget>0){const d=Math.hypot(e.x-view.look.x,e.y-view.look.y);if(d<view.look.d*.8){fireBudget--;sound.play('fire',.55+e.k*.35)}}}
   else if(e.type==='death'){const d=Math.hypot(e.x-view.look.x,e.y-view.look.y);if(d<view.look.d)sound.play('boom',.35+.2*e.k)}
+  else if(e.type==='collapse'){const d=Math.hypot(e.x-view.look.x,e.y-view.look.y);if(d<view.look.d*1.6)sound.play('boom',e.fuel?1:.8)}
   else if(e.type==='broken'){const c=s.cohorts[e.c];toast(c.name+(c.team?' breaks and runs':' is broken. Falling back'))}
   else if(e.type==='result'){const r=e.result;setTimeout(()=>{if(s.result===r)finished(r)},capture?0:1400)}
  }
@@ -258,6 +271,7 @@ function bind(){
  addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;held.add(e.code);if(scene==='battle'&&(e.code==='Escape'||e.code==='KeyP'))setPaused(!paused)})
  addEventListener('keyup',e=>held.delete(e.code));addEventListener('blur',()=>held.clear())
  mapC.addEventListener('pointerdown',e=>{e.stopPropagation();mapC.setPointerCapture(e.pointerId);mapC.on=1;mapGo(e)});mapC.addEventListener('pointermove',e=>{if(mapC.on)mapGo(e)});for(const n of ['pointerup','pointercancel'])mapC.addEventListener(n,()=>{mapC.on=0})
+ $('oall').onclick=()=>{const own=s.cohorts.filter(c=>c.team===0&&c.alive);if(sel.size>=own.length)sel.clear();else for(const c of own)sel.add(c.id);sound.play('ui');tip()}
  $('ohold').onclick=()=>give('hold');$('oback').onclick=()=>give('retreat')
  for(const b of $('stances').children)b.onclick=()=>{const id=[...sel][0];if(id==null){toast('Tap a squad first');return}const c=s.cohorts[id];plan[c.idx][2]=+b.dataset.k;replan(id)}
  $('btest').onclick=testDefence;$('blink').onclick=getLink;$('bhome').onclick=home;$('bveh').onclick=()=>openHangar(1,backToSetup);$('hdone').onclick=closeHangar
@@ -269,5 +283,5 @@ function bind(){
  addEventListener('hashchange',()=>location.reload())
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&scene==='battle'&&!s.result)setPaused(true)});addEventListener('contextmenu',e=>e.preventDefault())
 }
-window.gm={get s(){return s},get view(){return view},get scene(){return scene},get mode(){return mode},get outcome(){return outcome},get duel(){return duel},sel,urlFor,
+window.gm={hurt,hurtWork,get s(){return s},get view(){return view},get scene(){return scene},get mode(){return mode},get outcome(){return outcome},get duel(){return duel},sel,urlFor,
  run(n){for(let i=0;i<n&&!s.result;i++)tick()},draw(){view.frame(s,clock,1/60,1,sel);hud()},give,pick,place,setup,attack,watch,testDefence,home,pickRegion,get globe(){return globe},drawGlobe(){globe.frame(.016)},openHangar,choose,drawHangar(dt=.016){hangar.frame(dt)},picks,fresh}

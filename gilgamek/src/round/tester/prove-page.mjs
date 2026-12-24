@@ -1,0 +1,16 @@
+// The same for the page part: two broken copies, judged by page.sh.   node round/tester/prove-page.mjs <good copy>
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+const here=path.dirname(fileURLToPath(import.meta.url)),good=path.resolve(process.argv[2]),want=process.argv.slice(3),root=fs.mkdtempSync(path.join(os.tmpdir(),'mars-broken-page-'));let bad=0
+const mk=(n,edits)=>{const d=path.join(root,n);fs.mkdirSync(d);fs.cpSync(path.join(good,'src'),path.join(d,'src'),{recursive:true});for(const f of ['node_modules','assets','build.mjs','THREE-LICENSE.txt','package.json'])fs.symlinkSync(fs.realpathSync(path.join(good,f)),path.join(d,f));for(const [file,a,b] of edits){const f=path.join(d,'src/duel',file),s=fs.readFileSync(f,'utf8');if(!s.includes(a))console.log('  (not in this copy: '+a.slice(0,50)+')');fs.writeFileSync(f,s.replace(a,()=>b))}return d}
+const run=(n,edits,stages,says,env={})=>{if(want.length&&!want.includes(n))return;const d=mk(n,edits),r=spawnSync(path.join(here,'page.sh'),[d,path.join(root,n+'-out'),...stages],{encoding:'utf8',timeout:560000,env:{...process.env,...env}});for(const [what,re] of says){const m=re.exec(r.stdout);if(!m)bad++;console.log(what.padEnd(22),m?'caught  '+m[0].slice(0,190).replace(/\s+/g,' '):'MISSED')}if(says.some(s=>!s[1].test(r.stdout)))console.log(r.stdout.slice(0,2500),r.stderr.slice(-300))}
+run('ui',[['main.mjs',"function finished(r){","function finished(r){return;"],['main.mjs',"$('pause').onclick=()=>setPaused(true)","$('pause').onclick=()=>{document.body.dataset.paused='1'}"],['main.mjs',"function closeHangar(){","function closeHangar(){throw new Error('hangar door jammed');"],['style.css',"#speed,#pause{width:38px;height:36px","#speed,#pause{width:20px;height:16px"],
+ ['structures.mjs',"g=mergeGeometries(list);g.userData={pieces}","g=mergeGeometries(list);g.scale(1,6,1);g.userData={pieces}"]],['screens','hidden'],
+ [['no result sheet',/finish: no result sheet[^\n]*/],['pause does not pause',/the battle goes on while paused/],['page error',/page error, screens[^\n]*jammed/],['tiny button',/pause "II" is only 20x16[^\n]*/],['hidden units',/living units on screen are hidden[^\n]*|hidden by a building or cliff[^\n]*/]])
+run('draw',[['boom.mjs',"begin(now,cam,look){t=now}","begin(now,cam,look){t=now;for(let i=0;i<200;i++)F3.blob(cam.position.clone().setY(1),1,1,.1)}"],['view.mjs',"  paper.frame(c,false,","  if(s.time>30)renderer.setClearColor(0),world.visible=false;paper.frame(c,false,"],['view.mjs',"tracers=new T.InstancedMesh(tracerG,new T.MeshBasicMaterial({color:0xffffff})","tracers=new T.InstancedMesh(tracerG,new T.ShaderMaterial({vertexShader:'void main(){gl_Position=oops;}',fragmentShader:'void main(){}'})"]],['places'],
+ [['shader error',/page error, places[^\n]*hader[^\n]*/],['over the ceiling',/over the ceiling of[^\n]*/],['cut off',/places: started, did not finish[^\n]*/]],{STAGE_LIMIT:'45'})
+run('build',[['hud.mjs','','']].slice(1).concat([['hangar.mjs',"export function createHangar","export function createHangar("]]),['screens'],[['does not build',/it does not build[^]{0,150}/]])
+console.log(bad?bad+' MISSED':'every break was caught','in',root)

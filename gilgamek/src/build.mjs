@@ -10,7 +10,7 @@ const glb=b64('assets/M34.glb'),licence=fs.readFileSync('THREE-LICENSE.txt','utf
 const duelData=()=>'window.FLEETP='+fs.readFileSync('assets/fleet-pack.json','utf8')+';window.FLEETB="'+b64('assets/fleet.bin')+'";window.POSES='+fs.readFileSync('assets/marine-poses.json','utf8')+';window.MARS=["data:image/jpeg;base64,'+b64('assets/mars-color.jpg')+'","data:image/jpeg;base64,'+b64('assets/mars-relief.jpg')+'"];'
 fs.mkdirSync('dist',{recursive:true})
 for(const [entry,html,css,out] of [['src/main.mjs','src/main.html','src/style.css','dist/index.html'],['src/front/main.mjs','src/front/main.html','src/front/style.css','dist/front.html'],['src/duel/main.mjs','src/duel/main.html','src/duel/style.css','dist/duel.html']]){
- if(!fs.existsSync(entry))continue
+ if(!fs.existsSync(entry)||process.argv[2]&&!out.includes(process.argv[2]))continue
  const r=await build({entryPoints:[entry],bundle:true,write:false,minify:true,format:'iife',target:'es2020',legalComments:'none'})
  const page=fs.readFileSync(html,'utf8')
   .replace('<!--STYLE-->',()=>'<style>\n'+fonts+'\n'+fs.readFileSync(css,'utf8')+'</style>')

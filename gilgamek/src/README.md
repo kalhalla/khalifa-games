@@ -86,3 +86,13 @@ Balance is rough. Over six seeded battles the computer general won four.
 ## Art reference
 
 The visual starting point was the supplied *TANKHEAD* cover by Emerson Tung. The model is newly constructed geometry; the reference image is not in this project.
+
+## Mars Wars: the agent round of 24 December 2026
+Five makers and a tester, one owner a file. The brief they shared is `round/BRIEF.md`.
+- `src/duel/sim.mjs` is the field and the shooting, `brain.mjs` decides where everyone goes (fire teams, dives, first aid, flanks, generals). Levers are in `F`: GRIT sets the balance (higher is harder on the attacker), LANE how far fire teams spread, BASE_HP the beacon.
+- `places.mjs` holds six battlefields as plain data; `round/ground-tools/gen.mjs` can solve them again.
+- `structures.mjs` and `structures2.mjs` build every building from its seed, and its ruin. `boom.mjs` is every explosion, fire and smoke, drawn on the GPU. `vehicles.mjs` and `marine.mjs` draw a whole army in a handful of draw calls.
+- Buildings have strength and fuel (`KIND` in places.mjs). When one falls its footprint turns to low rubble and routes open.
+- Links are version 4.
+
+Tools: `round/build.sh` builds the page. `round/shot.sh` takes pictures from the game camera (needs puppeteer-core in /tmp/pp and Chrome). `node round/tester/rules.mjs .` tests the rules in about a minute; `round/tester/page.sh . <out folder>` tests the page. `node tools/regions-balance.mjs 12 GRIT=.95` plays the ten regions.

@@ -4,12 +4,13 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {slab} from '../world.mjs'
 import {ink} from '../ink.mjs'
 import {createFx} from '../fx.mjs'
+import {createBoom} from './boom.mjs'
 import {F,TYPES,MESAS,COVER,BASES,LAYOUTS,layout} from './sim.mjs'
 import {AURA_R} from './fleet.mjs'
 import {buildTerrain,groundAt,clearance} from './terrain.mjs'
 import {createKit} from './structures.mjs'
 import {paintGround,MARGIN} from './groundmap.mjs'
-import {createMarines,NRUN,IDLE,CROUCH,AIM,RUN} from './marine.mjs'
+import {createMarines,NRUN,IDLE,CROUCH,AIM,RUN,PRONE,THROW,DOWN,DRAG} from './marine.mjs'
 import {openFleet,createVehicles} from './vehicles.mjs'
 const {sin,cos,atan2,min,max,abs,exp,hypot,PI,floor,sqrt}=Math
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),sat=x=>min(1,max(x,0)),wrap=a=>atan2(sin(a),cos(a))
@@ -20,12 +21,12 @@ const MAXU=320,TONE=[[.07,.62,.54],[.92,.1,.05]],BURNT=[.17,.14,.14],WHITE=[1,1,
 const airH=(T0,x,y)=>T0.air?max(T0.air,clearance(x,y)+1.5):0
 // where a unit's shot leaves it and where it is hit
 const gunH=u=>{const Ty=TYPES[u.type];return Ty.marine?2:airH(Ty,u.x,u.y)+(Ty.air?2.6:Ty.h*.58)},bodyH=u=>{const Ty=TYPES[u.type];return Ty.marine?1.6:airH(Ty,u.x,u.y)+(Ty.air?3:Ty.h*.42)}
-let seedR=4411;const rr=()=>((seedR=Math.imul(1664525,seedR)+1013904223>>>0)/4294967296)
+let beaconN=-1,seedR=4411;const rr=()=>((seedR=Math.imul(1664525,seedR)+1013904223>>>0)/4294967296)
 
 export function createView(fleetPack,fleetBuffer,poses,onReady){
  const renderer=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:location.search.includes('capture')})
  document.body.prepend(renderer.domElement)
- const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,6,900);let rock=null,ground0=null,buildField=null,built=[],paintTex=null
+ const world=new T.Scene(),cam=new T.PerspectiveCamera(40,1,6,900);let rock=null,ground0=null,buildField=null,tiles=[],works=[],fallen=[],paintTex=null
  // --- blowing things apart. Everything here is a pure function of the unit and the time since it died, so a replay looks the same.
  const GRAV=5,hash=v=>{const q=sin(v*127.1+311.7)*43758.5453;return q-floor(q)},MU=new T.Matrix4(),RB=new T.Matrix4(),AX=new T.Vector3(),PB=new T.Vector3();let ground=0
  // throw one rigid part of a dead Mek: up and away from the blast, spinning, then lying where it lands
@@ -40,26 +41,26 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
  }
  const paper=ink(renderer,world,cam)
  paper.env.haze.value.set(150,.0009);paper.env.clip.value.set(6,900);paper.env.fade.value.set(240,620)
- const F3=createFx(world,fground),sandMat=paper.paint(3),mat=paper.paint()
- let portrait=false,quality=1,shake=0
+ const F3=createFx(world,fground),sandMat=paper.paint(3),mat=paper.paint(),boom=createBoom(world,fground,paper,F3)
+ let portrait=false,quality=1,shake=0,fell=null,mend=null,boomShake=0
  const look={x:0,y:0,d:150}
  // --- land
  ;(()=>{
   const C=c=>new T.Color(c)
   buildField=()=>{
   if(rock){world.remove(rock);rock.geometry.dispose()}if(ground0){world.remove(ground0);ground0.dispose()}
-  for(const m of built){world.remove(m);m.geometry.dispose()}built=[]
+  for(const t of tiles)for(const m of [t.near,t.far,t.rubble])if(m){world.remove(m);m.geometry.dispose()}tiles=[];works=[];fallen=[]
   const L=LAYOUTS[layout()],P=L.place,kit=createKit(311+layout()*7919);seedR=4411+layout()*97
   ground0=buildTerrain(sandMat,P);world.add(ground0)
   // the painted ground
   if(!paintTex){paintTex=new T.CanvasTexture(paintGround(P,L.flip));paintTex.flipY=false;paintTex.premultiplyAlpha=true;paintTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());sandMat.uniforms.paintMap.value=paintTex;sandMat.uniforms.paintArea.value.set(F.W/2+MARGIN,F.H/2+MARGIN,1,0)}
   else{paintGround(P,L.flip,paintTex.image);paintTex.needsUpdate=true}
-  const list=[],works=new Map()
+  const list=[],plots=new Map()
   const add=(g,col,x,y,z)=>{g=g.toNonIndexed();g.deleteAttribute('uv');const cs=[],k=C(col);for(let i=0;i<g.attributes.position.count;i++)cs.push(k.r,k.g,k.b);g.setAttribute('color',new T.Float32BufferAttribute(cs,3));g.translate(x,y,z);list.push(g)}
   // stand a piece on the field, turned rot degrees from the line to the beacon; pieces are gathered into tiles so far ones can be skipped
-  const stand=(g,x,y,rot,h=0)=>{const a=rot*PI/180,b=FW(x,y,h),m=new T.Matrix4().makeBasis(V(-sin(a),0,-cos(a)),V(0,1,0),V(cos(a),0,-sin(a))).setPosition(b);g.applyMatrix4(m);const key=floor((x+F.W/2)/58)+':'+floor((y+F.H/2)/54);if(!works.has(key))works.set(key,[]);works.get(key).push(g)}
+  const stand=(g,x,y,rot,h=0,id=-1)=>{const a=rot*PI/180,b=FW(x,y,h),m=new T.Matrix4().makeBasis(V(-sin(a),0,-cos(a)),V(0,1,0),V(cos(a),0,-sin(a))).setPosition(b);const own=id>=0?g.clone():null;g.applyMatrix4(m);const key=floor((x+F.W/2)/58)+':'+floor((y+F.H/2)/54);if(!plots.has(key))plots.set(key,[]);plots.get(key).push({g,id,own,m,pieces:g.userData.pieces||[[0,g.attributes.position.count,0]]})}
   const sg=L.flip?-1:1
-  for(const [k,x,y,rot] of P.build)stand(kit.make(k),x,y*sg,rot*sg)
+  P.build.forEach(([k,x,y,rot],i)=>stand(kit.make(k,i*37+layout()*1009+5),x,y*sg,rot*sg,0,i))
   stand(kit.beacon(),BASES[1].x,0,0)
   // street lamps along the roads
   for(const R of P.roads)for(let i=1;i<R.length;i++){const [ax,ay]=R[i-1],[bx,by]=R[i],d=hypot(bx-ax,by-ay),n=floor(d/24);for(let k=0;k<n;k++){const u=(k+.5)/n,side=k%2?1:-1,x=ax+(bx-ax)*u-(by-ay)/d*5.6*side,y=(ay+(by-ay)*u+(bx-ax)/d*5.6*side)*sg;if(abs(x)<F.W/2&&!MESAS.some(([a,b,r])=>hypot(x-a,y-b)<r+.5)&&hypot(x-BASES[1].x,y)>14)stand(kit.lamp(),x,y,Math.atan2((by-ay)*sg,bx-ax)*180/PI+(side*sg>0?90:-90)+180)}}
@@ -78,38 +79,61 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
     const b=FW(x,y),w=.35+rr()*rr()*1.5,h=w*(.8+rr()*.7);list.push(slab([[b.y-.4,w*1.15,w*1.1,.7],[b.y+h*.55,w,w*.95,1],[b.y+h,w*.55,w*.6,1.25]],b.x,b.z,C(rr()>.4?0xb8693a:0xd59a68),6))}}
   // loose stones scattered on the open sand
   for(let i=0;i<150;i++){const x=(rr()-.5)*F.W*1.05,y=(rr()-.5)*F.H*1.05,w=.18+rr()*rr()*.8;if(P.roads.some(R=>R.some(([a,b])=>hypot(x-a,y-b*sg)<9)))continue;const b=FW(x,y);list.push(slab([[b.y-.2,w*1.2,w,.7],[b.y+w*.8,w*.7,w*.8,1.2]],b.x,b.z,C(rr()>.5?0xb8794e:0x9c6040),5))}
-  for(let i=0;i<=24;i++)for(const s of [-1,1]){const b=FW(-F.W/2+i*F.W/24,s*(F.H/2+3));add(new T.CylinderGeometry(.5,.8,2,6),0x463b49,b.x,b.y+1,b.z);add(new T.CylinderGeometry(.4,.4,1.6,6),i%2?0xf4dab2:0xb33120,b.x,b.y+2.8,b.z)}
+  for(let i=0;i<=24;i++)for(const s of [-1,1]){if(rr()<.45)continue;const b=FW(-F.W/2+(i+(rr()-.5)*.8)*F.W/24,s*(F.H/2+2+rr()*3));add(new T.CylinderGeometry(.5,.8,2,6),0x463b49,b.x,b.y+1,b.z);add(new T.CylinderGeometry(.4,.4,1.6,6),i%2?0xf4dab2:0xb33120,b.x,b.y+2.8,b.z)}
   rock=new T.Mesh(mergeGeometries(list),paper.rock);rock.name='Front_rock';rock.layers.enable(1);world.add(rock)
-  for(const gs of works.values()){const m=new T.Mesh(mergeGeometries(gs),mat);m.name='Works';m.layers.enable(1);world.add(m);built.push(m)}
+  // each tile is drawn in full when the camera is near and without its small parts when it is far; shadows always use the simple one
+  for(const items of plots.values()){
+   const near=new T.Mesh(mergeGeometries(items.map(i=>i.g)),mat);near.name='Works'
+   let at=0,af=0;const simple=items.map(i=>{const keep=i.pieces.filter(p=>!p[2]),n=keep.reduce((a,p)=>a+p[1],0),o=new T.BufferGeometry();for(const a of ['position','normal','color']){const src=i.g.attributes[a].array,d=new Float32Array(n*3);let k=0;for(const [f,c] of keep){d.set(src.subarray(f*3,(f+c)*3),k);k+=c*3}o.setAttribute(a,new T.BufferAttribute(d,3))}
+    i.n=[at,i.g.attributes.position.count];i.f=[af,n];at+=i.n[1];af+=n;return o})
+   const far=new T.Mesh(mergeGeometries(simple),mat);far.name='Works_far';far.layers.set(1);world.add(near,far)
+   const tile={near,far,rubble:null,ruins:[]};tiles.push(tile);for(const i of items)if(i.id>=0){const [k]=P.build[i.id];works[i.id]={tile,item:i,ruin:()=>kit.ruin(k,i.id*37+layout()*1009+5)};}
+  }
   };buildField()
+  // a structure falls: take its triangles out of the tile, throw its parts, and leave the ruin
+  fell=(id,t,dir,k)=>{const w=works[id];if(!w||fallen.includes(id))return;fallen.push(id);const {tile,item}=w
+   for(const [m,[f,n]] of [[tile.near,item.n],[tile.far,item.f]]){const a=m.geometry.attributes.position;a.array.fill(0,f*3,(f+n)*3);a.needsUpdate=true}
+   if(t!=null){item.own.userData=item.g.userData;boom.shatter({geometry:item.own,matrix:item.m,t,dir,k,seed:id})}
+   const g=w.ruin().applyMatrix4(item.m);g.userData={};tile.ruins.push(g);if(tile.rubble){world.remove(tile.rubble);tile.rubble.geometry.dispose()}
+   tile.rubble=new T.Mesh(mergeGeometries(tile.ruins),mat);tile.rubble.name='Rubble';tile.rubble.layers.enable(1);world.add(tile.rubble)}
+  // a new battle on the same ground: stand everything up again
+  mend=()=>{for(const id of fallen){const {tile,item}=works[id],src=item.g.attributes.position.array;tile.near.geometry.attributes.position.array.set(src,item.n[0]*3);const far=tile.far.geometry.attributes.position;let k=item.f[0]*3;for(const [f,c,s] of item.pieces)if(!s){far.array.set(src.subarray(f*3,(f+c)*3),k);k+=c*3}
+    tile.near.geometry.attributes.position.needsUpdate=far.needsUpdate=true;if(tile.rubble){world.remove(tile.rubble);tile.rubble.geometry.dispose();tile.rubble=null}tile.ruins=[]}fallen=[];boom.clear();boomShake=0}
  })()
  // --- the forces
- const men=createMarines(world,mat,poses),fleet=openFleet(fleetPack,fleetBuffer),cars=createVehicles(world,paper,fleet)
+ const men=createMarines(world,mat,poses,{paper}),fleet=openFleet(fleetPack,fleetBuffer),cars=createVehicles(world,paper,fleet)
  const tracerG=new T.BoxGeometry(1,1,1),tracers=new T.InstancedMesh(tracerG,new T.MeshBasicMaterial({color:0xffffff}),500);tracers.frustumCulled=false;tracers.count=0;world.add(tracers)
- const sparks=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,depthWrite:false,blending:T.AdditiveBlending}),400);sparks.frustumCulled=false;sparks.count=0;world.add(sparks)
  const ringG=new T.RingGeometry(.87,1,20).rotateX(-PI/2),rings=new T.InstancedMesh(ringG,new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false}),MAXU);rings.frustumCulled=false;rings.count=0;world.add(rings)
- const sparkList=[],boomList=[],col=new T.Color(),M=new T.Matrix4(),M2=new T.Matrix4(),M3=new T.Matrix4(),Q=new T.Quaternion(),E=new T.Euler(),S=V(),P=V(),D=V(),Zup=V(0,0,1)
+ const col=new T.Color(),M=new T.Matrix4(),M2=new T.Matrix4(),M3=new T.Matrix4(),Q=new T.Quaternion(),E=new T.Euler(),S=V(),P=V(),D=V(),Zup=V(0,0,1)
  const frustum=new T.Frustum(),sphere=new T.Sphere()
+ // rings, dots and markers: one draw call a shape however many there are
+ const marks={};for(const [k,g,n,o] of [['disc',F3.disc,500,.6],['ring',F3.ring,40,.8],['poly',F3.poly,80,1],['ball',F3.ball,240,.55]]){const m=new T.InstancedMesh(g,new T.MeshBasicMaterial({color:0xffffff,transparent:o<1,opacity:o,depthWrite:false}),n);m.name='Marks_'+k;m.frustumCulled=false;m.count=0;m.setColorAt(0,col.setHex(0));m.visible=false;world.add(m);marks[k]=m}
+ const mark=(k,c,p,x,y=x,z=x,dir=null,op=1,spin=0)=>{const m=marks[k];if(m.count>=m.instanceMatrix.count)return;S.set(x,y,z);E.set(spin*.64,spin,spin*.16);M3.compose(p,Q.setFromEuler(E),S);m.setMatrixAt(m.count,M3);m.setColorAt(m.count,col.setHex(c));m.count++}
  let now=null
  const muzzle=e=>{const u=e.id!=null&&now?now.units[e.id]:null;if(!u)return FW(e.x,e.y,9.5);const Ty=TYPES[u.type],f=Ty.marine?1.3:Ty.r*1.35;return FW(e.x,e.y,0).setY(groundAt(-e.y,-e.x)+gunH(u)).add(V(-sin(u.turret)*f,0,-cos(u.turret)*f))}
  function events(list,t,sel,s){
   if(s)now=s
   for(const e of list){
-   if(e.type==='fire'){if(sparkList.length<380)sparkList.push({t,life:.11,p:muzzle(e),k:.35+1.35*e.k*(e.tool==='heavy'||e.tool==='rocket'?1.35:e.tool==='burst'?.6:1),c:e.tool==='rail'?0x9fe8ff:0xffc060})}
-   else if(e.type==='impact'){if(sparkList.length<380)sparkList.push({t,life:.3,p:FW(e.x,e.y,e.base?5:2),k:(e.splash?e.splash*.9:1.6)*(e.hit===false?.6:1),c:e.hit===false?0xd08a5a:0xff8030})}
-   else if(e.type==='death'){boomList.push({t,p:now?FW(e.x,e.y,bodyH(now.units[e.id])):FW(e.x,e.y,3),k:TYPES[now?.units[e.id].type]?.marine?.34:.7+.75*e.k,seed:e.id});if(boomList.length>9)boomList.shift()
+   if(e.type==='fire'){boom.burst({kind:'muzzle',t,p:muzzle(e),k:e.k,seed:e.id||0,dir:null,tool:e.tool});}
+   else if(e.type==='impact'){boom.burst({kind:e.splash?'shell':'hit',t,p:FW(e.x,e.y,e.base?5:.3),k:e.splash?e.splash/4:e.k,seed:(e.x*31+e.y*17)|0,dir:null});if(e.splash)boom.scar(FW(e.x,e.y,.05),e.splash*.7,(e.x*7+e.y)|0);}
+   else if(e.type==='death'){const u=now?.units[e.id],Ty=u&&TYPES[u.type];if(!Ty?.marine||u.kp>1.5)boom.burst({kind:Ty?.marine?'marine':Ty?.air?'air':'vehicle',t,p:u?FW(e.x,e.y,bodyH(u)):FW(e.x,e.y,3),k:Ty?.marine?.34:.7+.75*e.k,seed:e.id,dir:u?V(-u.ky,0,-u.kx):null})
+    if(Ty&&!Ty.marine&&!Ty.air)boom.scar(FW(e.x,e.y,.05),Ty.r*1.5,e.id)
     const d=hypot(e.x-look.x,e.y-look.y);shake+=.5*e.k*sat(1-d/look.d)}
+   else if(e.type==='collapse'){const dir=V(-e.ky,0,-e.kx);boom.burst({kind:e.fuel>8?'fuel':'building',t,p:FW(e.x,e.y,2),k:e.fuel?e.fuel/8:1.4,seed:e.id*7,dir});fell(e.id,t,dir,e.fuel?1.6:1);const d=hypot(e.x-look.x,e.y-look.y);shake+=1.1*sat(1.2-d/look.d)}
   }
  }
  function basis(){return portrait?{back:V(0,0,1),pitch:.92}:{back:V(1,0,0),pitch:.9}}
  function frame(s,t,dt,alpha,sel){
   const b=basis(),c=FW(look.x,look.y)
-  shake=min(1.2,shake)*exp(-dt*6);const j=shake*look.d*.004
+  shake=min(1.2,shake)*exp(-dt*6);boomShake=boom.shake();const j=max(shake,boomShake)*look.d*.004
   cam.position.copy(c).addScaledVector(b.back,cos(b.pitch)*look.d);cam.position.y+=sin(b.pitch)*look.d;cam.position.x+=j*sin(t*169);cam.position.y+=j*sin(t*92)
   cam.lookAt(c);cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert()
   frustum.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-  F3.begin()
-  now=s;let nr=0;men.begin();cars.begin()
+  // a battle opened part-way (a replay jump, a test) still shows what has fallen
+  if(s.works)for(const w of s.works)if(!w.alive&&!fallen.includes(w.id))fell(w.id,null,null,1)
+  const plain=look.d>(portrait?190:150);for(const q of tiles){q.near.visible=!plain;if(plain)q.far.layers.enable(0);else q.far.layers.disable(0)}
+  F3.begin();boom.begin(t,cam,look);for(const k in marks)marks[k].count=0
+  now=s;let nr=0;men.begin(t);cars.begin(t)
   const ringOn=(u,x,y,r)=>{const picked=sel.has(u.c),rs=r*(picked?1.45:1.15);if(nr>=MAXU)return;P.copy(FW(x,y,.14));S.set(rs,1,rs);M3.compose(P,Q.identity(),S);rings.setMatrixAt(nr,M3);rings.setColorAt(nr,col.setHex(picked?0xfff0d2:TEAMC[u.team]));nr++}
   for(const u of s.units){
    const Ty=TYPES[u.type],x=u.px+(u.x-u.px)*alpha,y=u.py+(u.y-u.py)*alpha;P.copy(FW(x,y))
@@ -122,30 +146,27 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
      const h1=hash(u.id*7.3),h2=hash(u.id*3.1+5),vy=(2.5+4*h1)*min(u.kp,1.8),tl=max(.5,2*vy/GRAV),k=sat(u.dead/tl),tt=k*tl,dist=(1.5+4.5*h2)*u.kp*k
      P.copy(FW(x+u.kx*dist,y+u.ky*dist));P.y+=vy*tt-.5*GRAV*tt*tt+.45*k
      E.set(-(1.45*k+(u.kp>1.5?6.283*(1+floor(h1*2))*k:0)),atan2(u.ky,u.kx)+PI+(h2-.5),0,'YXZ');Q.setFromEuler(E)
-     if(u.kp>1.5)F3.blob(FW(x,y,.14),1.6,1.6,.45)}
+     if(u.kp>1.5)boom.blob(FW(x,y,.14),1.6,1.6,.45)}
     S.setScalar(1);M.compose(P,Q,S)
-    const fr=!u.alive?IDLE:moving?RUN+((floor(u.phase*NRUN)%NRUN)+NRUN)%NRUN:(u.cover||co.order==='hold'&&u.target!==-1&&u.id%3)?CROUCH:u.target!==-1?AIM:IDLE
-    const tn=u.alive?TONE[u.team]:BURNT;men.put(M,fr,tn[0],tn[1],tn[2],u.alive?sat(1-u.flash*5)*.9:0)
-    if(u.alive)ringOn(u,x,y,Ty.r)
+    const act=u.act,fr=!u.alive?IDLE:act==='prone'?PRONE:act==='throw'?THROW+(u.actT>.45?1:0):act==='down'?DOWN:act==='drag'?DRAG+((u.phase*NRUN)%NRUN+NRUN)%NRUN:moving?RUN+((u.phase*NRUN)%NRUN+NRUN)%NRUN:(u.cover||co.order==='hold'&&u.target!==-1&&u.id%3)?CROUCH:u.target!==-1?AIM:IDLE
+    const tn=u.alive?TONE[u.team]:BURNT;men.put(M,fr,tn[0],tn[1],tn[2],u.alive?sat(1-u.flash*5)*.9:0,cam.position.distanceTo(P),u.id)
+    if(u.alive&&sel.has(u.c))ringOn(u,x,y,Ty.r)
     continue}
    const dead=!u.alive,sc=Ty.scale,walker=Ty.type==='Meks',drop=dead&&Ty.air?sat(u.dead/1.3)**2:0
    ground=P.y;P.y+=hi*(1-drop)+(Ty.air&&!dead?.35*sin(t*1.7+u.id):0)
    if(dead){const f=sat(u.dead/(Ty.air?1.3:1.1));E.set(walker?-f*.5:Ty.air?f*.35:0,u.h,walker?f*(u.id%2?1.3:-1.3):f*(hash(u.id)-.5)*.5,'YXZ');P.y-=walker?0:f*.25}else E.set(0,u.h,0,'YXZ')
+   const dist=cam.position.distanceTo(P)
    Q.setFromEuler(E);S.setScalar(1);M.compose(P,Q,S)
    const tool=Ty.tool,act=u.kick<min(1.38,Ty.fire)?u.kick/1.38:-1,moving=!dead&&(Ty.air>0||u.walk>.25)
-   cars.put(Ty.i,u.team,M,{moving,phase:Ty.air?t/1.12+u.id*.31:u.phase,action:dead?-1:act,yaw:Ty.air?0:wrap(u.turret-u.h),tone:dead?[.16,.14,.15]:WHITE,flash:dead?0:sat(1-u.flash*6)*.75,place:dead?(k,m)=>{if(k>0)blow(m,u,k,.55+.4*sc)}:null})
-   if(dead){ // the wreck burns, then smoulders for the rest of the battle
-    const w=FW(x,y,.8+.6*sc),burn=(1-sat((u.dead-28)/16))*sat((u.dead-(Ty.air?1:0))*3),id=u.id,z0=min(1.15,.45+.55*sc);F3.blob(FW(x,y,.15),4.4*z0,4.4*z0,.55*sat(u.dead))
-    if(burn>0){F3.halo(FW(x,y,2.4*z0),5*z0*burn*(.85+.15*sin(t*13+id)))
-     for(let j=0;j<3;j++){const fl=(.8+.35*sin(t*(8+j*2.3)+id+j*2))*z0*burn,q=w.clone();q.x+=sin(t*5+j*2.1+id)*.7*z0+(j-1)*1.1*z0;q.y+=fl*.9+j*.4*z0;F3.fx(F3.ball,[0xff7a1a,0xffc23a,0xff4a12][j],q,fl*.8,fl*1.7,fl*.8,null,1,t*2+j)}}
-    for(let j=0;j<3;j++){const ph=(t*.3+j/3+id*.137)%1,q=w.clone();q.y+=(1+ph*9)*z0;q.x+=ph*3.2*z0;q.z+=ph*1.1*z0;const z=(.9+ph*2.1)*z0*(.75+.25*burn);F3.fx(F3.ball,j%2?0x332a39:0x4e3941,q,z,z,z,null,(.3+.25*burn)*(1-ph)*sat(u.dead*.7),ph*2+j)}
+   cars.put(Ty.i,u.team,M,{moving,phase:Ty.air?t/1.12+u.id*.31:u.phase,action:dead?-1:act,yaw:Ty.air?0:wrap(u.turret-u.h),tone:dead?[.16,.14,.15]:WHITE,flash:dead?0:sat(1-u.flash*6)*.75,dist,id:u.id,age:dead?u.dead:undefined,place:dead?(k,m)=>{if(k>0)blow(m,u,k,.55+.4*sc)}:null})
+   if(dead){const z0=min(1.15,.45+.55*sc);boom.wreck(FW(x,y,.4+.4*sc),z0,u.dead-(Ty.air?1:0),u.id)
     continue}
    const top=P.y+Ty.h+1.4;ringOn(u,x,y,Ty.r)
-   if(Ty.air)F3.blob(FW(x,y,.12),Ty.r*.8,Ty.r*.8,.3)
+   if(Ty.air)boom.blob(FW(x,y,.12),Ty.r*.8,Ty.r*.8,.3)
    // support vehicles show their reach when their squad is picked
-   if(Ty.aura&&sel.has(u.c))for(let j=0;j<20;j++){const a=j*.31416+t*.25,q=.32+.1*sin(t*3+j);F3.fx(F3.disc,AURAC[Ty.aura],FW(x+cos(a)*AURA_R,y+sin(a)*AURA_R,.25),q,1,q,null,.85)}
-   if(u.mark>s.time)F3.fx(F3.poly,0xffe04a,FW(x,y,0).setY(top),.7,1,.7,null,1,t*3)
-   if(!Ty.air&&u.walk>.4&&(floor(t*5)+u.id)%2===0)F3.dust(FW(x-cos(u.h)*Ty.r,y-sin(u.h)*Ty.r,.3),(t*1.3+u.id*.37)%1,u.id,.35+.3*sc,1)
+   if(Ty.aura&&sel.has(u.c))for(let j=0;j<20;j++){const a=j*.31416+t*.25,q=.32+.1*sin(t*3+j);mark('disc',AURAC[Ty.aura],FW(x+cos(a)*AURA_R,y+sin(a)*AURA_R,.25),q,1,q,null,.85)}
+   if(u.mark>s.time)mark('poly',0xffe04a,FW(x,y,0).setY(top),.7,1,.7,null,1,t*3)
+   if(!Ty.air&&u.walk>.4)boom.dust(FW(x-cos(u.h)*Ty.r,y-sin(u.h)*Ty.r,.3),(t*1.3+u.id*.37)%1,u.id,.35+.3*sc,1)
   }
   men.end();cars.end()
   rings.count=nr;rings.instanceMatrix.needsUpdate=true;if(rings.instanceColor)rings.instanceColor.needsUpdate=true
@@ -156,24 +177,21 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
    const a=FW(sh.x0,sh.y0,h0),b2=FW(sh.x1,sh.y1,sh.to===-2?4.5:to?(sh.hit?bodyH(to):TYPES[to.type].air?bodyH(to)+1.5:.4):1)
    P.lerpVectors(a,b2,u);P.y+=arc*4*u*(1-u);D.subVectors(b2,a);D.y+=arc*4*(1-2*u);D.normalize()
    Q.setFromUnitVectors(Zup,D);const w=.07+.1*sh.k+(sh.splash?.14:0);S.set(w,w,sh.tool==='rail'?9:1.7*sh.k+.9);M3.compose(P,Q,S);tracers.setMatrixAt(k,M3);tracers.setColorAt(k,col.setHex(sh.tool==='rail'?(sh.team?0xffb0a0:0xb8f4ff):sh.team?0xff5a2a:0xffd070));k++
-   if(sh.lob)for(let j=1;j<4;j++){const v2=u-j*.05;if(v2<=0)break;const q=a.clone().lerp(b2,v2);q.y+=arc*4*v2*(1-v2);F3.fx(F3.ball,0xe8d2bb,q,.16+j*.1,.16+j*.1,.16+j*.1,null,.5-j*.12)}}
+   if(sh.lob)for(let j=1;j<4;j++){const v2=u-j*.05;if(v2<=0)break;const q=a.clone().lerp(b2,v2);q.y+=arc*4*v2*(1-v2);mark('ball',0xe8d2bb,q,.16+j*.1,.16+j*.1,.16+j*.1,null,.5-j*.12)}}
   tracers.count=k;tracers.instanceMatrix.needsUpdate=true;if(tracers.instanceColor)tracers.instanceColor.needsUpdate=true
-  k=0
-  for(let i=sparkList.length-1;i>=0;i--){const e=sparkList[i],a=(t-e.t)/e.life;if(a>1){sparkList.splice(i,1);continue}
-   const r=e.k*(.6+a*1.2)*(1-a*.5);S.setScalar(r);E.set(a*3,e.t*7,0);Q.setFromEuler(E);M3.compose(e.p,Q,S);sparks.setMatrixAt(k,M3);sparks.setColorAt(k,col.setHex(e.c).multiplyScalar(1-a*.7));k++}
-  sparks.count=k;sparks.instanceMatrix.needsUpdate=true;if(sparks.instanceColor)sparks.instanceColor.needsUpdate=true
-  for(const e of boomList)F3.explode(e.p,t-e.t,e.k*1.6,true,e.seed)
+  if(s.smokes)for(const m of s.smokes)boom.smoke(FW(m.x,m.y),m.r,m.t,m.T)
   // orders of the selected cohorts
   for(const c of s.cohorts){if(!sel.has(c.id)||!c.alive)continue
-   if(!c.arrived){const g=FW(c.gx,c.gy,.2),r=5+sin(t*5)*.6;F3.fx(F3.ring,0xfff0d2,g,r,1,r,null,.9)
-    let ax=c.x,ay=c.y;for(const [px,py] of c.path){const d=hypot(px-ax,py-ay),m=max(1,floor(d/9));for(let i=1;i<=m;i++)F3.fx(F3.disc,0xfff0d2,FW(ax+(px-ax)*i/m,ay+(py-ay)*i/m,.2),.9,1,.9,null,.55);ax=px;ay=py}}
+   if(!c.arrived){const g=FW(c.gx,c.gy,.2),r=5+sin(t*5)*.6;mark('ring',0xfff0d2,g,r,1,r,null,.9)
+    let ax=c.x,ay=c.y;for(const [px,py] of c.path){const d=hypot(px-ax,py-ay),m=max(1,floor(d/9));for(let i=1;i<=m;i++)mark('disc',0xfff0d2,FW(ax+(px-ax)*i/m,ay+(py-ay)*i/m,.2),.9,1,.9,null,.55);ax=px;ay=py}}
   }
-  {const bs=s.bases[1],g=FW(bs.x,bs.y,.25);F3.fx(F3.ring,TEAMC[1],g,F.BASE_R+3,1,F.BASE_R+3,null,.35)
-   if(bs.hp<bs.maxHp*.6&&bs.hp>0)F3.dust(FW(bs.x,bs.y,8),(t*.7)%1.2,floor(t*.7),3,1.2)
-   if(bs.hp<=0)F3.explode(FW(bs.x,bs.y,6),(t%2.5),4,true,floor(t/2.5))}
+  {const bs=s.bases[1],g=FW(bs.x,bs.y,.25);mark('ring',TEAMC[1],g,F.BASE_R+3,1,F.BASE_R+3,null,.35)
+   if(bs.hp<bs.maxHp*.6&&bs.hp>0)boom.wreck(FW(bs.x,bs.y,9),.8,3,900)
+   if(bs.hp<=0){boom.wreck(FW(bs.x,bs.y,3),2.4,t%1000,901);const n=floor(t*1.6);if(n!==beaconN){beaconN=n;boom.burst({kind:'beacon',t,p:FW(bs.x+hash(n)*12-6,bs.y+hash(n+9)*12-6,3+hash(n+4)*9),k:1.6,seed:n,dir:null})}}}
   // the line the defender must stay behind, shown while a defence is being set
-  if(api.zone)for(let y=-F.H/2+2;y<=F.H/2-2;y+=5)F3.fx(F3.disc,0xfff0d2,FW(F.ZONE-4,y,.2),.7,1,.7,null,.6)
-  F3.end()
+  if(api.zone)for(let y=-F.H/2+2;y<=F.H/2-2;y+=5)mark('disc',0xfff0d2,FW(F.ZONE-4,y,.2),.7,1,.7,null,.6)
+  for(const k in marks){const m=marks[k];m.visible=m.count>0;if(m.count){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}}
+  F3.end();boom.end()
   // a long way from a small thing: focus on the point looked at, and let near and far go soft
   paper.env.dof.value.set(look.d,api.lens?.017:0)
   paper.frame(c,false,max(46,min(210,look.d*.62)))
@@ -184,7 +202,7 @@ export function createView(fleetPack,fleetBuffer,poses,onReady){
   paper.size(w,h);cam.aspect=w/h;portrait=w0<h0;cam.fov=portrait?44:36;cam.updateProjectionMatrix()
  }
  const ray=new T.Raycaster(),plane=new T.Plane(V(0,1,0),0),hitP=V()
- const api={frame,events,resize,look,info:renderer.info,zone:false,lens:true,get quality(){return quality},set quality(q){quality=q;resize()},men,fleet,setLayout(){buildField()},clearVehicles(){cars.clear()},get portrait(){return portrait},
+ const api={frame,events,resize,look,info:renderer.info,zone:false,lens:true,get quality(){return quality},set quality(q){quality=q;resize()},men,fleet,setLayout(){boom.clear();buildField()},mend(){mend()},boom,get fallen(){return fallen},clearVehicles(){cars.clear()},get portrait(){return portrait},
   headH(c){const Ty=TYPES[c.kind];return Ty.marine?4.5:airH(Ty,c.mx,c.my)+(Ty.air?Ty.h+1:Ty.h+.5)},
   screen(x,y,h){const q=FW(x,y,h).project(cam);return [(q.x*.5+.5)*innerWidth,(.5-.5*q.y)*innerHeight,q.z<1&&abs(q.x)<1.1&&abs(q.y)<1.1]},
   pick(px,py){ray.setFromCamera({x:px/innerWidth*2-1,y:1-py/innerHeight*2},cam);return ray.ray.intersectPlane(plane,hitP)?[-hitP.z,-hitP.x]:null},
