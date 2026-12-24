@@ -1,7 +1,7 @@
 <script>
 /* CrazyGames: only load their SDK when we are served from their domains (or on localhost with ?cg=1 for testing) */
 var CGHOST=/(^|\.)crazygames\.com$/.test(location.hostname)||(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]cg=1\b/.test(location.search));
-if(CGHOST){document.documentElement.className='cg';document.title='Belt Runners';}
+if(CGHOST){document.documentElement.className='cg';document.title='{{TITLE}}';}
 if(CGHOST)document.write('<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"><\/script>');
 </script>
 <script src="three.min.js"></script>

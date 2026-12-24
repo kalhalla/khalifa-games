@@ -17,7 +17,7 @@ var inc=[],incT=1e9,incWarned=false,IMAX=14,gidN=0;
   for(n=0;n<IMAX;n++){
     var m=new THREE.Mesh(geos[n%4],mat);m.castShadow=true;m.receiveShadow=true;m.visible=false;W.add(m);
     var ring=new THREE.Mesh(new THREE.RingGeometry(0.8,1,40),new THREE.MeshBasicMaterial({color:0xff4a2a,transparent:true,opacity:0,toneMapped:false,fog:false,depthWrite:false,side:THREE.DoubleSide}));
-    ring.rotation.x=-Math.PI/2;ring.position.y=0.06;ring.visible=false;W.add(ring);
+    ring.material.depthTest=false;ring.renderOrder=6;ring.rotation.x=-Math.PI/2;ring.position.y=0.06;ring.visible=false;W.add(ring);
     var ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xff7a4a,transparent:true,opacity:0.6,toneMapped:false,fog:false}));
     ln.frustumCulled=false;ln.visible=false;W.add(ln);
     inc.push({m:m,ring:ring,ln:ln,on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,r:1,mass:10,sx:0,sy:0,sz:0,yf:1,inPlane:false,lastFx:-9,frag:false,age:0,imm:0,seen:0});

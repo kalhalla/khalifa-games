@@ -7,8 +7,8 @@ var CREWT=[0,0,3,6];
 function people(){var n=1;for(var i=1;i<players.length;i++)if(players[i].remote)n++;return n;}
 function weigh(){D.m=LV.m+CREWT[people()];}
 function setupLevel(){
-  LV=DAILY.on?DAILY.lv:LEVELS[lv];playLv=lv;TIER=LV.tier||0;applySector(LV.sec||0);
-  D.r=LV.r;weigh();D.pos=V(0,-(RR+D.r*0.3));D.vel=V(0,0);D.ang=0.4;D.av=0;D.lock=true;D.pop=false;setSeams();buildCrust();rock.rotation.set(0,rock.rotation.y%6.2832,0);D.fall=0;D.falling=false;D.cap=false;
+  LV=Object.assign({},DAILY.on?DAILY.lv:LEVELS[lv]);if(LV.limit>0)LV.limit+=12*(people()-1); /* heavier stones, so more time per extra person */playLv=lv;TIER=LV.tier||0;applySector(LV.sec||0);
+  D.r=LV.r;weigh();D.pos=V(0,-(RR+D.r*0.3));D.vel=V(0,0);D.ang=0.4;D.av=0;D.lock=true;D.pop=false;setSeams();buildCrust();rock.rotation.set(0,rock.rotation.y%6.2832,0);D.fall=0;D.falling=false;D.cap=false;D.winch=false;D.freeT=0;
   var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
   SH.hx=0;SH.hz=-LV.sd;SH.x=0;SH.z=-LV.sd;SH.vx=SH.vz=SH.ang=SH.av=0;SH.nat=0;buildShip();shipG.position.set(0,0,SH.z);
   scatterDebris();hazSetup();
@@ -21,14 +21,14 @@ function playDaily(){DAILY.on=true;DAILY.lv=genDaily(dayKey(0));reset();}
 function retry(){if(NET.role!=='client')reset();}
 function nextLevel(){if(NET.role==='client')return;playLevel(Math.min(lv+1,LEVELS.length-1));}
 function isOpen(i){return i<=SAVE.unlocked;}
-function goHome(){if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();}
+function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();}
 /* only a solo game can stop the clock */
 function setPause(on,quiet){
   on=!!on&&state==='play'&&NET.role==='solo';if(on===PAUSED)return;PAUSED=on;K={};stickV.x=stickV.z=0;
   if(!quiet){cgPlay(!on);uiPause(on);}
 }
-document.addEventListener('visibilitychange',function(){if(document.hidden)setPause(true);});
-window.addEventListener('blur',function(){setPause(true);});
+document.addEventListener('visibilitychange',function(){if(document.hidden){K={};stickV.x=stickV.z=0;setPause(true);}});
+window.addEventListener('blur',function(){K={};stickV.x=stickV.z=0;setPause(true);});
 window.addEventListener('keydown',function(e){if(e.code==='KeyP')setPause(!PAUSED);});
 function reset(){
   PAUSED=false;setupLevel();

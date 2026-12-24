@@ -152,7 +152,7 @@ function sync(dt){
   rim.position.set(tgtW.x-Math.cos(sa)*22,tgtW.y+5,tgtW.z-18);rim.target.position.copy(tgtW);
   if(dockMat){var dd2=Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z);dockMat.opacity=0.18+0.3*Math.max(0,1-dd2/12)+0.06*Math.sin(camClock*4);for(var pl2=0;pl2<portLights.length;pl2++)portLights[pl2].scale.setScalar(1+0.25*Math.sin(camClock*5+pl2*3));}
   syncDrill(dt);hazSync(dt);updDust(dt,hsp);
-  if(camClock-lastSpark>0.16){lastSpark=camClock;var sa2=rnd()*Math.PI*2;emit(D.pos.x+Math.cos(sa2)*D.r*0.8,1+(rnd()-0.5)*D.r*1.4,D.pos.z+Math.sin(sa2)*D.r*0.8,(rnd()-0.5)*0.6,0.8,(rnd()-0.5)*0.6,0.7,0.5,0.95,1);}
+  if(camClock-lastSpark>0.16){lastSpark=camClock;var sa2=rnd()*Math.PI*2;emit(D.pos.x+Math.cos(sa2)*D.r*0.8,1+(rnd()-0.5)*D.r*1.4,D.pos.z+Math.sin(sa2)*D.r*0.8,(rnd()-0.5)*0.6,0.8,(rnd()-0.5)*0.6,0.7,dLight.color.r,dLight.color.g,dLight.color.b);}
   updParticles(dt);
   for(i=0;i<inc.length;i++){
     var ee=inc[i];if(!ee.on)continue;

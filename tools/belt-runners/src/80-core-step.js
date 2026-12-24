@@ -137,10 +137,17 @@ function step(dt){
     if(D.fall>1.6){finish(false,'The diamond drifted off into deep space at '+Math.floor(t)+'s. Keep hold of it and brake before it clears the rock.');return;}
   }
   /* dock */
+  /* a stone lost behind the rock on an untimed level could stay lost: after a minute the ship starts winching it in */
+  if(D.lock)D.freeT=0;else D.freeT=(D.freeT||0)+dt;
+  if(LV.limit===0&&D.freeT>60&&!D.cap&&!D.falling){var wg=haulGoal(),wx0=wg[0]-D.pos.x,wz0=wg[1]-D.pos.z,wl0=Math.hypot(wx0,wz0)||1,ra=Math.hypot(D.pos.x,D.pos.z)||1,
+    side=(D.pos.z>0||Math.abs(D.pos.x)<RR+D.r)&&D.pos.z>-RR?1:0,sx0=(D.pos.x<0?-1:1);
+    if(side){wx0=sx0*(RR+D.r+3)-D.pos.x;wz0=(Math.abs(D.pos.x)>RR+D.r+1?-RR-4:D.pos.z)-D.pos.z;wl0=Math.hypot(wx0,wz0)||1;}
+    D.vel.x+=(wx0/wl0*3-D.vel.x)*dt*0.9;D.vel.z+=(wz0/wl0*3-D.vel.z)*dt*0.9;
+    if(!D.winch){D.winch=true;toast('The ship is winching it in. Lend a hand!',3);}}
   /* the clamps: once the diamond is properly in the port they take it from the crew and draw it home. Without them it could
      sit wedged against astronauts inside the port for ever. The radius is only reachable through the opening, not through the hull. */
   var gx=SH.x-D.pos.x,gz=SH.z-D.pos.z,gd=Math.hypot(gx,gz);
-  if(!D.falling&&!D.cap&&gd<dockR()){D.cap=true;for(i=0;i<players.length;i++)release(players[i]);sfx('attach',SH.x,SH.z);}
+  if(!D.falling&&!D.cap&&gd<dockR()){D.cap=true;for(i=0;i<players.length;i++)release(players[i]);}
   if(D.cap){
     if(gd<0.25){D.pos.x=SH.x;D.pos.z=SH.z;D.vel=V(0,0);finish(true);return;}
     var gv=Math.min(7,gd/dt);D.vel.x=SH.vx+gx/gd*gv;D.vel.z=SH.vz+gz/gd*gv;

@@ -11,11 +11,11 @@ function readSave(raw){try{
 }catch(_){}}
 /* ---------- upgrades: bought with credits, kept for good. Each person uses their own; the crew upgrade is the host's ---------- */
 var UPG=[
-  {id:'drill',n:'Drill bit',d:'Cracks seams faster',cost:[60,130,240,400,600]},
-  {id:'jet',n:'Jetpack',d:'Pulls harder, flies quicker',cost:[60,130,240,400,600]},
-  {id:'rope',n:'Harpoon line',d:'Longer reach, and small rocks can\'t cut it',cost:[60,130,240,400,600]},
-  {id:'suit',n:'Padded suit',d:'Rocks and hazards knock you about less',cost:[60,130,240,400,600]},
-  {id:'crew',n:'Crew training',d:'Your bots drill faster and wander off less',cost:[60,130,240,400,600]}
+  {id:'drill',n:'Drill bit',d:'Cracks seams faster',cost:[80,150,260,420,640]},
+  {id:'jet',n:'Jetpack',d:'Pulls harder, flies quicker',cost:[80,150,260,420,640]},
+  {id:'rope',n:'Harpoon line',d:'Longer reach, and small rocks can\'t cut it',cost:[80,150,260,420,640]},
+  {id:'suit',n:'Padded suit',d:'Rocks and hazards knock you about less',cost:[80,150,260,420,640]},
+  {id:'crew',n:'Crew training',d:'Your bots drill faster and wander off less',cost:[80,150,260,420,640]}
 ];
 function upv(p,id){if(p.remote)return p.up?int(p.up[id],0,5):0;return p===ME()&&NET.role!=='client'?SAVE.up[id]|0:0;}
 function upList(){return UPG.map(function(u){return SAVE.up[u.id]|0;});}
@@ -36,14 +36,15 @@ var MODS=[
   {n:'Heavy stone',h:'Today\'s diamond is dense: slow to get moving, and slow to stop.'},
   {n:'Long haul',h:'The ship is parked a long way out today.'},
   {n:'Tight clock',h:'Only sixty seconds on the clock today.'},
-  {n:'Boulders',h:'The rocks are much bigger today. Give them room.'}
+  {n:'Boulders',h:'The rocks are much bigger today. Give them room.'},
+  {n:'Geyser day',h:'A geyser blows across the lane today. Ride it, or wait for it.'}
 ];
 function dayKey(off){var d=new Date();d.setDate(d.getDate()+(off||0));return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();}
 function genDaily(seed){
   var R=mulberry32(seed),r=Math.round((1.3+R()*1.0)*10)/10,sd=17+Math.floor(R()*9),inc=9+R()*5,mod=Math.floor(R()*MODS.length)%MODS.length;
   var m=Math.round(4.4*r*r+1.5),limit=100,rk=0;
-  if(mod===0)inc*=0.5;else if(mod===1)m=Math.min(24,Math.round(m*1.6));else if(mod===2)sd+=7;else if(mod===3){limit=60;sd=Math.min(sd,21);}else if(mod===4)rk=0.9;
-  return {n:MODS[mod].n,r:r,m:m,sd:sd,limit:limit,inc:inc,distract:0.1,par:Math.round(14+0.05*m*m+Math.max(0,sd-20)*0.6),rk:rk,seed:seed,
+  if(mod===0)inc*=0.5;else if(mod===1)m=Math.min(24,Math.round(m*1.6));else if(mod===2)sd+=7;else if(mod===3){limit=60;sd=Math.min(sd,21);}else if(mod===4)rk=0.9;else if(mod===5)sd=Math.max(sd,23);
+  return {n:MODS[mod].n,r:r,m:m,sd:sd,limit:limit,inc:inc,distract:0.1,par:Math.round(14+0.05*m*m+Math.max(0,sd-20)*0.6),rk:rk,seed:seed,haz:mod===5?[{k:'vent',x:5.6,z:-9.5,d:-0.42,len:15,T:9,on:3,warn:2.2,off:1}]:null,
           seams:r<1.5?2:(r<2.05?3:4),work:3.2,sec:seed%SECTORS.length,tier:Math.max(1,Math.min(4,Math.round((r-1)/0.375))),hint:MODS[mod].h+' One contract a day, the same for every crew.'};
 }
 var DAILY={on:false,lv:null};

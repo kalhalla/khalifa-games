@@ -168,7 +168,7 @@ function drillStep(p,i,dt){
   if(-(p.input.x*nx+p.input.z*nz)<0.3)return;
   var q=SEAM[k],person=p===ME()||p.remote;p.drill=k;
   q.pr=Math.min(1,q.pr+dt*(person?1+0.15*upv(p,'drill'):BOTDRILL*(1+0.2*upv(players[0],'crew')))/((LV.work||3)*DRILLW[people()]));
-  var bk=BUCK*(Math.sin(t*2.3+i*2)+0.6*Math.sin(t*3.9+i*5));
+  var bk=BUCK*(TIER===0&&!DAILY.on?0.45:1)*(Math.sin(t*2.3+i*2)+0.6*Math.sin(t*3.9+i*5));
   p.vel.x+=(-nz*bk+nx*2)*dt;p.vel.z+=(nx*bk+nz*2)*dt;
   if(q.pr>=1){doFx(6,q.x*1.05,1,q.z*1.05);if(drillPct()>=1)breakFree();else tellP(p,'Seam cracked!',0.4,0);}
 }
@@ -182,7 +182,7 @@ function breakFree(){
 }
 function freeFx(){
   var a,k;sfx('crunch',D.pos.x,D.pos.z);sfx('free',D.pos.x,D.pos.z);shake=Math.max(shake,1.3);slowT=0.25;
-  burst(D.pos.x,1,D.pos.z,40,9,0.9,1,0.75,0.35);burst(D.pos.x,1,D.pos.z,26,6,1.1,0.4,0.85,1);
+  burst(D.pos.x,1,D.pos.z,40,9,0.9,1,0.75,0.35);burst(D.pos.x,1,D.pos.z,26,6,1.1,dLight.color.r,dLight.color.g,dLight.color.b);
   for(k=0;k<8;k++)spawnDebris(false,D.pos.x,D.pos.z);
   toast('It\'s loose! Harpoon it',2.6);
 }

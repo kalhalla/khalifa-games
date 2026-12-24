@@ -40,7 +40,7 @@ function netClose(){
 function lobbyJoinReset(msg){
   netClose();
   cgLeft();
-  NET.role='solo';NET.me=0;NET.joined=false;NET.hostId=null;NET.code='';NET.max=1;
+  NET.role='solo';NET.me=0;NET.joined=false;NET.lostAt=0;NET.hostId=null;NET.code='';NET.max=1;
   for(var i=1;i<players.length;i++){players[i].remote=false;players[i].relayId=null;players[i].nm='';release(players[i]);}
   $('lbJoinGo').hidden=false;$('lbJoinGo').disabled=false;$('lbJoinSolo').hidden=false;
   $('lbJoinStat').textContent=msg||'';
@@ -59,8 +59,8 @@ function copyLink(url){try{navigator.clipboard.writeText(url).then(function(){to
 function shareGame(){
   var url=shareUrl();
   if(!url){toast('Invite link not ready yet',2);return;}
-  var text=NET.code?'Come and haul a giant diamond with me in Belt Runners.':'Belt Runners: harpoon a giant diamond and haul it home in almost no gravity.';
-  if(navigator.share){navigator.share({title:'Belt Runners',text:text,url:url}).catch(function(e){if(!e||e.name!=='AbortError')copyLink(url);});return;}
+  var text=NET.code?'Come and haul a giant diamond with me in {{TITLE}}.':'{{TITLE}}: drill out a giant diamond and haul it home in almost no gravity.';
+  if(navigator.share){navigator.share({title:'{{TITLE}}',text:text,url:url}).catch(function(e){if(!e||e.name!=='AbortError')copyLink(url);});return;}
   copyLink(url);
 }
 $('share').onclick=shareGame;
@@ -79,7 +79,7 @@ function doFx(k,x,y,z){
   if(NET.role==='host'&&evq.length<10)evq.push([k,r2(x),r2(y),r2(z)]);
 }
 function hiMsg(){return {t:'hi',g:NET.tag,n:CG.name,u:upList()};}
-function goMsg(){return DAILY.on?{t:'go',l:lv,s:LV.seed}:{t:'go',l:lv};}
+function goMsg(){return DAILY.on?{t:'go',l:lv,s:LV.seed,lm:LV.limit}:{t:'go',l:lv,lm:LV.limit};}
 function openSeats(){var n=0;for(var i=1;i<NET.max;i++)if(!players[i].remote)n++;return n;}
 /* tell CrazyGames which room we are in, so their own Join and Invite buttons work */
 function cgRoom(open){try{var S=cgS();if(S&&NET.code&&S.game.updateRoom)S.game.updateRoom({roomId:NET.code,isJoinable:!!open,inviteParams:{roomId:NET.code}});}catch(_){}}
@@ -90,28 +90,45 @@ function joinInvite(code){
   if(code.length<4||code===NET.code)return;
   joinCode=code;lobbyJoinReset('');$('lbJoinGo').click();
 }
+/* the host's phone may only have blinked: hold the seat and keep knocking for twelve seconds before giving up */
+function hostGone(){
+  if(NET.lostAt)return;NET.lostAt=performance.now();NET.joined=false;NET.hostId=null;toast('Lost the host. Waiting for them to come back',4);
+  if(hiTimer)clearInterval(hiTimer);
+  hiTimer=setInterval(function(){
+    if(NET.role!=='client'||NET.joined||!NET.lostAt){clearInterval(hiTimer);hiTimer=null;return;}
+    if(performance.now()-NET.lostAt>12000){NET.lostAt=0;toast('The host has left',4);lobbyJoinReset('The host has left the game.');return;}
+    send(hiMsg());
+  },1000);
+}
+function dropFriend(i){var p=players[i];p.remote=false;p.relayId=null;p.tag='';release(p);toast((p.nm||'Player '+(i+1))+' left; a bot takes over',3);p.nm='';weigh();lobbyRefresh();}
+/* friends say they are there every two seconds, whatever screen they are on. Ten seconds of silence frees the seat. */
+setInterval(function(){
+  if(NET.role==='client'&&NET.joined)send({t:'p'});
+  else if(NET.role==='host'&&NET.ws&&NET.ws.readyState===1){var now=performance.now();for(var i=1;i<players.length;i++)if(players[i].remote&&now-(players[i].seen||0)>10000)dropFriend(i);}
+},2000);
 function slotOf(rid){for(var i=1;i<players.length;i++)if(players[i].remote&&players[i].relayId===rid)return i;return -1;}
 /* ---- what everyone hears ---- */
-function onNet(m){
+function onNet(m){try{onNet1(m);}catch(_){}}
+function onNet1(m){
   var d=m&&m.d,i,p;
   if(m&&m.t==='join'){if(NET.role==='client'&&!NET.joined)send(hiMsg());return;}
   if(m&&m.t==='leave'){
-    if(NET.role==='host'){i=slotOf(m.id);if(i>0){p=players[i];p.remote=false;p.relayId=null;release(p);toast((p.nm||'Player '+(i+1))+' left; a bot takes over',3);p.nm='';weigh();lobbyRefresh();}}
-    else if(NET.role==='client'&&m.id===NET.hostId){toast('The host has left',4);lobbyJoinReset('The host has left the game.');}
+    if(NET.role==='host'){i=slotOf(m.id);if(i>0)dropFriend(i);}
+    else if(NET.role==='client'&&m.id===NET.hostId)hostGone();
     return;
   }
   if(!d||typeof d!=='object')return;
   if(NET.role==='host'){
     if(d.t==='hi'){
-      var tag=String(d.g||'').slice(0,12);i=slotOf(m.f);var fresh=i<0;
+      var tag=String(d.g||'').slice(0,12);i=slotOf(m.f);if(i<0&&tag)for(var qt=1;qt<players.length;qt++)if(players[qt].remote&&players[qt].tag===tag)i=qt;var fresh=i<0;
       if(i<0)for(var q=1;q<NET.max;q++)if(!players[q].remote){i=q;break;}
       if(i<0){send({t:'full',g:tag});return;}
-      p=players[i];p.remote=true;p.relayId=m.f;p.netIn={x:0,z:0,at:0};p.nm=cleanName(d.n);p.up=upFrom(d.u);
+      p=players[i];p.remote=true;p.relayId=m.f;p.tag=tag;p.seen=performance.now();p.netIn={x:0,z:0,at:0};p.nm=cleanName(d.n);p.up=upFrom(d.u);
       send({t:'as',g:tag,s:i,mx:NET.max,hn:CG.name});
       if(fresh){weigh();if(state==='play')send(goMsg());toast((p.nm||'Player '+(i+1))+' ('+CNAME[i]+') joined',3);}
       lobbyRefresh();
     }else{
-      i=slotOf(m.f);if(i<1)return;p=players[i];
+      i=slotOf(m.f);if(i<1)return;p=players[i];p.seen=performance.now();
       if(d.t==='i'){p.netIn={x:num(d.x,-1,1),z:num(d.z,-1,1),at:performance.now()};}
       else if(d.t==='f'&&state==='play'&&p.respawn<=0)fireAt(p,num(d.x,-300,300),num(d.z,-300,300));
       else if(d.t==='r')release(p);
@@ -120,7 +137,9 @@ function onNet(m){
   }
   if(NET.role!=='client')return;
   if(d.t==='as'){
-    if(d.g!==NET.tag||NET.joined)return;
+    if(d.g!==NET.tag)return;
+    if(NET.joined){NET.me=num(d.s,0,2)|0;NET.hostId=m.f;return;}
+    var back=NET.lostAt;NET.lostAt=0;
     NET.me=num(d.s,0,2)|0;NET.joined=true;NET.hostId=m.f;
     if(hiTimer){clearInterval(hiTimer);hiTimer=null;}
     var hn=cleanName(d.hn);
@@ -131,7 +150,7 @@ function onNet(m){
   }
   if(d.t==='full'&&d.g===NET.tag&&!NET.joined){$('lbJoinStat').textContent='That game is full.';return;}
   if(m.f!==NET.hostId)return;
-  if(d.t==='go'){var sd0=num(d.s,0,99999999)|0;if(sd0>20000000){DAILY.on=true;DAILY.lv=genDaily(sd0);}else{DAILY.on=false;lv=Math.max(0,Math.min(LEVELS.length-1,d.l|0));}reset();}
+  if(d.t==='go'){var sd0=num(d.s,0,99999999)|0;if(sd0>20000000){DAILY.on=true;DAILY.lv=genDaily(sd0);}else{DAILY.on=false;lv=Math.max(0,Math.min(LEVELS.length-1,d.l|0));}reset();LV.limit=num(d.lm,0,600);}
   else if(d.t==='rs')cgRoom(num(d.o,0,3)>0);
   else if(d.t==='end'){
     cgPlay(false);
@@ -205,7 +224,7 @@ function applyRocks(d){
   var now=performance.now(),a=d.a,k,q,e;
   if(!a)return;
   for(k=0;k<a.length&&k<8;k++){
-    q=a[k];e=inc[q[0]|0];if(!e)continue;
+    q=a[k];if(!Array.isArray(q))continue;e=inc[q[0]|0];if(!e)continue;
     var was=e.on;
     e.x=num(q[1],-500,500);e.y=num(q[2],-500,500);e.z=num(q[3],-500,500);e.vx=num(q[4],-60,60);e.vy=num(q[5],-60,60);e.vz=num(q[6],-60,60);
     e.r=num(q[7],0.1,6)||1;e.mass=e.r*e.r*e.r*4;e.frag=false;e.seen=now;
