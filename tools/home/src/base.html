@@ -1103,6 +1103,7 @@ async function boot() {
   // ---------- place islands ----------
   // thirteen small worlds spread evenly over a sphere, each standing upright on its own patch of surface
   const SC = 0.5;                  // every diorama is shrunk to this scale
+  const EARTH = 0.78;              // the Earth's size on the map, leaving its neighbours room; it grows to 1 for a visit
   const RS = 10.5;                 // radius of the sphere they sit on
   cloudLayer.visible = false;
   const globe = new THREE.Group();
@@ -1417,7 +1418,7 @@ async function boot() {
       // the whole planetoid, fitted to the space the page leaves free: under the headline on a tall screen, above the world list on any
       const H = window.innerHeight, a = camera.aspect, top = (a < 1 ? intro.getBoundingClientRect().bottom : 52) / H, end = selector.getBoundingClientRect().top / H;
       const room = Math.max(0.3, end - top), R = bodies.planet.R + (a < 1 ? 3.4 : 4.4);
-      cam.gRadius = Math.max((a < 1 ? 15.6 : R) / room, R / a) / half;      // a tall screen also needs height for the bodies above and below
+      cam.gRadius = Math.max((a < 1 ? 14.8 : R) / room, R / a) / half;      // a tall screen also needs height for the bodies above and below
       listTop = window.innerHeight * end;
       cam.gTarget.set(0, cam.gRadius * half * (top + end - 1), 0);
       return;
@@ -1651,7 +1652,7 @@ async function boot() {
   function drawPicture(t, visit, k) {
     if (!picture) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
     // overview: the near face of the planetoid is sharp and its far side melts. Visit: a macro lens on one model.
-    const goal = visit ? { focus: cam.radius - 0.6, sharp: 2.0, near: 6, far: 5.5 } : { focus: cam.radius - RS + 1, sharp: 5.5, near: 9, far: 13 };
+    const goal = visit ? { focus: cam.radius - 0.6, sharp: 2.0, near: 6, far: 5.5 } : { focus: cam.radius - RS * EARTH + 0.5, sharp: 5.5, near: 9, far: 13 };
     for (const q in goal) lens[q] += (goal[q] - lens[q]) * k;
     U.uFocus.value = lens.focus; U.uSharp.value = lens.sharp; U.uNearRange.value = lens.near; U.uFarRange.value = lens.far;
     U.uNear.value = camera.near; U.uFar.value = camera.far; U.uAORad.value = visit ? 0.42 : 0.7;
@@ -1696,7 +1697,7 @@ async function boot() {
   cam.radius = cam.gRadius;
   cam.target.copy(cam.gTarget);
   scene.fog.near = cam.radius + 2; scene.fog.far = cam.radius + 34;
-  lens.focus = cam.radius - RS + 1; lens.sharp = 5.5; lens.near = 9; lens.far = 13;      // open in focus
+  lens.focus = cam.radius - RS * EARTH + 0.5; lens.sharp = 5.5; lens.near = 9; lens.far = 13;      // open in focus
 
   // ---------- the planetoid and its Moon ----------
   const side = new THREE.Vector3(), upw = new THREE.Vector3(), away = new THREE.Vector3(), spot = new THREE.Vector3(), turnQ = new THREE.Quaternion(), tiltQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.25);
@@ -1708,7 +1709,9 @@ async function boot() {
     const legs = [["planet", "moon"], ["moon", "planet"], ["planet", "belt"], ["orbital", "planet"], ["belt", "moon"], ["planet", "frost"], ["moon", "orbital"]], size = mode === "focus" ? 1.6 : 1;
     const path = (A, B, u, k, out) => { pa.copy(bodies[A].g.position); pb.copy(bodies[B].g.position); const L = pa.distanceTo(pb); pc.subVectors(pb, pa).normalize();
       pa.addScaledVector(pc, bodies[A].R * bodies[A].g.scale.x); pb.addScaledVector(pc, -bodies[B].R * bodies[B].g.scale.x);
-      return out.lerpVectors(pa, pb, u).addScaledVector(upw, Math.sin(u * Math.PI) * (hash(k + 40) - 0.35) * L * 0.3).addScaledVector(away, -Math.sin(u * Math.PI) * 2); };
+      out.lerpVectors(pa, pb, u).addScaledVector(upw, Math.sin(u * Math.PI) * (hash(k + 40) - 0.35) * L * 0.3).addScaledVector(away, -Math.sin(u * Math.PI) * 2);
+      if (A !== "planet" && B !== "planet") { const need = REACH.planet * globe.scale.x, d = out.distanceTo(globe.position); if (d < need) out.sub(globe.position).setLength(need).add(globe.position); }      // round the Earth, not through it
+      return out; };
     for (let k = 0; k < NS; k++) {
       const u = fract(t / (16 + hash(k) * 14) + hash(k + 9)), e = u * u * (3 - 2 * u), [A, B] = legs[k % legs.length], s = size * smooth(u / 0.08) * smooth((1 - u) / 0.08);
       path(A, B, e, k, so.position); path(A, B, Math.min(1, e + 0.01), k, pd); so.lookAt(pd);
@@ -1716,29 +1719,43 @@ async function boot() {
       so.translateZ(-0.24 * s); flames.set(k, so.position.x, so.position.y, so.position.z, 0, 0, 0, s * (u < 0.5 ? 1 : 0.35) * (0.8 + 0.3 * Math.sin(t * 31 + k)));
     }
     flames.set(NS, 0, 0, 0, 0, 0, 0, 0); ships.done(); flames.done();
-    const a = t * 0.16; station.position.set(Math.cos(a) * 13.2, Math.sin(a) * 3.4, Math.sin(a) * 12.6); station.rotation.set(0.5, a, t * 0.4);
+    const a = t * 0.16; station.position.set(Math.cos(a) * 15.4, Math.sin(a) * 3.4, Math.sin(a) * 15); station.rotation.set(0.5, a, t * 0.4);
   }
   // THE ORBITS: the Moon, the cluster, the Orbital and Freya's planet go round the Earth, across its face and behind it. They keep a
   // quarter turn apart, so they never meet and never all hide at once; each path has its own lean, size and wobble. Turning the Earth
   // swings them round with it. [turn, radius, lean, dip in front, size] for a wide screen, then for a tall one.
   const ORBIT = {
-    moon: [0, [19, 0.34, 0.02, 0.34], [15.4, 1.0, 0.16, 0.25]],
-    belt: [1, [18.5, -0.38, -0.42, 0.36], [15.4, -1.0, -0.42, 0.27]],
-    orbital: [2, [18, 0.2, -0.62, 0.16], [15.6, 1.12, -0.4, 0.145]],
-    frost: [3, [20, -0.22, -0.1, 0.28], [15.6, -1.12, 0.06, 0.21]] };
+    moon: [0, [20.5, 0.34, 0.02, 0.32], [17.4, 0.96, 0.12, 0.24]],
+    belt: [1, [21, -0.36, -0.42, 0.27], [17.6, -0.96, -0.42, 0.21]],
+    orbital: [2, [19.5, 0.2, -0.62, 0.16], [17, 1.06, -0.4, 0.145]],
+    frost: [3, [20.5, -0.22, -0.1, 0.26], [17.2, -1.06, 0.02, 0.2]] };
+  // REACH is how far each body sticks out from its middle,
+  // towers and all, before it is scaled; keepApart() holds every pair clear of each other, on the map and on the way in and out.
+  const REACH = { planet: 15.9, moon: 12.9, belt: 18, orbital: 15.5, frost: 12.4 };
+  const gapv = new THREE.Vector3(), PAIRS = Object.keys(REACH).flatMap((a, i, l) => l.slice(i + 1).map(b => [a, b]));
+  const keepApart = still => {
+    for (let n = 0; n < 4; n++) for (const [a, b] of PAIRS) {
+      const p = bodies[a].g, q = bodies[b].g, need = REACH[a] * p.scale.x + REACH[b] * q.scale.x, d = gapv.subVectors(q.position, p.position).length();
+      if (d >= need) continue;
+      if (d < 0.01) gapv.copy(away); gapv.setLength(need - d);
+      const w = b === still ? 0 : a === still ? 1 : 0.5;                      // the world being visited, or the Earth on the map, stays where it is
+      q.position.addScaledVector(gapv, w); p.position.addScaledVector(gapv, w - 1);
+    }
+    for (const b in bodies) bodies[b].g.updateMatrixWorld();
+  };
   let leaveBy = "", lap = 0.55, slide = 0;
   const shift = () => Math.max(0, Math.min(1, (camera.aspect - 1.25) / 0.4));      // on a wide screen everything moves right, clear of the headline
   const ahead = new THREE.Vector3();
-  const lapOf = (b, t) => { const q = ORBIT[b][0]; return q * Math.PI / 2 + Math.sin(t * 0.11 + q * 1.9) * 0.22 - cam.az + lap - t * 0.045; };
+  const lapOf = (b, t) => { const q = ORBIT[b][0]; return q * Math.PI / 2 + Math.sin(t * 0.11 + q * 1.9) * 0.14 - cam.az + lap - t * 0.045; };
   function orbitAt(b, t, out) {
     if (reducedMotion) t = 0;
-    const tall = camera.aspect < 1, [A0, lean, dip] = ORBIT[b][tall ? 2 : 1], A = tall ? A0 : Math.max(15.6, A0 * Math.min(1, camera.aspect / 1.78)), a = lapOf(b, t), x = Math.cos(a) * A + (tall ? 0 : 2 * shift()), z = Math.sin(a) * A;
+    const tall = camera.aspect < 1, [A0, lean, dip] = ORBIT[b][tall ? 2 : 1], A = tall ? A0 : Math.max(18.5, A0 * Math.min(1, camera.aspect / 1.78)), a = lapOf(b, t), x = Math.cos(a) * A + (tall ? 0 : 2.5 * shift()), z = Math.sin(a) * A;
     ahead.set(Math.sin(cam.az), 0, Math.cos(cam.az));
     const off = -z * Math.sin(dip);
     return out.set(0, 0, 0).addScaledVector(side, x * Math.cos(lean) - off * Math.sin(lean)).addScaledVector(upAxis, x * Math.sin(lean) + off * Math.cos(lean)).addScaledVector(ahead, z * Math.cos(dip));
   }
   // is the Earth between the camera and this point?
-  const hidden = (p, r = 9.8) => { ahead.copy(p).sub(camera.position); const L = ahead.length(), u = -camera.position.dot(ahead.divideScalar(L)); return u < L && ahead.multiplyScalar(u).add(camera.position).length() < r; };
+  const hidden = (p, r = 9.8 * EARTH) => { ahead.copy(p).sub(camera.position); const L = ahead.length(), u = -camera.position.dot(ahead.divideScalar(L)); return u < L && ahead.multiplyScalar(u).add(camera.position).length() < r; };
   const underText = p => { const b = introBox; return b && (p.x * 0.5 + 0.5) * window.innerWidth < b.right + 60 && (-p.y * 0.5 + 0.5) * window.innerHeight < b.bottom + 10; };
   function placeBodies(t, visit, k) {
     side.set(1, 0, 0).applyQuaternion(camera.quaternion); upw.set(0, 1, 0).applyQuaternion(camera.quaternion); away.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -1750,7 +1767,7 @@ async function boot() {
     const centre = b => move(bodies[b], spot.set(0, RS - bodies[b].D - (b === "belt" ? 0 : LIFT), 0), 1, focusQ);
     if (leaveBy) { lap += Math.PI * 0.62 - lapOf(leaveBy, t); leaveBy = ""; }      // the world just visited comes out in front, where you can see it go
     const round = (b, q) => move(bodies[b], orbitAt(b, t, spot), ORBIT[b][tall ? 2 : 1][3], q);
-    if (at === "planet") centre("planet"); else if (at) move(bodies.planet, tall ? inSky(-4.2, 12.5, 48) : inSky(-19, 9, 48), tall ? 0.5 : 0.7, idQ); else move(bodies.planet, spot.set(0, 0, 0), 1, idQ);
+    if (at === "planet") centre("planet"); else if (at) move(bodies.planet, tall ? inSky(-4.2, 12.5, 48) : inSky(-19, 9, 48), tall ? 0.5 : 0.7, idQ); else move(bodies.planet, spot.set(0, 0, 0), EARTH, idQ);
     if (at === "moon") centre("moon"); else if (at) move(bodies.moon, tall ? inSky(4.4, at === "belt" ? 8 : 11.5, 34) : inSky(15, 9, 34), tall ? 0.3 : 0.4, turnQ); else round("moon", turnQ);
     if (at === "belt") centre("belt"); else if (at) move(bodies.belt, tall ? inSky(at === "moon" ? 5 : -5, 13, 40) : inSky(at === "moon" ? 17 : -17, 9, 40), 0.3, idQ); else round("belt", turnQ);
     // the Orbital shows its inner sea as it turns; Freya's planet tips her lake towards you
@@ -1758,6 +1775,7 @@ async function boot() {
     tipQ.setFromAxisAngle(side, 0.95).multiply(tmpQ.setFromAxisAngle(upAxis, cam.az));
     if (at === "orbital") centre("orbital"); else if (at) move(bodies.orbital, tall ? inSky(0.6, 15.6, 46) : inSky(-5, 12.5, 50), tall ? 0.13 : 0.2, ringQ); else round("orbital", ringQ);
     if (at === "frost") centre("frost"); else if (at) move(bodies.frost, tall ? inSky(at === "planet" ? 6.2 : -6.6, 5.6, 46) : inSky(27, 1.5, 50), tall ? 0.17 : 0.3, tipQ); else round("frost", tipQ);
+    keepApart(at || "planet");
     cluster.children.forEach(o => { if (o.isGroup) o.visible = !at || at === "belt"; });
     luna.children.forEach(o => { if (o.isGroup) o.visible = !(false); });
   }
@@ -1826,7 +1844,7 @@ async function boot() {
     islands.forEach((isl, i) => {
       if (FREE.includes(isl.home)) v.copy(isl.body.g.position).addScaledVector(camUp, -isl.body.tag * isl.body.g.scale.x).project(camera);
       else isl.group.getWorldPosition(v).addScaledVector(camUp, -3.1).project(camera);   // hung under the world, clear of the scene
-      const behind = v.z > 1 || mode === "focus" || isl.lunar || !facing(i, 0.5) || (FREE.includes(isl.home) && hidden(isl.body.g.position, 11.5)) || (FREE.includes(isl.home) && camera.aspect >= 1 && underText(v));
+      const behind = v.z > 1 || mode === "focus" || isl.lunar || !facing(i, 0.5) || (FREE.includes(isl.home) && hidden(isl.body.g.position, 11.5 * EARTH)) || (FREE.includes(isl.home) && camera.aspect >= 1 && underText(v));
       let x = (v.x * 0.5 + 0.5) * window.innerWidth;
       if (FREE.includes(isl.home)) { const w = tags[i].offsetWidth / 2 + 8; x = Math.min(window.innerWidth - w, Math.max(w, x)); }
       const y = Math.min((-v.y * 0.5 + 0.5) * window.innerHeight, FREE.includes(isl.home) ? listTop - 38 : 1e4);
@@ -1840,7 +1858,7 @@ async function boot() {
     });
 
     v.copy(luna.position).addScaledVector(camUp, -luna.scale.x * 10.5).project(camera);
-    moonTag.classList.toggle("hidden", mode === "focus" || v.z > 1 || hidden(luna.position, 11.5) || (camera.aspect >= 1 && underText(v)));
+    moonTag.classList.toggle("hidden", mode === "focus" || v.z > 1 || hidden(luna.position, 11.5 * EARTH) || (camera.aspect >= 1 && underText(v)));
     moonTag.style.left = Math.min(window.innerWidth - moonTag.offsetWidth / 2 - 8, (v.x * 0.5 + 0.5) * window.innerWidth) + "px"; moonTag.style.top = Math.min((-v.y * 0.5 + 0.5) * window.innerHeight, listTop - 38) + "px";
 
     // a world passing in front has the right of way: any name it would cover on the Earth steps aside
