@@ -100,6 +100,7 @@ function hostGone(){
     send(hiMsg());
   },1000);
 }
+window.addEventListener('pagehide',function(){if(NET.role==='host')send({t:'bye'});});
 function dropFriend(i){var p=players[i];p.remote=false;p.relayId=null;p.tag='';release(p);toast((p.nm||'Player '+(i+1))+' left; a bot takes over',3);p.nm='';weigh();lobbyRefresh();}
 /* friends say they are there every two seconds, whatever screen they are on. Ten seconds of silence frees the seat. */
 setInterval(function(){
@@ -148,9 +149,10 @@ function onNet1(m){
     $('lbJoinGo').hidden=true;$('lbJoinSolo').hidden=true;
     return;
   }
-  if(d.t==='full'&&d.g===NET.tag&&!NET.joined){$('lbJoinStat').textContent='That game is full.';return;}
+  if(d.t==='full'&&d.g===NET.tag&&!NET.joined){NET.full=true;if(hiTimer){clearInterval(hiTimer);hiTimer=null;}$('lbJoinStat').textContent='That game is full.';$('lbJoinGo').disabled=false;return;}
   if(m.f!==NET.hostId)return;
   if(d.t==='go'){var sd0=num(d.s,0,99999999)|0;if(sd0>20000000){DAILY.on=true;DAILY.lv=genDaily(sd0);}else{DAILY.on=false;lv=Math.max(0,Math.min(LEVELS.length-1,d.l|0));}reset();LV.limit=num(d.lm,0,600);}
+  else if(d.t==='bye'){toast('The host has left',4);lobbyJoinReset('The host has left the game.');}
   else if(d.t==='rs')cgRoom(num(d.o,0,3)>0);
   else if(d.t==='end'){
     cgPlay(false);

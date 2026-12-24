@@ -61,27 +61,35 @@ function cleanName(v){return String(v==null?'':v).replace(/[<>&"'`\\\u0000-\u001
 /* CrazyGames SDK wrapper. Every call is guarded: outside their portal the game behaves exactly as before. */
 var CG={on:false,inst:false,room:'',name:''};
 function cgS(){try{return CG.on&&window.CrazyGames&&window.CrazyGames.SDK;}catch(_){return null;}}
-function cgPlay(on){try{var S=cgS();if(S){if(on)S.game.gameplayStart();else S.game.gameplayStop();}}catch(_){}}
+/* tell the portal when play starts and stops, once per change, and catch up if their SDK was late */
+var cgWant=false,cgSent=false;
+function cgPlay(on){cgWant=!!on;cgSync();}
+function cgSync(){try{var S=cgS();if(!S||cgWant===cgSent)return;cgSent=cgWant;if(cgWant)S.game.gameplayStart();else S.game.gameplayStop();}catch(_){}}
 function cgInit(done){
   var fin=false;function end(){if(!fin){fin=true;done();}}
-  var S=null;try{S=CGHOST&&window.CrazyGames&&window.CrazyGames.SDK;}catch(_){}
-  if(!S){end();return;}
-  setTimeout(end,4000);
-  try{
-    Promise.resolve(S.init()).then(function(){
+  if(!CGHOST){end();return;}
+  setTimeout(end,2500);
+  function go(){
+    var S=null;try{S=window.CrazyGames&&window.CrazyGames.SDK;}catch(_){}
+    if(!S){end();return;}
+    try{Promise.resolve(S.init()).then(function(){
+      var late=fin,far;
       try{var env=S.environment;CG.on=(env==='crazygames'||env==='local');}catch(_){}
       if(CG.on){
         try{S.game.loadingStart();}catch(_){}
         try{CG.room=String(S.game.getInviteParam('roomId')||'');}catch(_){}
         try{CG.inst=!!S.game.isInstantMultiplayer;}catch(_){}
-        try{readSave(S.data.getItem('br3'));}catch(_){}
+        /* if play had already begun, only take the portal's save when it is further on than ours */
+        try{far=S.data.getItem('br3');if(!late)readSave(far);else{var q=JSON.parse(far||'null');if(q&&q.unlocked>SAVE.unlocked){readSave(far);}else persist();}}catch(_){}
         try{SND.cgMute=!!S.game.settings.muteAudio;sndApply();}catch(_){}
         try{S.game.addSettingsChangeListener(function(st){SND.cgMute=!!(st&&st.muteAudio);sndApply();});}catch(_){}
         try{S.game.addJoinRoomListener(function(ip){joinInvite(ip&&ip.roomId);});}catch(_){}
         try{Promise.resolve(S.user.getUser()).then(function(u){if(u&&u.username)CG.name=cleanName(u.username);}).catch(function(){});}catch(_){}
+        if(late){try{S.game.loadingStop();}catch(_){}cgSync();if(CG.room)joinInvite(CG.room);}
       }
       end();
-    }).catch(end);
-  }catch(_){end();}
+    }).catch(end);}catch(_){end();}
+  }
+  if(CGLOAD.ok)go();else CGLOAD.cb=go;
 }
 

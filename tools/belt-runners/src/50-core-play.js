@@ -100,8 +100,9 @@ function endStick(e){
   if(tap&&e.type==='pointerup')fireAtScreen(e.clientX,e.clientY);
 }
 zone.addEventListener('pointerdown',function(e){
-  if(sid!==null||e.button===2)return;
-  sid=e.pointerId;so=V(e.clientX,e.clientY);st=performance.now();moved=0;
+  if(e.button===2)return;
+  if(sid!==null){if(!e.isPrimary)return;stickV.x=stickV.z=0;} /* a new first finger means the old one is gone, even if the phone never said so */
+  sid=e.pointerId;oid=null;so=V(e.clientX,e.clientY);st=performance.now();moved=0;
   stick.style.left=e.clientX+'px';stick.style.top=e.clientY+'px';
   try{zone.setPointerCapture(e.pointerId);}catch(_){}
 });

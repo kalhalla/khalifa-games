@@ -39,7 +39,7 @@ function lobbyInit(){
     netClose();
     NET.role='client';NET.code=joinCode;NET.tag=code5()+code5();NET.joined=false;
     $('lbJoinStat').textContent='Connecting…';$('lbJoinGo').disabled=true;
-    var ws0,giveUp=setTimeout(function(){if(NET.role==='client'&&!NET.joined&&NET.ws===ws0){$('lbJoinStat').textContent='No answer from the host. Check the link, and ask them to keep the game open.';$('lbJoinGo').disabled=false;}},9000);
+    NET.full=false;var ws0,giveUp=setTimeout(function(){if(NET.role==='client'&&!NET.joined&&!NET.full&&NET.ws===ws0){$('lbJoinStat').textContent='No answer from the host. Check the link, and ask them to keep the game open.';$('lbJoinGo').disabled=false;}},9000);
     link(joinCode,function(){send(hiMsg());if(hiTimer)clearInterval(hiTimer);hiTimer=setInterval(function(){if(!NET.joined)send(hiMsg());},1500);},function(){clearTimeout(giveUp);$('lbJoinStat').textContent='No connection to the crew server. Check your internet and try again.';$('lbJoinGo').disabled=false;});
     ws0=NET.ws;
   };
