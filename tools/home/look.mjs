@@ -7,7 +7,7 @@ const require=createRequire('/opt/npm-tools/node_modules/');const {chromium}=req
 const DIR=new URL('.',import.meta.url).pathname,W0='/home/claude/work/';
 const A=process.argv.slice(2),pos=A.filter(a=>!a.startsWith('--')),opt=Object.fromEntries(A.filter(a=>a.startsWith('--')).map(a=>{const[k,v]=a.slice(2).split('=');return[k,v??true]}));
 const [page0,name,out,ts='4,9,14']=pos,times=ts.split(',').map(Number);
-const ORDER=['glider','stunt','fitba','moon','grunt','mascon','musik','sunset','seaplane','ice','belt','flyer'],idx=ORDER.indexOf(name);if(idx<0&&name!='tour')throw 'unknown island '+name;
+const ORDER=['glider','stunt','fitba','moon','grunt','mascon','musik','sunset','seaplane','ice','belt','flyer','bellweather'],idx=ORDER.indexOf(name);if(idx<0&&name!='tour')throw 'unknown island '+name;
 const three=fs.readFileSync(W0+'node_modules/three/build/three.module.js','utf8').replace('info.render.frame ++;','info.render.frame ++; globalThis.__info=info;');
 const [W,H]=opt.phone?[390,844]:[640,600];
 const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
