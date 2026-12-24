@@ -4774,10 +4774,13 @@ async function boot() {
   scene.add(globe);
   // Where each world lives. A body is what a world stands on: Earth, the Moon, or the asteroid cluster. D is how far from the
   // body's middle a world rests; R is the radius of the ground round it. The body being visited comes to the middle, the rest hang in the sky.
-  const luna = new THREE.Group(), cluster = new THREE.Group();
-  scene.add(luna, cluster);
-  const HOME = { shackleton: "moon", mascon: "moon", moonflyer: "moon", belt: "belt" };
-  const bodies = { planet: { g: globe, R: 9.6, D: 8.55 }, moon: { g: luna, R: 8.8, D: 7.85 }, belt: { g: cluster, R: 0, D: 0 } };
+  const luna = new THREE.Group(), cluster = new THREE.Group(), orbital = new THREE.Group(), frost = new THREE.Group();
+  scene.add(luna, cluster, orbital, frost);
+  const HOME = { shackleton: "moon", mascon: "moon", moonflyer: "moon", belt: "belt", rosso: "orbital", ice: "frost" };
+  const bodies = { planet: { g: globe, R: 9.6, D: 8.55 }, moon: { g: luna, R: 8.8, D: 7.85 }, belt: { g: cluster, R: 0, D: 0, tag: 4.7 },
+    // the Orbital is stood on from the inside, so its world rests below the middle; frost is Freya's planet
+    orbital: { g: orbital, R: 12, D: -11.82, tag: 14.5 }, frost: { g: frost, R: 7, D: 5.95, tag: 9.5 } };
+  const FREE = ["belt", "orbital", "frost"];               // bodies with a single world, always turned to the viewer
   // the country round each world on Earth
   const COUNTRY = { glider: 0x3f9b54, stuntmania: 0xcf8446, fitba: 0x3d9a45, grunt: 0x4a6a35, mus1k: 0x4a3f78, "mu-s1k": 0x4a3f78, sunset: 0xd8b07a, "sunset-city": 0xd8b07a, rosso: 0x1590b6, "rosso-di-mare": 0x1590b6, freya: 0xe6edf5, ice: 0xe6edf5 };
   const builders = [buildGlider, buildStunt, buildFitba, buildMoon, buildGrunt, buildMascon, buildMusik, buildSunset, buildSeaplane, buildIce, buildBelt, buildFlyer];
@@ -4792,7 +4795,7 @@ async function boot() {
     spread.forEach((a, i) => a.addScaledVector(push[i], 0.02).normalize());
   }
   let nextP = 0, nextM = 0;
-  const spots = homes.map(h => { if (h === "planet") return spread[nextP++]; if (h === "belt") return new THREE.Vector3(0, 1, 0.0001).normalize(); const a = nextM++ * Math.PI * 2 / 3; return new THREE.Vector3(Math.sin(a), 0.3, Math.cos(a)).normalize(); });
+  const spots = homes.map(h => { if (h === "planet") return spread[nextP++]; if (FREE.includes(h)) return new THREE.Vector3(0, 1, 0.0001).normalize(); const a = nextM++ * Math.PI * 2 / 3; return new THREE.Vector3(Math.sin(a), 0.3, Math.cos(a)).normalize(); });
   const upAxis = new THREE.Vector3(0, 1, 0);
 
   GAMES.forEach((game, i) => {
@@ -4864,6 +4867,7 @@ async function boot() {
     const mesh = new THREE.Mesh(out, material); mesh.receiveShadow = true; g.add(mesh);
     return { near, height };
   }
+  const bodyHits = [];
   const hash = k => fract(Math.sin(k * 91.7) * 43758.5453);
   // EARTH: oceans, continents that take the character of the game that stands on them, ranges and ice caps
   const lay = q => Math.sin(q.x * 2.7 + 0.6) * Math.sin(q.y * 2.9 + 1.1) + Math.sin(q.z * 3.1 - q.x * 1.6 + 2.0) * 0.6 + Math.sin(q.x * 6.3 + q.z * 5.1) * 0.22 + Math.sin(q.y * 9.1 + q.z * 7.7) * 0.14 - 0.22;
@@ -4899,8 +4903,9 @@ async function boot() {
       relief: q => { let d = (1 - mare(q)) * 0.14; for (const [o, r] of pits) { const u = q.angleTo(o) / r; if (u < 1.4) d += (u < 1 ? (u * u - 1) * r * 2.6 : 0) + Math.max(0, 1 - Math.abs(u - 1.06) / 0.3) * r * 0.9; } return d; },
       colour: (c, q, o, m) => { c.lerpColors(high, sea, mare(q)); if (m < 1.6) return; for (const [o2, r] of pits) { const u = q.angleTo(o2) / r; if (u < 1.4) c.multiplyScalar(u < 1 ? 0.7 + 0.3 * u * u : 1.08); } }
     });
-    bodies.moon.hit = new THREE.Mesh(new THREE.SphereGeometry(9.6, 12, 12), new THREE.MeshBasicMaterial({ visible: false }));
-    bodies.moon.hit.userData.index = homes.indexOf("moon"); luna.add(bodies.moon.hit);
+    // tapping anywhere on a body visits it
+    const wide = (key, radius) => { const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 12), new THREE.MeshBasicMaterial({ visible: false })); m.userData.index = homes.indexOf(key); m.userData.body = key; bodies[key].g.add(m); bodyHits.push(m); };
+    wide("moon", 9.6); wide("orbital", 14); wide("frost", 9);
   }
   // THE CLUSTER: Belt Runners' dock among the rocks it works
   const RUB = 130, rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false }), rubble = new THREE.InstancedMesh(fMesh(jitter(new THREE.IcosahedronGeometry(1, 1), 0.45), 0x9a8c80, 0.3).geometry, rockMat, RUB);
@@ -4913,9 +4918,54 @@ async function boot() {
       o.rotation.set(a * 3, a * 5, a); const k = 0.1 + hash(i + 600) ** 4 * 1.25; o.scale.set(k, k * 0.75, k * (0.8 + hash(i + 700) * 0.5)); o.updateMatrix(); rubble.setMatrixAt(i, o.matrix);
     }
   }
+  // THE ORBITAL: a ring turning in space with a sea on its inner face, cays, walls to hold the air in, and a hull outside
+  {
+    const pos = [], col = [], c = new THREE.Color(), W = 5.4, H = 3.47, cut = Math.asin(H / 12), N = 84, SEA = new THREE.Color(0x138fb8), DEEP = new THREE.Color(0x0c6a9e), SAND = new THREE.Color(0xe6cf98), PALM = new THREE.Color(0x4fae54);
+    const angles = [-cut, -cut / 3, cut / 3, cut]; for (let k = 1; k < N; k++) angles.push(cut + (Math.PI * 2 - 2 * cut) * k / N); angles.push(Math.PI * 2 - cut);
+    const zs = [-W, -4.4, -H, -2.3, -1.15, 0, 1.15, 2.3, H, 4.4, W];
+    const bump = (a, z) => { const n = noise2(a * 5.5 + 9, z * 0.7 + 4) + noise2(a * 13, z * 1.6) * 0.35; return smooth((n - 0.86) / 0.2) * smooth((W - Math.abs(z)) / 1.2) * (Math.cos(a) > 0.93 ? 0 : 1); };
+    const at = (rad, a, z) => [Math.sin(a) * rad, -Math.cos(a) * rad, z];
+    const quad = (p, q, r, t) => { for (const v of [p, q, r, r, q, t]) pos.push(...v); const k = 0.94 + hash(pos.length) * 0.1; for (let i = 0; i < 6; i++) col.push(c.r * k, c.g * k, c.b * k); };
+    for (let i = 0; i + 1 < angles.length; i++) {
+      const a = angles[i], b = angles[i + 1], m = (a + b) / 2;
+      for (let j = 0; j + 1 < zs.length; j++) {
+        const y = zs[j], z = zs[j + 1], mid = (y + z) / 2, hole = i < 3 && Math.abs(mid) < H;
+        if (hole) continue;
+        const h = bump(m, mid); if (h < 0.06) c.lerpColors(DEEP, SEA, noise2(m * 9, mid * 0.9)); else c.lerpColors(SAND, PALM, smooth((h - 0.3) / 0.3));
+        const f = (p, q) => at(12 - bump(p, q) * 0.75, p, q); quad(f(a, y), f(b, y), f(a, z), f(b, z));
+        c.setHex((i + j) % 5 ? 0x8f97ae : 0x6c7490); quad(at(13.1, a, y), at(13.1, b, y), at(13.1, a, z), at(13.1, b, z));
+      }
+      for (const e of [-W, W]) { c.setHex(0xd9deea); quad(at(10.7, a, e), at(10.7, b, e), at(13.1, a, e), at(13.1, b, e)); c.setHex(0xb4bbcf); quad(at(10.7, a, e * 0.985), at(10.7, b, e * 0.985), at(12, a, e * 0.985), at(12, b, e * 0.985)); }
+      if (i < 3) for (const e of [-H, H]) { c.setHex(0x59617c); quad(at(12, a, e), at(12, b, e), at(13.1, a, e), at(13.1, b, e)); }
+    }
+    for (const a of [-cut, cut]) { c.setHex(0x59617c); quad(at(12, a, -H), at(12, a, H), at(13.1, a, -H), at(13.1, a, H)); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const ring = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, fog: false })); ring.receiveShadow = true; orbital.add(ring);
+    // running lights along both rims
+    const lights = flock(new THREE.SphereGeometry(0.09, 5, 4), 72, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.9, 0.9), fog: false }));
+    for (let k = 0; k < 72; k++) { const a = (k >> 1) / 36 * Math.PI * 2, p = at(10.65, a, k % 2 ? W : -W); lights.set(k, p[0], p[1], p[2]); } lights.done(); orbital.add(lights.mesh);
+  }
+  // FREYA'S PLANET: violet ice, teal seas under it, crystal spires, and a broken ring of ice
+  {
+    const seam = q => Math.abs(Math.sin(q.x * 3.1 + Math.sin(q.y * 4.2) * 0.9 + q.z * 1.7)), VIOLET = new THREE.Color(0x5a43b8), PALE = new THREE.Color(0x9d8fe6), TEAL = new THREE.Color(0x18c2b4), SNOW = new THREE.Color(0xe9eef7), iceMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false });
+    const land = groundOf("frost", {
+      detail: 22, material: iceMat, wall: [0x1c6fa8, 0x3fa7cf, 0xa9dcec], floor: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 1.5, 1.9) }),
+      relief: q => seam(q) < 0.13 ? -0.16 : 0.08 + noise2(q.x * 5 + 7, q.z * 5 + q.y * 3) * 0.28,
+      colour: (c, q, o, m) => { const k = seam(q); if (k < 0.13) c.copy(TEAL); else c.lerpColors(VIOLET, PALE, smooth(noise2(q.x * 3 + 20, q.y * 3 + q.z * 2) * 1.3 - 0.15)); c.lerp(SNOW, smooth(1 - (m - 1.2) / 0.3)); }
+    });
+    const g = new THREE.Group(), q = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let k = 0, n = 0; k < 300 && n < 22; k++) {
+      const y = hash(k + 31) * 2 - 1, a = hash(k + 631) * 6.283, w = Math.sqrt(1 - y * y); q.set(Math.cos(a) * w, y, Math.sin(a) * w); if (land.near(q)[0] < 1.55 || seam(q) < 0.2) continue; n++;
+      const tuftOf = new THREE.Group(); for (let j = 0; j < 4; j++) { const hgt = 0.5 + hash(k * 7 + j) * 1.1, sp = fMesh(new THREE.ConeGeometry(0.13 + hash(k + j) * 0.1, hgt, 5), j % 2 ? 0x7be3e6 : 0xb9a6ff, 0.2); sp.position.set((hash(k + j * 3) - 0.5) * 0.6, hgt * 0.42, (hash(k + j * 5) - 0.5) * 0.6); sp.rotation.set((hash(k + j * 11) - 0.5) * 0.7, 0, (hash(k + j * 13) - 0.5) * 0.7); tuftOf.add(sp); }
+      tuftOf.position.copy(q).multiplyScalar(7.05); tuftOf.quaternion.setFromUnitVectors(up, q); g.add(tuftOf);
+    }
+    bake(g); g.children.forEach(m => { m.material = iceMat; }); frost.add(g);
+    const shard = flock(fMesh(jitter(new THREE.IcosahedronGeometry(0.16, 0), 0.12), 0xcfe6ff, 0.3).geometry, 110, iceMat);
+    for (let k = 0; k < 110; k++) { const a = hash(k + 5) * 6.283, d = 9.6 + hash(k + 50) * 2.2, y = (hash(k + 90) - 0.5) * 0.25; shard.set(k, Math.cos(a) * d, y - 1.2 + Math.sin(a) * 1.6, Math.sin(a) * d, a, k, a * 2, 0.5 + hash(k + 70) ** 2 * 1.4); } shard.done(); frost.add(shard.mesh);
+  }
   // TRAFFIC: ships between the three, satellites and a ring station, all tiny
   const ship = (() => { const g = new THREE.Group(), nose = fMesh(new THREE.ConeGeometry(0.05, 0.16, 6), 0xf2f4fa, 0.05); nose.rotation.x = Math.PI / 2; nose.position.z = 0.2; const hull = cyl(0.05, 0.05, 0.24, 6, 0xdfe4f0); hull.rotation.x = Math.PI / 2; g.add(nose, hull, box(0.3, 0.015, 0.1, 0x3d6fd8, 0, 0, -0.04), box(0.09, 0.09, 0.06, 0x3a3f52, 0, 0, -0.14)); bake(g); return g.children[0].geometry; })();
-  const NS = 9, ships = flock(ship, NS), flames = flock(new THREE.SphereGeometry(0.05, 6, 5), NS + 1, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.3, 2.4), fog: false }));
+  const NS = 13, ships = flock(ship, NS), flames = flock(new THREE.SphereGeometry(0.05, 6, 5), NS + 1, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.3, 2.4), fog: false }));
   scene.add(ships.mesh, flames.mesh);
   const station = new THREE.Group();
   station.add(fMesh(new THREE.TorusGeometry(0.42, 0.055, 6, 20), 0xe6e9f4, 0.08), box(0.84, 0.04, 0.04, 0xaab0c4), box(0.04, 0.84, 0.04, 0xaab0c4), box(0.14, 0.14, 0.3, 0xd6dae8), box(0.5, 0.01, 0.16, 0x2f55b0, 0.0, 0.0, 0.3), box(0.5, 0.01, 0.16, 0x2f55b0, 0.0, 0.0, -0.3));
@@ -4926,7 +4976,7 @@ async function boot() {
   const wc = new THREE.Vector3();
   const facingBy = i => {
     islands[i].group.getWorldPosition(wp).sub(islands[i].body.g.position); wn.copy(wp).normalize();
-    if (islands[i].home === "belt") return 1;
+    if (FREE.includes(islands[i].home)) return 1;
     return wn.dot(wc.copy(camera.position).sub(islands[i].body.g.position).normalize());
   };
   const facing = (i, min = 0.05) => facingBy(i) > min;
@@ -4979,7 +5029,7 @@ async function boot() {
   let focusAz = 0, focusT0 = 0, turned = false;   // a visited diorama sways until the visitor turns it
   const clock = new THREE.Clock();
   let frameNo = false;
-  let current = -1;
+  let current = -1, listTop = 1e4;            // where the world list begins: labels stay above it
   let introGone = false;
 
   function nearestAngle(from, to) {
@@ -5028,7 +5078,8 @@ async function boot() {
       // the whole planetoid, fitted to the space the page leaves free: under the headline on a tall screen, above the world list on any
       const H = window.innerHeight, a = camera.aspect, top = (a < 1 ? intro.getBoundingClientRect().bottom : 52) / H, end = selector.getBoundingClientRect().top / H;
       const room = Math.max(0.3, end - top), R = bodies.planet.R + (a < 1 ? 3.4 : 4.4);
-      cam.gRadius = R / half * Math.max(1 / room, 1 / a);
+      cam.gRadius = Math.max((a < 1 ? 15.6 : R) / room, R / a) / half;      // a tall screen also needs height for the bodies above and below
+      listTop = window.innerHeight * end;
       cam.gTarget.set(0, cam.gRadius * half * (top + end - 1), 0);
       return;
     }
@@ -5094,7 +5145,7 @@ async function boot() {
       ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
       ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects([...islands.map(i => i.hit), bodies.moon.hit]).filter(h => h.object === bodies.moon.hit ? !(current >= 0 && islands[current].lunar) : mode === "focus" || facing(h.object.userData.index));
+      const hits = raycaster.intersectObjects([...islands.map(i => i.hit), ...bodyHits]).filter(h => h.object.userData.body ? !(current >= 0 && islands[current].home === h.object.userData.body) : mode === "focus" || facing(h.object.userData.index));
       if (hits.length) selectIsland(hits[0].object.userData.index);
     }
   });
@@ -5304,11 +5355,12 @@ async function boot() {
 
   // ---------- the planetoid and its Moon ----------
   const side = new THREE.Vector3(), upw = new THREE.Vector3(), away = new THREE.Vector3(), spot = new THREE.Vector3(), turnQ = new THREE.Quaternion(), tiltQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.25);
+  const ringQ = new THREE.Quaternion(), tipQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion(), xAxis = new THREE.Vector3(1, 0, 0), zAxis = new THREE.Vector3(0, 0, 1);
   const LIFT = 2.5;
   const pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3(), pd = new THREE.Vector3(), so = new THREE.Object3D();
   function traffic(t) {
     if (reducedMotion) t = 20;
-    const legs = [["planet", "moon"], ["moon", "planet"], ["planet", "belt"], ["belt", "moon"], ["belt", "planet"]], size = mode === "focus" ? 1.6 : 1;
+    const legs = [["planet", "moon"], ["moon", "planet"], ["planet", "belt"], ["orbital", "planet"], ["belt", "moon"], ["planet", "frost"], ["moon", "orbital"]], size = mode === "focus" ? 1.6 : 1;
     const path = (A, B, u, k, out) => { pa.copy(bodies[A].g.position); pb.copy(bodies[B].g.position); const L = pa.distanceTo(pb); pc.subVectors(pb, pa).normalize();
       pa.addScaledVector(pc, bodies[A].R * bodies[A].g.scale.x); pb.addScaledVector(pc, -bodies[B].R * bodies[B].g.scale.x);
       return out.lerpVectors(pa, pb, u).addScaledVector(upw, Math.sin(u * Math.PI) * (hash(k + 40) - 0.35) * L * 0.3).addScaledVector(away, -Math.sin(u * Math.PI) * 2); };
@@ -5328,12 +5380,18 @@ async function boot() {
     const drift = reducedMotion ? 0 : Math.sin(t * 0.13);
     turnQ.setFromAxisAngle(upAxis, cam.az + (reducedMotion ? 0 : t * 0.09)); turnQ.multiply(tiltQ);
     const at = visit ? islands[current].home : "";
+    const f = Math.min(1, camera.aspect / 1.78);          // a squarer window brings the outer bodies in
     // each body has a place in the overview, and a place in the sky of whoever is being visited
     const centre = b => move(bodies[b], spot.set(0, RS - bodies[b].D - (b === "belt" ? 0 : LIFT), 0), 1, focusQ);
     const over = (x, y, z) => spot.set(0, 0, 0).addScaledVector(side, x).addScaledVector(upw, y).addScaledVector(away, z);
     if (at === "planet") centre("planet"); else if (at) move(bodies.planet, tall ? inSky(-4.2, 12.5, 48) : inSky(-19, 9, 48), tall ? 0.5 : 0.7, idQ); else move(bodies.planet, over(0, 0, 0), 1, idQ);
-    if (at === "moon") centre("moon"); else if (at) move(bodies.moon, tall ? inSky(4.4, at === "belt" ? 8 : 11.5, 34) : inSky(15, 9, 34), tall ? 0.3 : 0.4, turnQ); else move(bodies.moon, tall ? over(8.4 + drift, 13.4 + drift * 0.5, -5) : over(23 + drift * 2.5, 6 - drift * 1.5, -5), tall ? 0.29 : 0.5, turnQ);
-    if (at === "belt") centre("belt"); else if (at) move(bodies.belt, tall ? inSky(at === "moon" ? 5 : -5, 13, 40) : inSky(at === "moon" ? 17 : -17, 9, 40), 0.3, idQ); else move(bodies.belt, tall ? over(-6.6 - drift * 0.6, -11.9, -6) : over(17 - drift, -9.5, -6), tall ? 0.3 : 0.42, turnQ);
+    if (at === "moon") centre("moon"); else if (at) move(bodies.moon, tall ? inSky(4.4, at === "belt" ? 8 : 11.5, 34) : inSky(15, 9, 34), tall ? 0.3 : 0.4, turnQ); else move(bodies.moon, tall ? over(9 + drift * 0.6, 12.1 + drift * 0.3, -5) : over((23 + drift * 2.5) * f, 6 - drift * 1.5, -5), tall ? 0.29 : 0.5, turnQ);
+    if (at === "belt") centre("belt"); else if (at) move(bodies.belt, tall ? inSky(at === "moon" ? 5 : -5, 13, 40) : inSky(at === "moon" ? 17 : -17, 9, 40), 0.3, idQ); else move(bodies.belt, tall ? over(-8 - drift * 0.5, -11.4, -6) : over((17 - drift) * f, -9.5, -6), tall ? 0.3 : 0.42, turnQ);
+    // the Orbital shows its inner sea as it turns; Freya's planet tips her lake towards you
+    ringQ.setFromAxisAngle(upAxis, cam.az + 0.42).multiply(tmpQ.setFromAxisAngle(xAxis, 0.42)).multiply(tmpQ.setFromAxisAngle(zAxis, reducedMotion ? 0.5 : t * 0.12));
+    tipQ.setFromAxisAngle(side, 0.95).multiply(tmpQ.setFromAxisAngle(upAxis, cam.az));
+    if (at === "orbital") centre("orbital"); else if (at) move(bodies.orbital, tall ? inSky(0.6, 15.6, 46) : inSky(-5, 12.5, 50), tall ? 0.13 : 0.2, ringQ); else move(bodies.orbital, tall ? over(-9 + drift * 0.4, 11.9, -5) : over(-18.5 * f, -10.2 + drift * 0.3, -5), tall ? 0.18 : 0.17, ringQ);
+    if (at === "frost") centre("frost"); else if (at) move(bodies.frost, tall ? inSky(at === "planet" ? 6.2 : -6.6, 5.6, 46) : inSky(27, 1.5, 50), tall ? 0.17 : 0.3, tipQ); else move(bodies.frost, tall ? over(8.8, -11 - drift * 0.3, -5) : over(29.5 * f, -5.5 + drift * 0.7, -5), tall ? 0.31 : 0.36, tipQ);
     cluster.children.forEach(o => { if (o.isGroup) o.visible = !at || at === "belt"; });
     luna.children.forEach(o => { if (o.isGroup) o.visible = !(false); });
   }
@@ -5398,11 +5456,12 @@ async function boot() {
 
     // project island tags
     islands.forEach((isl, i) => {
-      isl.group.getWorldPosition(v).addScaledVector(camUp, isl.home === "belt" ? (camera.aspect < 1 ? -4.4 : -5) * cluster.scale.x : -3.1).project(camera);   // hung under the world, clear of the scene
+      if (FREE.includes(isl.home)) v.copy(isl.body.g.position).addScaledVector(camUp, -isl.body.tag * isl.body.g.scale.x).project(camera);
+      else isl.group.getWorldPosition(v).addScaledVector(camUp, -3.1).project(camera);   // hung under the world, clear of the scene
       const behind = v.z > 1 || mode === "focus" || isl.lunar || !facing(i, 0.5);
       const x = (v.x * 0.5 + 0.5) * window.innerWidth;
-      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
-      const offscreen = x < 40 || x > window.innerWidth - 40 || y < 60 || y > window.innerHeight - 80;
+      const y = Math.min((-v.y * 0.5 + 0.5) * window.innerHeight, FREE.includes(isl.home) ? listTop - 38 : 1e4);
+      const offscreen = x < 40 || x > window.innerWidth - 40 || y < 60 || y > listTop - 20;
       const hide = behind || offscreen || (mode === "focus" && current === i);
       tags[i].classList.toggle("hidden", hide);
       if (!hide) {
@@ -5413,7 +5472,7 @@ async function boot() {
 
     v.copy(luna.position).addScaledVector(camUp, -luna.scale.x * 10.5).project(camera);
     moonTag.classList.toggle("hidden", mode === "focus" || v.z > 1);
-    moonTag.style.left = Math.min(window.innerWidth - moonTag.offsetWidth / 2 - 8, (v.x * 0.5 + 0.5) * window.innerWidth) + "px"; moonTag.style.top = (-v.y * 0.5 + 0.5) * window.innerHeight + "px";
+    moonTag.style.left = Math.min(window.innerWidth - moonTag.offsetWidth / 2 - 8, (v.x * 0.5 + 0.5) * window.innerWidth) + "px"; moonTag.style.top = Math.min((-v.y * 0.5 + 0.5) * window.innerHeight, listTop - 38) + "px";
 
     // in the overview the light creeps, so its shadows can be redrawn every other frame
     renderer.shadowMap.autoUpdate = false;
