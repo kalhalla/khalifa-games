@@ -795,6 +795,14 @@ async function boot() {
   const smooth = u => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
 
   // merge every static faceted mesh under root into a single mesh
+  // A glow is a marker, not a light. Every real point light is worked out for every pixel of every world, and eleven of them
+  // took an Intel laptop from 60 frames a second to 16. shareLights() lends three real ones to the glows you can see.
+  function glow(hex, intensity, distance, decay) {
+    const o = new THREE.Object3D();
+    o.color = new THREE.Color(hex); o.intensity = intensity; o.distance = distance; o.decay = decay;
+    o.userData.glow = (intensity || 8) * distance;       // how much it matters, whatever it is flickering to just now
+    return o;
+  }
   function bake(root) {
     root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
@@ -1272,7 +1280,7 @@ async function boot() {
       hoop.add(f);
       flames.push(f);
     }
-    const fireLight = new THREE.PointLight(0xff8a2a, 10, 8, 2);
+    const fireLight = glow(0xff8a2a, 10, 8, 2);
     fireLight.position.set(R, HY, 0);
     hoop.add(fireLight);
 
@@ -1525,7 +1533,7 @@ async function boot() {
       head.lookAt(new THREE.Vector3(0, 1.4, 0));
       g.add(head);
     }
-    const pitchGlow = new THREE.PointLight(0xdfe8ff, 30, 16, 1.8);
+    const pitchGlow = glow(0xdfe8ff, 30, 16, 1.8);
     pitchGlow.position.set(0, 6, 0);
     g.add(pitchGlow);
     const pen = [0xf5c451, 0x9a5fd9, 0xf4f1e8];
@@ -1717,7 +1725,7 @@ async function boot() {
       box(0.16, 0.5, 0.16, 0x4a443c, 0.5, 1.05, -0.2),
       lit(new THREE.BoxGeometry(0.24, 0.2, 0.04), warm, 0.1, 0.42, 0.48), lit(new THREE.BoxGeometry(0.24, 0.2, 0.04), warm, 0.5, 0.42, 0.48));
     g.add(hut);
-    const hutLight = new THREE.PointLight(0xffb45a, 5, 5, 2);
+    const hutLight = glow(0xffb45a, 5, 5, 2);
     hutLight.position.set(1.3, T + 0.7, 0.3);
     g.add(hutLight);
 
@@ -1875,7 +1883,7 @@ async function boot() {
     const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     const fireball = lit(new THREE.IcosahedronGeometry(1, 1), fireballMat, SLIT.x, SLIT.y, SLIT.z);
     const core = lit(new THREE.IcosahedronGeometry(0.6, 1), coreMat, SLIT.x, SLIT.y, SLIT.z);
-    const boom = new THREE.PointLight(0xff9a3a, 0, 9, 2);
+    const boom = glow(0xff9a3a, 0, 9, 2);
     boom.position.set(SLIT.x, SLIT.y + 0.6, SLIT.z + 0.6);
     g.add(fireball, core, boom);
     const debris = [0, 1, 2, 3, 4, 5, 6].map(k => {
@@ -2105,7 +2113,7 @@ async function boot() {
       box(0.3, 0.06, 0.2, 0xd94f3d, -0.2, 0.9, 0, 0.04));
     const glowMat = emis(0xff2020, 1.6);
     astro.add(lit(new THREE.SphereGeometry(0.24, 8, 8), glowMat, 1.2, 0.2, 0));
-    const redLight = new THREE.PointLight(0xff2020, 8, 6, 2);
+    const redLight = glow(0xff2020, 8, 6, 2);
     redLight.position.set(1.25, 0.5, 0);
     astro.add(redLight);
     g.add(astro);
@@ -2231,7 +2239,7 @@ async function boot() {
     furnace.add(box(1.0, 0.8, 0.8, 0x5d5b58, 0, 0.42, 0), cyl(0.1, 0.13, 0.9, 6, 0x55534f, 0.3, 1.3, -0.2), box(0.5, 0.3, 0.5, 0x6e6c68, -0.2, 0.97, 0.05));
     const glowMat = emis(0xff9a2e, 2.0);
     furnace.add(lit(new THREE.BoxGeometry(0.7, 0.2, 0.05), glowMat, 0, 0.45, 0.41));
-    const furnaceLight = new THREE.PointLight(0xff9a3c, 10, 6, 2);
+    const furnaceLight = glow(0xff9a3c, 10, 6, 2);
     furnaceLight.position.set(0, 0.7, 1.0);
     furnace.add(furnaceLight);
     furnace.position.copy(FURN);
@@ -2363,7 +2371,7 @@ async function boot() {
     flameGeo.rotateX(Math.PI);
     flameGeo.translate(0, -0.65, 0);
     const flame = lit(flameGeo, flameMat, 0, 0.2, 0);
-    const burn = new THREE.PointLight(0xffb060, 0, 8, 2);
+    const burn = glow(0xffb060, 0, 8, 2);
     supply.add(crate, lit(new THREE.SphereGeometry(0.05, 6, 5), padMat, 0, 1.14, 0.38), flame, burn);
     g.add(supply);
     const dustMat = new THREE.MeshBasicMaterial({ color: 0xb8b4ac, transparent: true, opacity: 0, depthWrite: false });
@@ -2385,7 +2393,7 @@ async function boot() {
       lit(new THREE.SphereGeometry(0.06, 6, 5), amber, 4.2, TOP + 0.9, -2.9), lit(new THREE.SphereGeometry(0.06, 6, 5), amber, -3.6, TOP + 1.26, -1.5),
       lit(new THREE.SphereGeometry(0.07, 6, 5), navR, SHIP.x - 0.64, TOP + 2.4, SHIP.z), lit(new THREE.SphereGeometry(0.07, 6, 5), navG, SHIP.x + 0.64, TOP + 2.4, SHIP.z),
       lit(new THREE.SphereGeometry(0.09, 6, 5), strobeMat, SHIP.x, TOP + 6.52, SHIP.z));
-    const workLight = new THREE.PointLight(0xdfeaff, 6, 9, 2);
+    const workLight = glow(0xdfeaff, 6, 9, 2);
     workLight.position.set(-1.6, TOP + 2.6, 3.2);
     g.add(workLight);
 
@@ -2654,7 +2662,7 @@ async function boot() {
     cans.children[2].rotation.z = cans.children[3].rotation.z = Math.PI / 2;
     g.add(cans);
 
-    const wash = new THREE.PointLight(0xff4f9e, 6, 10, 2);
+    const wash = glow(0xff4f9e, 6, 10, 2);
     wash.position.set(0, 3.6, 2.4);
     g.add(wash);
 
@@ -2896,7 +2904,7 @@ async function boot() {
       chase.add(armG);
       return { cop, redMat, blueMat };
     });
-    const strobe = new THREE.PointLight(0xff2030, 5, 5, 2);
+    const strobe = glow(0xff2030, 5, 5, 2);
     strobe.position.set(0, 0.8, 0);
     cops[0].cop.add(strobe);
     chase.add(coupe);
@@ -2929,7 +2937,7 @@ async function boot() {
     ufo.add(lit(tGeo, tractorMat, 0, -0.1, 0));
     g.add(ufo);
 
-    const streetGlow = new THREE.PointLight(0xffa050, 5, 9, 2);
+    const streetGlow = glow(0xffa050, 5, 9, 2);
     streetGlow.position.set(0.2, BLK + 2.6, 3.0);
     g.add(streetGlow);
 
@@ -3695,6 +3703,26 @@ async function boot() {
     coreU.uCoreV.value.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
   }
 
+  // Three real lights, passed between the glows. A light fades out before it moves, so the hand-over is never seen.
+  const glows = [];
+  islands.forEach((isl, i) => isl.group.traverse(o => { if (o.userData.glow) glows.push({ o, i, w: 0 }); }));
+  const lamps = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 8, 2); scene.add(l); return { l, on: null, k: 0 }; });
+  const gp = new THREE.Vector3(), gc = new THREE.Vector3();
+  function shareLights(visit, dt) {
+    gc.copy(camera.position).normalize();
+    glows.forEach(g => { g.w = visit ? (g.i === current ? 1 : 0) : smooth((gp.setFromMatrixPosition(islands[g.i].group.matrixWorld).normalize().dot(gc) - 0.3) / 0.35); });
+    const want = glows.filter(g => g.w > 0.01).sort((a, b) => b.w * b.o.userData.glow - a.w * a.o.userData.glow).slice(0, lamps.length);
+    lamps.forEach(p => {
+      const keep = want.includes(p.on);
+      p.k = Math.max(0, Math.min(1, p.k + (keep ? dt : -dt) * 3));
+      if (!keep && p.k === 0) p.on = want.find(g => !lamps.some(q => q.on === g)) || null;
+      if (!p.on) { p.l.intensity = 0; return; }
+      const o = p.on.o;
+      p.l.position.setFromMatrixPosition(o.matrixWorld); p.l.color.copy(o.color); p.l.distance = o.distance; p.l.decay = o.decay;
+      p.l.intensity = o.intensity * p.k * (visit ? 1 : p.on.w);
+    });
+  }
+
   // ---------- the picture: Venice Cat's lens, glow and contact shading over a painted sky ----------
   // Level 2: everything. 1: the lens at a lower resolution, no glow or contact shading. 0: drawn straight to the screen.
   const forced = new URLSearchParams(location.search).get("q");
@@ -3815,9 +3843,10 @@ async function boot() {
   }
   // Steps down a level when the frame rate has stayed under 34 for three seconds. A single hitch counts as one slow frame, and it never steps up.
   let fps = 60;
-  function watchQuality(dt, t) {
+  function watchQuality(dt, t) {               // dt is real time: a frame of over half a second is a sleeping tab, not a slow one
+    if (dt > 0.5) return;
     if (forced !== null || !quality.level || t < quality.from) return;
-    fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
+    fps += (1 / Math.max(dt, 0.001) - fps) * Math.min(0.5, dt * 2);
     quality.slow = fps < 34 ? quality.slow + dt : Math.max(0, quality.slow - dt * 2);
     if (quality.slow > 3) { quality.level--; quality.slow = 0; quality.from = t + 4; fps = 60; resize(); }
   }
@@ -3847,7 +3876,7 @@ async function boot() {
   let firstFrame = true;
 
   function frame() {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const real = clock.getDelta(), dt = Math.min(real, 0.05);
     const t = clock.elapsedTime;
 
     // idle world motion
@@ -3894,6 +3923,7 @@ async function boot() {
     camera.lookAt(cam.target);
     camera.updateMatrixWorld();
     placeLights(visit, fk);
+    shareLights(visit, dt);
 
     // project island tags
     islands.forEach((isl, i) => {
@@ -3911,7 +3941,7 @@ async function boot() {
     });
 
     drawPicture(t, visit, fk);
-    watchQuality(dt, t);
+    watchQuality(real, t);
     if (firstFrame) {
       firstFrame = false;
       document.body.classList.add("webgl");
