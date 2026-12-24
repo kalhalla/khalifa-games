@@ -1,88 +1,336 @@
-  // BELT RUNNERS — a small tumbling asteroid, a tethered diamond, the ship and two miners on a dark dock
+  // BELT RUNNERS — three miners harpoon a giant cut diamond, heave it out of its asteroid and haul it into the ship's open port.
+  // A stray rock cuts one of the ropes on the way. Nothing here weighs anything, so nothing starts or stops in a hurry.
   function buildBelt() {
-    const g = new THREE.Group();
-    const ROCK = 0x8a7a68;
-    g.add(blockBase([[0.45, 0x6d688c], [0.5, 0x545072], [0.9, 0x454160], [1.1, 0x37344e]], true));
-    // dock markings and loose rubble
-    for (let k = 0; k < 9; k++) {
-      const a = k * 2.399 + 0.6, d = 3.2 + (k % 3) * 1.1;
-      g.add(blob(0.25 + (k % 4) * 0.12, k % 2 ? 0x5b5568 : 0x6f6252, Math.cos(a) * d, 0.78, Math.sin(a) * d, 0.2, 0.4));
-    }
-    // the dock deck: seams between the plates, hazard edging, lamps along the lip, girders and crates
-    for (let k = -2; k <= 2; k++) { const a = box(0.05, 0.02, 2 * S - 0.5, 0x3a3654, k * 2.6, 0.72, 0, 0), b = box(2 * S - 0.5, 0.02, 0.05, 0x3a3654, 0, 0.72, k * 2.6, 0); a.userData.flat = b.userData.flat = true; g.add(a, b); }
-    for (let k = 0; k < 22; k++) { const m = box(0.42, 0.03, 0.34, k % 2 ? 0xffcf3a : 0x25232f, -6.1 + k * 0.58, 0.725, 6.35, 0.02); m.userData.flat = true; g.add(m); }
-    const lampMat = emis(0xffcf3a, 2.4), padMat = emis(0x5fe8ff, 2.2);
-    for (let k = 0; k < 7; k++) for (const x of [-6.4, 6.4]) g.add(lit(new THREE.BoxGeometry(0.14, 0.16, 0.14), lampMat, x, 0.82, -5.7 + k * 1.9));
-    for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; g.add(lit(new THREE.BoxGeometry(0.14, 0.08, 0.14), padMat, 3 + Math.cos(a) * 1.85, 0.78, -3 + Math.sin(a) * 1.85)); }
-    for (let k = 0; k < 7; k++) { const w = 0.5 + (k % 3) * 0.16; g.add(box(w, w, w, [0xe4562f, 0xcfd4e2, 0x8be04a, 0xffcf3a][k % 4], -5.3 + (k % 4) * 0.85, 0.72 + w / 2 + (k > 3 ? 0.6 : 0), -5.2 + (k % 2) * 0.35, 0.1)); }
-    // the winch crane that takes the haul
-    g.add(cyl(0.28, 0.4, 0.5, 8, 0x4a4664, 5.2, 0.95, 2.6)); g.add(box(0.2, 3.4, 0.2, 0xffcf3a, 5.2, 2.6, 2.6, 0.08));
-    { const arm = box(2.6, 0.16, 0.18, 0xffcf3a, 4.2, 4.2, 2.6, 0.08); arm.rotation.z = -0.12; g.add(arm); g.add(cyl(0.03, 0.03, 1.1, 5, 0xd8d8e6, 3.1, 3.7, 2.6), box(0.3, 0.18, 0.3, 0x25232f, 3.1, 3.1, 2.6)); }
-    const pad = cyl(1.7, 1.7, 0.05, 28, 0x3f3c5c, 3.0, 0.73, -3.0, 0); pad.userData.flat = true; g.add(pad);
-    // the ship
-    const ship = grp(3.0, 0.75, -3.0, 0.5);
-    ship.add(cyl(0.7, 0.9, 1.5, 12, 0xcfd4e2, 0, 0.75, 0));
-    ship.add(cyl(0.02, 0.7, 0.8, 12, 0xe4562f, 0, 1.9, 0));
-    ship.add(box(0.28, 0.22, 0.12, 0x6fe8ff, 0, 1.1, 0.78, 0));
-    for (let k = 0; k < 3; k++) { const a = k * 2.094; ship.add(box(0.12, 0.7, 0.55, 0xe4562f, Math.cos(a) * 0.95, 0.35, Math.sin(a) * 0.95, 0.05)); }
-    g.add(ship);
-    // two miners, orange and lime
-    const miner = (c, x, z, ry) => {
-      const m = grp(x, 0.75, z, ry);
-      m.add(cyl(0.2, 0.24, 0.5, 8, c, 0, 0.3, 0));
-      m.add(blob(0.2, 0xeceff6, 0, 0.7, 0, 0.05, 0.1));
-      m.add(box(0.28, 0.34, 0.14, 0x555a6e, 0, 0.36, -0.2, 0.05));
-      return m;
+    const g = blockBase([[0.45, 0x6d688c], [0.5, 0x545072], [0.9, 0x454160], [1.1, 0x37344e]], false);
+    const LOOP = 24, TAU = Math.PI * 2, rnd = k => fract(Math.sin(k * 91.7) * 43758.5453), mix = (a, b, u) => a + (b - a) * u, V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const span = (t, a, b) => smooth((t - a) / (b - a));
+    const ORANGE = 0xe8622a, WHITE = 0xd4d8e4, DARK = 0x2a2d38;
+    const meld = (...parts) => { const o = new THREE.Group(); o.add(...parts); bake(o); return o.children[0].geometry; };
+
+    // ---- the ground: a cratered shelf of the same belt, level under the landing pad ----
+    const SX = 3.1, SY = 3.75, SZ = -1.0;                                    // where the ship holds station
+    const PITS = [[-3.4, 3.9, 1.7], [0.6, 5.2, 0.9], [-5.6, 0.9, 0.9], [-0.9, 1.4, 0.75], [-4.7, -4.6, 1.3], [0.2, -4.9, 1.1], [5.6, 5.6, 0.8], [-1.1, 5.9, 0.55], [-5.9, 5.9, 0.6]];
+    const land = (x, z) => {
+      const flat = Math.max(1 - smooth((Math.hypot(x - SX, z - SZ) - 2.7) / 0.9), 1 - smooth((Math.hypot(x - 4.5, z - 3.7) - 1.5) / 0.7));
+      let h = 0.32 + (noise2(x * 0.7 + 4, z * 0.7 + 9) - 0.4) * 0.5;
+      for (const [cx, cz, r] of PITS) { const u = Math.hypot(x - cx, z - cz) / r; if (u < 1.5) h += u < 1 ? (u * u - 1) * r * 0.34 + 0.12 * r * u * u : 0.12 * r * (1.5 - u) * 2; }
+      return Math.max(0.03, mix(h, 0.3, flat));
     };
-    g.add(miner(0xff8a2b, 1.2, -1.2, 0.8));
-    g.add(miner(0x8be04a, -0.4, -2.2, 0.2));
-    // the asteroid, turning slowly above the dock
-    const rock = new THREE.Group();
-    rock.position.set(-1.6, 3.9, 0.4);
+    const dust = new THREE.Color(), high = new THREE.Color(0xa098b0);
+    landTop(g, { nx: 40, nz: 40, h: land, wall: 0x6d688c, colour: (h, x, z) => dust.set(0x4a4568).lerp(high, smooth((h + (noise2(x * 0.9, z * 0.9) - 0.5) * 0.16) / 0.72)) });
+    const floorAt = (x, z) => 0.7 + land(x, z);
+    scatter(g, 46, 3, (x, z) => Math.hypot(x - SX, z - SZ) > 3 && Math.hypot(x - 4.5, z - 3.7) > 1.6 ? floorAt(x, z) : null, r => { const o = pebble(r > 0.5 ? 0x8a7a68 : 0x5b5568, r * 1.6); return o; });
+    for (const [x, z, r] of [[-6.0, -1.6, 0.55], [-1.7, -5.8, 0.6], [2.3, 5.9, 0.4], [-5.9, 3.1, 0.38], [6.1, -5.7, 0.5]]) g.add(blob(r, 0x7a6c5c, x, floorAt(x, z) + r * 0.3, z, 0.2, 0.4));
+
+    // the pad under the ship, and the yard in front of it
+    const pad = grp(SX, 1.0, SZ);
+    pad.add(cyl(2.55, 2.7, 0.14, 24, 0x4a4664, 0, 0.03, 0, 0.05), cyl(2.2, 2.2, 0.03, 24, 0x393650, 0, 0.11, 0, 0.03));
+    for (let k = 0; k < 24; k++) { const a = k / 24 * TAU, m = box(0.5, 0.03, 0.2, k % 2 ? 0xffcf3a : 0x25232f, Math.cos(a) * 2.37, 0.105, Math.sin(a) * 2.37, 0.02); m.rotation.y = -a + Math.PI / 2; pad.add(m); }
+    for (const a of [0.4, 2.5, 4.6]) { const b = box(1.1, 0.03, 0.22, 0xffcf3a, Math.cos(a) * 1.1, 0.13, Math.sin(a) * 1.1, 0.03); b.rotation.y = -a; pad.add(b); }
+    g.add(pad);
+    const yard = grp(4.5, 1.0, 3.7, -0.12);
+    yard.add(box(2.9, 0.12, 1.9, 0x4a4664, 0, 0.03, 0, 0.05), box(2.7, 0.02, 0.1, 0xffcf3a, 0, 0.1, 0.85, 0));
+    for (let k = 0; k < 3; k++) yard.add(cyl(0.3, 0.36, 0.2, 8, DARK, -0.95 + k * 0.72, 0.18, 0.2), cyl(0.2, 0.24, 0.06, 8, 0xffcf3a, -0.95 + k * 0.72, 0.3, 0.2));   // stands for the haul so far
+    yard.add(box(0.5, 0.5, 0.5, ORANGE, 1.05, 0.34, -0.45), box(0.42, 0.42, 0.42, WHITE, 1.1, 0.8, -0.42), box(0.46, 0.46, 0.46, 0x5fae8a, 0.45, 0.32, -0.55), box(0.52, 0.05, 0.52, DARK, 1.05, 0.36, -0.45, 0));
+    g.add(yard);
+    // a hut with a dish at the back
+    const hut = grp(5.4, floorAt(5.4, -4.9) - 0.05, -4.9, -0.5);
+    hut.add(cyl(0.75, 0.8, 0.6, 8, WHITE, 0, 0.3, 0), cyl(0.35, 0.76, 0.4, 8, ORANGE, 0, 0.8, 0), box(0.4, 0.46, 0.2, DARK, 0, 0.25, 0.7), cyl(0.04, 0.05, 1.9, 5, 0x8a88a0, -0.9, 0.95, -0.2));
+    const dish = cyl(0.46, 0.1, 0.2, 10, WHITE, -0.9, 1.95, -0.1); dish.rotation.set(0.9, 0, 0.4); hut.add(dish);
+    g.add(hut);
+
+    // ---- the asteroid: one lumpy body with craters pressed into it, pale on the ridges and dark in the bowls ----
+    const RX = -3.55, RY = 4.35, RZ = -1.35, RS1 = 0.92, OUTW = V(0.74, 0.16, 0.65).normalize();
+    const rock = grp(RX, RY, RZ);
+    rock.scale.setScalar(RS1);
+    let nest;
     {
-      // one lumpy body with craters pressed into it, pale on the ridges and dark in the bowls
-      const geo = new THREE.IcosahedronGeometry(1, 9), p = geo.attributes.position, q = new THREE.Vector3(), n = p.count, cols = new Float32Array(n * 3), c = new THREE.Color();
-      const pits = Array.from({ length: 15 }, (_, k) => { const y = 1 - 2 * (k + 0.5) / 15, w = Math.sqrt(1 - y * y), a = k * 2.399963 + 0.4; return [new THREE.Vector3(Math.cos(a) * w, y, Math.sin(a) * w), 0.2 + fract(k * 0.618) * 0.3]; });
-      for (let i = 0; i < n; i++) {
-        q.fromBufferAttribute(p, i).normalize();
+      const geo = new THREE.IcosahedronGeometry(1, 9), p = geo.attributes.position, q = V(0, 0, 0), n = p.count, cols = new Float32Array(n * 3), c = new THREE.Color();
+      const pits = Array.from({ length: 15 }, (_, k) => { const y = 1 - 2 * (k + 0.5) / 15, w = Math.sqrt(1 - y * y), a = k * 2.399963 + 0.4; return [V(Math.cos(a) * w, y, Math.sin(a) * w), 0.2 + fract(k * 0.618) * 0.3]; }).filter(([o]) => o.angleTo(OUTW) > 0.75);
+      pits.push([OUTW, 0.46]);                                                // where the diamond sits
+      const form = q => {
         let d = 2.25 + Math.sin(q.x * 2.3 + 1) * 0.3 + Math.sin(q.y * 3.1 + q.z * 2) * 0.24 + Math.sin(q.z * 5.3 + q.x * 4) * 0.1 + Math.sin(q.x * 11) * Math.sin(q.y * 12) * Math.sin(q.z * 10) * 0.1, sh = 1;
         for (const [o, r] of pits) { const u = q.angleTo(o) / r; if (u < 1.35) { const bowl = u < 1 ? (u * u - 1) * r * 0.95 : 0; d += bowl + Math.max(0, 1 - Math.abs(u - 1.05) / 0.3) * r * 0.24; sh *= u < 1 ? 0.62 + 0.38 * u * u : 1.12; } }
-        c.setHex(ROCK).multiplyScalar(sh * (0.92 + fract(Math.sin(Math.floor(i / 3) * 12.9898) * 43758.5453) * 0.16)); cols.set([c.r, c.g, c.b], i * 3);
-        q.multiplyScalar(d); p.setXYZ(i, q.x * 1.15, q.y * 0.9, q.z);
+        return [d, sh];
+      };
+      const set = (q, d) => q.multiplyScalar(d).multiply(V(1.15, 0.9, 1));
+      for (let i = 0; i < n; i++) {
+        q.fromBufferAttribute(p, i).normalize();
+        const [d, sh] = form(q);
+        c.setHex(0x927f6a).multiplyScalar(sh * (0.92 + fract(Math.sin(Math.floor(i / 3) * 12.9898) * 43758.5453) * 0.16)); cols.set([c.r, c.g, c.b], i * 3);
+        set(q, d); p.setXYZ(i, q.x, q.y, q.z);
       }
+      nest = set(OUTW.clone(), form(OUTW)[0] + 0.42);
       geo.setAttribute("color", new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
       rock.add(dyn(new THREE.Mesh(geo, facetMat)));
-      const vein = emis(0x35d8ff, 2.6);         // crystals still in the rock
-      for (let k = 0; k < 9; k++) { const y = 1 - 2 * (k + 0.5) / 9, w = Math.sqrt(1 - y * y), a = k * 2.4 + 1.3, m = lit(new THREE.OctahedronGeometry(0.16 + fract(k * 0.618) * 0.14), vein, Math.cos(a) * w * 2.5, y * 1.95, Math.sin(a) * w * 2.2); m.scale.y = 1.7; m.rotation.set(a, k, a * 2); rock.add(m); }
     }
+    // blue seams: in the rock, and in the craters on the ground
+    const gem = new THREE.OctahedronGeometry(1, 0), vein = flock(gem, 9, emis(0x35d8ff, 2.2)), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S1 = V(1, 1, 1), P = V(0, 0, 0), E = new THREE.Euler();
+    vein.mesh.userData.noShadow = true;
+    for (let k = 0; k < 9; k++) { const y = 1 - 2 * (k + 0.5) / 9, w = Math.sqrt(1 - y * y), a = k * 2.4 + 1.3, r = 0.13 + fract(k * 0.618) * 0.12; vein.mesh.setMatrixAt(k, M.compose(P.set(Math.cos(a) * w * 2.45, y * 1.95, Math.sin(a) * w * 2.2), Q.setFromEuler(E.set(a, k, a * 2)), S1.set(r, r * 1.8, r))); }
+    rock.add(vein.mesh);
     g.add(rock);
-    // the diamond, tethered to the rock
-    const diaMat = new THREE.MeshStandardMaterial({ color: 0x9ff3ff, emissive: 0x2fd3ff, emissiveIntensity: 0.9, flatShading: true, roughness: 0.25 });
-    const dia = new THREE.Mesh(new THREE.OctahedronGeometry(1.0, 0), diaMat);
-    dia.scale.set(1, 1.5, 1); dia.userData.noShadow = true;
-    dia.position.set(3.2, 2.7, 1.6);
-    g.add(dia);
-    // the rope
-    const N = 14, rp = new Float32Array(N * 3);
-    const ropeGeo = new THREE.BufferGeometry(); ropeGeo.setAttribute("position", new THREE.BufferAttribute(rp, 3));
-    const rope = new THREE.Line(ropeGeo, new THREE.LineBasicMaterial({ color: 0xffe9a8 }));
-    rope.frustumCulled = false; g.add(rope);
-    // chips of rock that have come away
-    const chips = [0, 1, 2, 3, 4].map(k => { const c = dyn(blob(0.16 + (k % 3) * 0.06, k % 2 ? 0x7a6c5c : 0x5a4f44, 0, 0, 0, 0.1, 0.4)); g.add(c); return c; });
+    for (const [cx, cz, n] of [[-3.6, 3.7, 5], [-0.9, 1.35, 3], [0.6, 5.1, 3]]) for (let k = 0; k < n; k++) {
+      const a = k * 2.4 + cx, d = k * 0.13, h = 0.34 + rnd(k + cx) * 0.4, m = fMesh(new THREE.CylinderGeometry(0.01, 0.1, h, 5), 0x6fe0ff, 0.35);
+      m.position.set(cx + Math.cos(a) * d, floorAt(cx, cz) + h * 0.4, cz + Math.sin(a) * d); m.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); m.userData.flat = true; g.add(m);
+    }
 
-    const A = new THREE.Vector3(), B = new THREE.Vector3();
+    // ---- the diamonds: a proper cut, table, crown and point. 0 is the one being hauled, 1 the next, then three on their stands ----
+    const crown = cyl(0.42, 0.74, 0.3, 8, 0xc4f6ff, 0, 0.23, 0, 0.5), girdle = cyl(0.74, 0.72, 0.07, 8, 0xeafcff, 0, 0.045, 0, 0.2), point = cyl(0.72, 0.01, 0.86, 8, 0x4fcaf4, 0, -0.42, 0, 0.6);
+    const cut = new THREE.Group(); [crown, girdle, point].forEach(m => { m.userData.flat = true; }); cut.add(crown, girdle, point); bake(cut);
+    const diaMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0x12a5e0, emissiveIntensity: 0.6 }), dia = flock(cut.children[0].geometry, 5, diaMat);
+    dia.mesh.userData.noShadow = false;
+    for (let k = 0; k < 3; k++) { P.set(-0.95 + k * 0.72, 0.62, 0.2).applyAxisAngle(V(0, 1, 0), -0.12); dia.set(2 + k, 4.5 + P.x, 1.0 + P.y, 3.7 + P.z, 0, k * 0.7, 0, 0.36); }
+    g.add(dia.mesh);
+
+    // ---- the ship: a cradle, open on one side. In its own frame the port faces +z and the engines are at -z. ----
+    const RI = 1.12, RO = 1.62, GAP = 0.9, HH = 1.5, ship = dyn(grp(SX, SY, SZ));
+    ship.rotation.order = "YXZ";
+    const arc = (r0, r1, from, to, h, c, n = 20, v = 0.05) => {                // a curved wall; angles measured from +z
+      const sh = new THREE.Shape();
+      for (let i = 0; i <= n; i++) { const a = mix(from, to, i / n); i ? sh.lineTo(Math.sin(a) * r1, -Math.cos(a) * r1) : sh.moveTo(Math.sin(a) * r1, -Math.cos(a) * r1); }
+      for (let i = n; i >= 0; i--) { const a = mix(from, to, i / n); sh.lineTo(Math.sin(a) * r0, -Math.cos(a) * r0); }
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -h / 2, 0);
+      return fMesh(geo, c, v);
+    };
+    const hull = new THREE.Group();
+    const thin = arc(RI - 0.02, RO + 0.06, GAP, TAU - GAP, 0.16, DARK); thin.position.y = -0.18;
+    hull.add(arc(RI, RO, GAP, TAU - GAP, HH, WHITE), thin);
+    for (let k = 0; k < 9; k++) { const a = GAP + 0.24 + (TAU - 2 * GAP - 0.48) * k / 8, b = box(0.2, HH + 0.24, 0.24, k % 2 ? DARK : ORANGE, Math.sin(a) * RO, 0, Math.cos(a) * RO, 0.05); b.rotation.y = a; hull.add(b); }
+    for (const s of [-1, 1]) { const a = s * GAP, b = box(RO - RI + 0.16, HH + 0.3, 0.26, ORANGE, Math.sin(a) * (RI + RO) / 2, 0, Math.cos(a) * (RI + RO) / 2, 0.05); b.rotation.y = a + Math.PI / 2 + Math.PI / 2; hull.add(b); }
+    const BZ = -RO - 0.55;
+    hull.add(box(1.35, 1.0, 1.2, WHITE, 0, 0, BZ, 0.05), cyl(0.45, 0.66, 0.6, 8, WHITE, 0, 0.8, BZ), cyl(0.2, 0.52, 0.26, 8, ORANGE, 0, 1.36, BZ), cyl(0.02, 0.03, 0.8, 4, DARK, 0.1, 1.85, BZ), cyl(1.1, 0.95, 0.14, 16, DARK, 0, -HH / 2 + 0.05, 0));
+    for (const s of [-1, 1]) {
+      const f = box(1.15, 0.11, 0.8, ORANGE, s * 1.05, 0.18, BZ - 0.1); f.rotation.z = s * 0.42;
+      const e = cyl(0.36, 0.28, 0.95, 10, DARK, s * 0.5, -0.08, BZ - 0.85); e.rotation.x = -Math.PI / 2;
+      hull.add(f, e, box(0.1, 0.5, 0.5, WHITE, s * 1.56, 0.46, BZ - 0.1));
+    }
+    ship.add(fuse(hull));
+    // the two halves of the door live inside the hull wall until they are wanted
+    const door = arc((RI + RO) / 2 - 0.13, (RI + RO) / 2 + 0.13, -GAP / 2 - 0.02, GAP / 2 + 0.02, HH * 0.86, 0xffcf3a, 7), stripe = [-0.3, 0, 0.3].map(a => { const b = box(0.13, HH * 0.88, 0.3, DARK, Math.sin(a) * 1.37, 0, Math.cos(a) * 1.37, 0); b.rotation.y = a; return b; });
+    const doors = flock(meld(door, ...stripe), 2);
+    ship.add(doors.mesh);
+    // lamps: portholes, the bridge window, the lit walls of the port, guide lights on its lips, the engine throats
+    const LAMPS = [], lampCol = [];
+    const lamp = (x, y, z, ry, w, h, d, c) => { LAMPS.push(M.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), S1.set(w, h, d)).clone()); lampCol.push(new THREE.Color(c)); };
+    for (let k = 0; k < 8; k++) { const a = GAP + 0.24 + (TAU - 2 * GAP - 0.48) * (k + 0.5) / 8; lamp(Math.sin(a) * RO, 0.24, Math.cos(a) * RO, a, 0.2, 0.2, 0.08, 0xffdf9a); }
+    for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + Math.PI / 4; lamp(Math.sin(a) * 0.5, 0.88, BZ + Math.cos(a) * 0.5, a, 0.5, 0.17, 0.1, 0xffe9b0); }
+    for (let k = 0; k < 6; k++) { const a = Math.PI - 1.5 + k * 0.6; lamp(Math.sin(a) * RI, 0, Math.cos(a) * RI, a, 0.1, HH * 0.7, 0.05, 0x7fe8ff); }
+    const G0 = LAMPS.length;
+    for (const s of [-1, 1]) lamp(Math.sin(s * GAP) * 1.37, HH / 2 + 0.24, Math.cos(s * GAP) * 1.37, 0, 0.17, 0.17, 0.17, 0x5dff86);
+    for (const s of [-1, 1]) lamp(s * 0.5, -0.08, BZ - 1.31, 0, 0.34, 0.34, 0.05, 0x7fe8ff);
+    lamp(0.1, 2.27, BZ, 0, 0.1, 0.1, 0.1, 0xff5a4a);
+    const lens = flock(new THREE.BoxGeometry(1, 1, 1), LAMPS.length, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    lens.mesh.userData.noShadow = true;
+    LAMPS.forEach((m, i) => { lens.mesh.setMatrixAt(i, m); lens.mesh.setColorAt(i, lampCol[i]); });
+    const bayMat = new THREE.MeshBasicMaterial({ color: 0x7dff9a }), bay = lit(new THREE.CylinderGeometry(RI - 0.12, RI - 0.12, 0.03, 20), bayMat, 0, -HH / 2 + 0.14, 0);
+    const jets = flock(new THREE.ConeGeometry(0.26, 1.7, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.85), 2, new THREE.MeshBasicMaterial({ color: 0x9fe8ff }));
+    jets.mesh.userData.noShadow = true;
+    ship.add(lens.mesh, bay, jets.mesh);
+    g.add(ship);
+    const inside = glow(0x7dffb0, 4, 5, 2);
+    ship.add(inside);
+
+    // ---- pad and yard lamps, and one more on the hut: static, one draw ----
+    const beacons = flock(new THREE.BoxGeometry(0.13, 0.15, 0.13), 20, new THREE.MeshBasicMaterial({ color: 0xffffff })), BC = new THREE.Color();
+    beacons.mesh.userData.noShadow = true;
+    for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU; beacons.set(k, SX + Math.cos(a) * 2.62, 1.12, SZ + Math.sin(a) * 2.62, 0, -a); }
+    [[3.05, 2.85], [5.95, 2.6], [3.0, 4.75], [5.95, 4.55]].forEach(([x, z], k) => beacons.set(16 + k, x, 1.16, z));
+    for (let k = 0; k < 20; k++) beacons.mesh.setColorAt(k, BC.set(0xffcf3a));
+    g.add(beacons.mesh);
+
+    // ---- the miners ----
+    const miner = c => {
+      const m = new THREE.Group(), leg = (x, r) => { const l = box(0.17, 0.42, 0.18, c, x, -0.36, -0.03), b = box(0.19, 0.12, 0.26, WHITE, x, -0.58, 0.02); l.rotation.x = r; m.add(l, b); };
+      leg(-0.12, 0.2); leg(0.12, -0.15);
+      m.add(cyl(0.2, 0.23, 0.46, 8, c, 0, 0.05, 0), cyl(0.235, 0.235, 0.07, 8, WHITE, 0, -0.1, 0), box(0.36, 0.44, 0.2, WHITE, 0, 0.1, -0.26), box(0.12, 0.3, 0.12, DARK, -0.12, -0.1, -0.33), box(0.12, 0.3, 0.12, DARK, 0.12, -0.1, -0.33));
+      const head = fMesh(new THREE.IcosahedronGeometry(0.25, 1), 0xf0f2f8, 0.08), visor = fMesh(new THREE.IcosahedronGeometry(0.19, 1), 0x1c2a4e, 0.4);
+      head.position.set(0, 0.46, 0); visor.position.set(0, 0.46, 0.1); m.add(head, visor, box(0.06, 0.06, 0.06, c, 0, 0.73, 0));
+      for (const s of [-1, 1]) { const a = box(0.13, 0.13, 0.4, c, s * 0.24, 0.13, 0.18), h = box(0.14, 0.14, 0.13, WHITE, s * 0.13, 0.13, 0.42); a.rotation.y = -s * 0.35; m.add(a, h); }
+      const gun = cyl(0.05, 0.06, 0.4, 6, DARK, 0, 0.13, 0.55); gun.rotation.x = Math.PI / 2; m.add(gun);
+      m.rotation.order = "YXZ"; m.scale.setScalar(0.92);
+      return fuse(m);
+    };
+    const crew = [0xff8a2b, 0x8be04a, 0xff5f86].map(miner);
+    g.add(...crew);
+    // smooth, weightless paths through timed points: [t, x, y, z], repeating every loop
+    const r = [0, 0, 0];
+    const track = keys => {
+      const n = keys.length, tm = i => keys[((i % n) + n) % n][0] + Math.floor(i / n) * LOOP, at = (i, a) => keys[((i % n) + n) % n][a];
+      return (t, v) => {
+        t = ((t % LOOP) + LOOP) % LOOP;
+        let i = n - 1; while (i >= 0 && keys[i][0] > t) i--;
+        const t1 = tm(i), h = tm(i + 1) - t1, u = (t - t1) / h, u2 = u * u, u3 = u2 * u;
+        for (let a = 1; a < 4; a++) {
+          const p0 = at(i - 1, a), p1 = at(i, a), p2 = at(i + 1, a), p3 = at(i + 2, a), m1 = (p2 - p0) / (tm(i + 1) - tm(i - 1)) * h, m2 = (p3 - p1) / (tm(i + 2) - t1) * h;
+          r[a - 1] = (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (3 * u2 - 2 * u3) * p2 + (u3 - u2) * m2;
+        }
+        return v.set(r[0], r[1], r[2]);
+      };
+    };
+    const FLY = [
+      track([[0, -0.5, 3.5, 2.9], [2.6, -0.3, 3.6, 3.1], [5, 0.1, 3.5, 3.2], [6.6, 0.8, 3.6, 3.3], [8.9, 1.7, 3.2, 3.0], [9.8, 1.9, 2.8, 3.2], [11, 2.0, 2.9, 2.6], [13, 2.3, 2.6, 2.4], [14.8, 1.6, 2.7, 2.7], [17.5, 0.6, 3.1, 2.9], [21, -0.3, 3.3, 2.8]]),
+      track([[0, -0.9, 6.3, 0.7], [2.9, -0.7, 6.4, 0.7], [5, -0.3, 6.6, 0.6], [6.6, 0.4, 6.5, 0.6], [8.9, 1.4, 6.3, 0.4], [11, 2.4, 6.4, -0.3], [13, 3.1, 6.5, -1.0], [14.8, 2.4, 6.6, 0.0], [17.5, 0.8, 6.4, 1.0], [21, -0.5, 6.2, 0.9]]),
+      track([[0, 0.6, 5.1, 1.7], [2.7, 0.7, 5.0, 1.8], [5, 1.1, 5.1, 1.7], [6.6, 1.7, 5.2, 1.5], [8.9, 2.5, 5.5, 1.2], [11, 3.7, 5.3, 0.9], [13, 4.5, 5.2, 0.7], [14.8, 4.0, 5.6, 1.3], [16.0, 2.6, 5.6, 2.3], [17.2, 1.2, 5.1, 2.7], [18.6, 0.8, 4.9, 2.4], [21, 0.9, 5.0, 1.8]])];
+    // each rope: when it is fired, when it bites, when it lets go
+    const ROPES = [[[2.7, 3.25, 8.95, 9.35], [10.0, 10.5, 13.6, 14.4]], [[3.1, 3.6, 13.8, 14.6]], [[2.9, 3.4, 13.7, 14.5]]];
+    const NSEG = 10, ropeGeo = cyl(1, 1, 1, 5, 0xffb838, 0, 0, 0, 0.1).geometry, rope = flock(ropeGeo, 3 * NSEG), tips = flock(meld(cyl(0.001, 0.13, 0.3, 6, 0xffe27a, 0, 0.05, 0), cyl(0.05, 0.05, 0.24, 5, DARK, 0, -0.18, 0)), 3);
+    g.add(rope.mesh, tips.mesh);
+    const flames = flock(new THREE.ConeGeometry(0.1, 0.62, 6).rotateX(Math.PI).translate(0, -0.31, 0), 6, new THREE.MeshBasicMaterial({ color: 0xffb04a }));
+    flames.mesh.userData.noShadow = true;
+    const NP = 30, puffs = flock(blob(0.12, 0xe8dcd4, 0, 0, 0, 0.1, 0.3).geometry, NP, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x5a4a50 }));
+    puffs.mesh.userData.noShadow = true;
+    g.add(flames.mesh, puffs.mesh);
+
+    // ---- loose rock: the belt going by behind, chips from the break, and the stray with its red warning ----
+    const stoneGeo = blob(0.3, 0xa08c78, 0, 0, 0, 0.25, 0.5).geometry, NB = 30, NC = 16, stones = flock(stoneGeo, NB + NC + 1);
+    g.add(stones.mesh);
+    const STRAY = track([[0, -9, 3, 4.2], [7.2, -8.4, 3.1, 4.1], [9.0, 0.55, 3.75, 2.55], [10.8, 9.4, 4.4, 1.0], [16, 12, 4.6, 0.6], [20, 0, 40, 0]]), CROSS = V(0.55, 3.75, 2.55);
+    const ring = lit(new THREE.TorusGeometry(0.75, 0.05, 5, 28), new THREE.MeshBasicMaterial({ color: 0xff3a24 }), CROSS.x, CROSS.y, CROSS.z);
+    ring.rotation.x = -0.45;
+    g.add(ring);
+
+    // ---- on the ground: two of the yard crew, and the ship's cat out for some air on a lead ----
+    const hands = troupe([{ shirt: 0x5fae8a, trousers: 0x5fae8a, skin: 0xf0f2f8, hat: 0xf0f2f8, s: 1.05 }, { shirt: 0xb073ff, trousers: 0xb073ff, skin: 0xf0f2f8, hat: 0xf0f2f8, s: 1.0 }]);
+    g.add(hands.mesh);
+    const cat = grp();
+    const bubble = fMesh(new THREE.IcosahedronGeometry(0.17, 1), 0xbfe8ff, 0.1); bubble.position.set(0, 0.1, 0.2); bubble.scale.z = 0.7;
+    cat.add(box(0.17, 0.16, 0.34, 0xf08a3a, 0, 0, 0), box(0.18, 0.17, 0.08, 0xf4f1e8, 0, 0, 0.02), bubble, box(0.15, 0.13, 0.13, 0xf08a3a, 0, 0.1, 0.27), pyr(0.06, 0.08, 0.05, 0xf08a3a, -0.05, 0.24, 0.23), pyr(0.06, 0.08, 0.05, 0xf08a3a, 0.05, 0.24, 0.23), box(0.03, 0.03, 0.02, 0x24202e, -0.035, 0.12, 0.34), box(0.03, 0.03, 0.02, 0x24202e, 0.035, 0.12, 0.34));
+    for (const [x, z] of [[-0.06, 0.13], [0.06, 0.13], [-0.06, -0.13], [0.06, -0.13]]) cat.add(box(0.05, 0.14, 0.05, 0xf4f1e8, x, -0.13, z));
+    const tail = box(0.05, 0.3, 0.05, 0xf08a3a, 0, 0.14, -0.2); tail.rotation.x = -0.4; cat.add(tail);
+    g.add(fuse(cat));
+
+    const burn = glow(0xffa050, 0, 6, 2);
+    g.add(burn);
+
+    // ---- where the hauled diamond and the ship are ----
+    const HOME = V(SX, SY, SZ), YAW = -0.93, MOUTH = V(Math.sin(YAW), 0, Math.cos(YAW));              // the port looks at the rock, and a little at you
+    const START = nest.clone().multiplyScalar(RS1).add(rock.position), UPR = new THREE.Quaternion(), SIT = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), OUTW), LMAT = new THREE.Matrix4().compose(nest, SIT, V(1 / RS1, 1 / RS1, 1 / RS1));
+    const gate = d => HOME.clone().addScaledVector(MOUTH, d), G1 = gate(2.7), G2 = gate(1.2);
+    const HAUL = track([[0, START.x, START.y, START.z], [5.0, START.x, START.y, START.z], [6.6, -0.85, 4.7, 1.25], [8.9, -0.15, 4.35, 1.75], [10.8, 0.45, 4.0, 1.3], [12.4, G1.x, G1.y, G1.z], [13.7, G2.x, G2.y, G2.z], [14.7, SX, SY, SZ], [18, SX, SY, SZ], [LOOP - 0.01, START.x, START.y, START.z]]);
+    const shipPos = track([[0, SX, SY, SZ], [14, SX, SY, SZ], [16.2, SX, SY + 0.1, SZ], [17.6, SX + 0.3, SY + 1.0, SZ - 0.6], [18.8, 5.6, 6.0, -3.6], [19.8, 9.5, 8.2, -9], [20.2, 9, 9.5, -12], [20.6, 1.0, 8.6, -11], [21.8, 2.2, 6.0, -5], [23.2, SX, SY + 0.1, SZ]]);
+    const A = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)], D = V(0, 0, 0), U = V(0, 0, 0), W = V(0, 0, 0), X = V(0, 0, 0), UP = V(0, 1, 0), HL = [0, 0, 0], RM = new THREE.Matrix4(), DQ = new THREE.Quaternion(), HAND = V(0, 0, 0), NEXT = V(0, 0, 0);
+    const strand = (i, a, b, r) => { U.subVectors(b, a); const L = U.length(); rope.mesh.setMatrixAt(i, M.compose(P.addVectors(a, b).multiplyScalar(0.5), Q.setFromUnitVectors(UP, U.divideScalar(L || 1)), S1.set(r, L * 1.04 + 1e-4, r))); };
+
     return {
       group: g,
-      animate(t) {
-        rock.rotation.y = t * 0.35; rock.rotation.x = Math.sin(t * 0.21) * 0.4; rock.rotation.z = t * 0.12;
-        rock.position.y = 3.9 + Math.sin(t * 0.8) * 0.2;
-        dia.position.set(3.2 + Math.sin(t * 0.6) * 0.25, 2.7 + Math.sin(t * 1.1) * 0.3, 1.6 + Math.cos(t * 0.5) * 0.25);
-        dia.rotation.y = t * 0.9;
-        diaMat.emissiveIntensity = 0.8 + Math.sin(t * 2.2) * 0.3;
-        chips.forEach((c, k) => { const a = t * (0.5 + k * 0.08) + k * 1.3; c.position.set(rock.position.x + Math.cos(a) * (3.1 + k * 0.2), rock.position.y + Math.sin(a * 1.3) * 1.2, rock.position.z + Math.sin(a) * (2.6 + k * 0.2)); c.rotation.set(t + k, t * 0.7, 0); });
-        A.set(rock.position.x + 1.5, rock.position.y + 0.4, rock.position.z + 0.5); B.copy(dia.position);
-        for (let i = 0; i < N; i++) { const u = i / (N - 1); rp[i * 3] = A.x + (B.x - A.x) * u; rp[i * 3 + 1] = A.y + (B.y - A.y) * u - Math.sin(u * Math.PI) * 0.5; rp[i * 3 + 2] = A.z + (B.z - A.z) * u; }
-        ropeGeo.attributes.position.needsUpdate = true;
+      animate(time) {
+        const t = ((time % LOOP) + LOOP) % LOOP;
+
+        // the asteroid holds still for the job, then turns its empty socket away and brings the next one round
+        const spin = smooth((t - 6.6) / 16.4);
+        rock.rotation.set(-Math.sin(spin * Math.PI) * 0.2, spin * TAU, Math.sin(spin * TAU) * 0.12);
+        const heave = span(t, 3.6, 4.9) * (1 - span(t, 5.0, 6.4));
+        rock.position.set(RX + heave * 0.12, RY + Math.sin(time * 0.5) * 0.08 * (1 - span(t, 1, 2.6) * (1 - span(t, 7, 9))), RZ + heave * 0.08);
+        rock.updateMatrix();
+
+        // the ship: takes the weight, shuts the door, turns for home. The next one drops in
+        shipPos(t, ship.position);
+        const dock = span(t, 14.2, 14.7), nudge = Math.exp(-Math.max(0, t - 14.6) * 1.6) * (t > 14.6 && t < 20 ? 1 : 0), turn = span(t, 16.0, 18.0), arrive = t > 20.2 ? 1 - span(t, 20.6, 23.4) : 0, away = t > 17 && t < 20.2;
+        ship.position.addScaledVector(MOUTH, -nudge * Math.sin((t - 14.6) * 3.4) * 0.28);
+        ship.position.y += Math.sin(time * 0.8) * 0.07;
+        ship.rotation.set(away || turn ? (t < 20.2 ? -0.3 * span(t, 16.8, 18.4) : 0) : 0, YAW + (t < 20.2 ? -turn * (Math.PI - 0.55) : 0.9 * arrive), Math.sin(time * 0.6) * 0.025 + nudge * Math.sin((t - 14.6) * 4) * 0.09 + (t < 20.2 ? Math.sin(turn * Math.PI) * 0.3 : -0.2 * arrive));
+        ship.scale.setScalar(t < 20.2 ? Math.max(0.001, 1 - span(t, 18.4, 20.0)) : Math.max(0.001, span(t, 20.4, 22.2)));
+        ship.updateMatrix();
+        const shut = t < 20.2 ? span(t, 14.9, 15.9) : 0;
+        for (let k = 0; k < 2; k++) doors.set(k, 0, 0, 0, 0, (k ? 1 : -1) * mix(GAP * 1.5 + 0.06, GAP / 2, shut), 0);
+        doors.done();
+        const near = span(t, 11, 14.4), win = t > 15.8 && t < 20.2 ? 1 : 0;
+        bayMat.color.setHex(0x7dff9a).multiplyScalar(0.35 + near * 0.9 * (1 - shut));
+        for (let k = 0; k < 2; k++) lens.mesh.setColorAt(G0 + k, BC.setHex(win ? 0xff5a3a : 0x5dff86).multiplyScalar(0.5 + 1.3 * (0.5 + 0.5 * Math.sin(time * (4 + near * 4) - (win ? 0 : k * Math.PI)))));
+        lens.mesh.instanceColor.needsUpdate = true;
+        const thrust = t < 20.2 ? span(t, 17.0, 17.7) : span(t, 22.0, 23.3) * (1 - span(t, 23.3, 23.8)) * 0.35;
+        for (let k = 0; k < 2; k++) jets.set(k, k ? 0.5 : -0.5, -0.08, BZ - 1.3, 0, 0, 0, thrust * (1 + Math.sin(time * 31 + k * 2) * 0.12) + 0.05);
+        jets.done();
+        inside.intensity = (1.5 + near * 4 * (1 - shut)) * (t < 20.2 ? 1 - span(t, 16, 17.5) : span(t, 22, 23.5));
+
+        // the diamond in hand: shivering in its socket, out, along, and in through the port
+        HAUL(t, D);
+        if (t < 5) { const s = heave * (0.5 + 0.5 * heave); D.copy(nest).applyMatrix4(rock.matrix).addScaledVector(OUTW, heave * 0.16); D.x += Math.sin(t * 38) * 0.025 * s; D.y += Math.sin(t * 31) * 0.02 * s; }
+        else D.y += Math.sin(t * 1.4) * 0.07 * span(t, 5, 7) * (1 - dock);
+        const jolt = t > 9 && t < 12 ? Math.exp(-(t - 9) * 1.4) : 0;
+        D.y += Math.sin((t - 9) * 4) * 0.16 * jolt;
+        DQ.copy(SIT).slerp(UPR, span(t, 6, 13.5));
+        Q.setFromEuler(E.set(Math.sin((t - 9) * 3) * 0.4 * jolt + Math.sin(t * 0.9) * 0.16 * span(t, 5, 7) * (1 - dock), (t > 5 ? (t - 5) * 0.32 * (1 - 0.3 * dock) : 0), Math.sin((t - 9) * 2.4) * 0.35 * jolt));
+        DQ.premultiply(Q);
+        if (t > 14.7 && t < 20.2) {                                                                  // aboard: it goes where the ship goes
+          D.lerp(P.set(0, 0.04, 0).applyMatrix4(ship.matrix), span(t, 14.7, 15.4));
+          DQ.slerp(ship.quaternion, span(t, 15.2, 16.4));
+        }
+        dia.mesh.setMatrixAt(0, M.compose(t < 20.2 ? D : P.set(0, 0.5, 0), DQ, S1.setScalar(t < 14.7 ? 1 : t < 20.2 ? ship.scale.x : 0.0001)));
+        if (t > 13.8) { dia.mesh.setMatrixAt(1, RM.multiplyMatrices(rock.matrix, LMAT).scale(S1.setScalar(Math.max(0.001, span(t, 13.8, 14.8))))); } else dia.mesh.setMatrixAt(1, M.compose(P.set(0, 0.5, 0), UPR, S1.setScalar(0.0001)));
+        dia.done();
+        diaMat.emissiveIntensity = 0.55 + 0.12 * Math.sin(time * 2.1) + 0.25 * near * (1 - shut);
+
+        // miners, ropes, harpoons
+        for (let k = 0; k < 3; k++) {
+          const a = FLY[k](t, A[k]), m = crew[k];
+          a.x += Math.sin(time * 0.9 + k * 2.1) * 0.07; a.y += Math.sin(time * 1.15 + k * 1.7) * 0.11; a.z += Math.cos(time * 0.8 + k) * 0.06;
+          let reach = 0, shot = 0, held = 0;
+          for (const [f, bite, off, back] of ROPES[k]) if (t >= f && t < back) { reach = t < bite ? (t - f) / (bite - f) : t < off ? 1 : 1 - smooth((t - off) / (back - off)); held = t >= bite && t < off ? 1 : 0; shot = Math.exp(-(t - f) * 5); }
+          const pull = held * (t < 5 ? span(t, 3.7, 4.6) : t < 9.5 ? 0.75 : 0.65 * (1 - span(t, 12.4, 13.6)) + 0.1);
+          HL[k] = Math.max(pull, 0.45 * span(t, 15.5, 16.5) * (1 - span(t, 18.5, 20.5)), k === 0 ? 0.6 * Math.exp(-Math.pow((t - 9.5) * 2, 2)) : 0);
+          X.subVectors(D, a);
+          const toD = Math.atan2(X.x, X.z), cheer = span(t, 14.8, 15.6) * (1 - span(t, 18.4, 20));
+          // face the diamond to aim; lean away from it, over the shoulder, to haul; watch the ship go
+          const sway = Math.sin(time * 0.7 + k * 2) * 0.12, look = t > 15.5 && t < 22 ? Math.atan2(ship.position.x - a.x, ship.position.z - a.z) : t >= 22 ? Math.atan2(START.x - a.x, START.z - a.z) : toD, lead = t < 15.5 ? toD : look;
+          const swing = (k === 1 ? -1 : 1) * 2.3 * pull;
+          const ease = t > 15.5 && t < 17 ? span(t, 15.5, 17) : t >= 22 && t < 23.5 ? span(t, 22, 23.5) : 1, from = t < 17 ? toD : Math.atan2(ship.position.x - a.x, ship.position.z - a.z), gap = ((lead - from + Math.PI) % TAU + TAU) % TAU - Math.PI;
+          m.position.copy(a);
+          m.rotation.set(0.62 * pull - shot * 0.35 + Math.sin(time * 0.8 + k) * 0.08, from + gap * ease + swing + sway, Math.sin(time * 0.6 + k * 1.3) * 0.12 + cheer * Math.sin(time * 5 + k) * 0.12);
+          if (k === 0 && t > 8.8 && t < 11) m.rotation.x -= Math.sin((t - 8.8) / 2.2 * Math.PI) * 0.9, m.rotation.z += Math.sin(smooth((t - 8.8) / 2.2) * TAU) * 0.5;   // knocked back when the rope goes
+          m.updateMatrix();
+          W.set(0, 0.13, 0.75).applyMatrix4(m.matrix);                                              // the muzzle
+          U.subVectors(W, D).normalize(); X.copy(D).addScaledVector(U, 0.62).lerp(W, 1 - reach);     // the point of the harpoon
+          const slack = reach > 0 ? (held ? 0.3 * (1 - Math.min(1, pull * 2.2)) + 0.02 : 0.22 * Math.sin(reach * Math.PI)) : 0, r = reach > 0.01 ? 0.034 + 0.006 * pull : 0.0001;
+          tips.mesh.setMatrixAt(k, M.compose(X, Q.setFromUnitVectors(UP, U.negate()), S1.setScalar(1)));
+          P.copy(W);
+          const pa = HAND.copy(W), whip = held ? Math.sin(time * 40 + k) * 0.012 * pull : (1 - reach) * 0.3;
+          for (let i = 0; i < NSEG; i++) {
+            const u = (i + 1) / NSEG, s = Math.sin(u * Math.PI);
+            NEXT.copy(W).lerp(X, u); NEXT.y -= s * slack; NEXT.x += Math.sin(u * 9 + time * 7) * whip * s;
+            strand(k * NSEG + i, pa, NEXT, r);
+            pa.copy(NEXT);
+          }
+          for (let j = 0; j < 2; j++) { P.set(j ? 0.12 : -0.12, -0.26, -0.33).applyMatrix4(m.matrix); flames.mesh.setMatrixAt(k * 2 + j, M.compose(P, m.quaternion, S1.setScalar(Math.max(0.0001, HL[k] * (1.15 + Math.sin(time * 37 + k * 3 + j) * 0.2) + (Math.sin(time * 1.7 + k * 2.3) > 0.8 ? 0.35 : 0))))); }
+        }
+        rope.done(); tips.done(); flames.done();
+        burn.position.lerpVectors(A[0], A[2], 0.5);
+        burn.intensity = (HL[0] + HL[1] + HL[2]) * 1.5;
+        for (let k = 0; k < NP; k++) {                                                                // what the packs leave behind hangs there
+          const who = k % 3, n = NP / 3, e = (Math.floor(t * 6) - Math.floor(k / 3)) / 6, a = (t - e) / (n / 6), on = e > 3.8 && e < 13 && !(who === 0 && e > 8.9 && e < 10.4) ? 1 : e > 9.2 && e < 9.8 ? 1 : 0;
+          if (!on) { puffs.set(k, 0, 0.5, 0, 0, 0, 0, 0); continue; }
+          FLY[who](e, P); HAUL(e, U); U.sub(P).normalize();
+          puffs.set(k, P.x + U.x * (0.5 + a * 0.6) + (rnd(k) - 0.5) * 0.2, P.y - 0.35 - a * 0.25, P.z + U.z * (0.5 + a * 0.6), k, a, 0, (0.45 + a * 0.9) * smooth((1 - a) * 2) * 0.9);
+        }
+        puffs.done();
+
+        // rock on the move
+        for (let k = 0; k < NB; k++) {
+          const far = rnd(k + 2), x = (fract(time * (0.012 + 0.008 * far) + rnd(k)) * 2 - 1) * 8.6;
+          stones.set(k, x, 5.9 + rnd(k + 5) * 1.9 - x * 0.12 + Math.sin(time * 0.3 + k) * 0.1, -4.4 - far * 2.6 + Math.pow(x / 8.6, 2) * 1.6, time * 0.2 * (rnd(k + 7) - 0.3) + k, time * 0.15 + k, 0, (0.35 + Math.pow(rnd(k + 9), 2) * 1.5) * smooth((8.6 - Math.abs(x)) * 0.8));
+        }
+        for (let k = 0; k < NC; k++) {
+          const a = t - 4.95 - rnd(k) * 0.12, q = k * 2.4, w = 0.25 + rnd(k + 4) * 0.55, live = a > 0 && a < 7;
+          stones.set(NB + k, START.x + OUTW.x * a * (0.2 + rnd(k + 1) * 0.4) + Math.cos(q) * w * (0.4 + a * 0.35), START.y + Math.sin(q) * w * (0.5 + a * 0.4), START.z + OUTW.z * a * (0.2 + rnd(k + 2) * 0.4) - Math.cos(q) * w * (0.4 + a * 0.35), a * (1 + rnd(k)), a * 0.8, k, live ? (0.25 + rnd(k + 6) * 0.4) * smooth(a * 8) * smooth((7 - a) / 2) : 0);
+        }
+        STRAY(t, P);
+        stones.set(NB + NC, P.x, P.y, P.z, time * 2.2, time * 1.4, 0, t > 7.3 && t < 10.7 ? 1.35 * smooth((8.2 - Math.abs(P.x)) * 0.9) : 0);
+        stones.done();
+        const warn = span(t, 7.2, 7.5) * (1 - span(t, 8.9, 9.15));
+        ring.scale.setScalar(Math.max(0.001, warn * (1.5 - 0.75 * span(t, 7.2, 9.0) + 0.08 * Math.sin(t * 14))));
+        ring.visible = warn > 0.01;
+
+        // the yard
+        const wave = span(t, 15.6, 16.2) * (1 - span(t, 19, 19.8)), guide = span(t, 11, 11.6) * (1 - span(t, 14.8, 15.4));
+        hands.set(0, 3.25, 1.09, 4.1, Math.atan2(D.x - 3.25, D.z - 4.1), 0, 0, guide * (2.1 + Math.sin(t * 5) * 0.6) + wave * (2.7 + Math.sin(t * 9) * 0.25) + 0.15, -0.16);
+        const pace = Math.sin(time * 0.35), way = Math.cos(time * 0.35);
+        hands.set(1, 4.7 + pace * 0.85, 1.09, 4.4, mix(way > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI, Math.max(wave, 1 - smooth(Math.abs(way) * 4))), pace * 0.85 * 9, 0.5 * Math.abs(way) * (1 - wave), wave * 2.6);
+        hands.done();
+        cat.position.set(5.75 + Math.sin(time * 0.31) * 0.25, 2.15 + Math.sin(time * 0.52) * 0.22, 3.0 + Math.cos(time * 0.27) * 0.2);
+        cat.rotation.set(Math.sin(time * 0.33) * 0.5, time * 0.22, Math.sin(time * 0.41) * 0.6);
+        for (let k = 0; k < 16; k++) beacons.mesh.setColorAt(k, BC.setHex(win ? 0x7dff9a : 0xffcf3a).multiplyScalar(0.45 + 1.1 * Math.pow(0.5 + 0.5 * Math.cos(time * 3 - (k + 0.5) / 16 * TAU * 2), 4)));
+        beacons.mesh.instanceColor.needsUpdate = true;
       }
     };
   }
