@@ -625,7 +625,7 @@ async function boot() {
   }
 
   // per-face colour variation for that hand-shaded low-poly look
-  const facetMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0 });
+  const facetMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true});
   // Two lights that cost no light: the core's glow on every face turned towards it, and a thin cool rim.
   const coreU = { uCoreV: { value: new THREE.Vector3() }, uCoreK: { value: 1 } };
   facetMat.onBeforeCompile = sh => {
@@ -3724,40 +3724,53 @@ async function boot() {
   }
 
   // ---------- the picture: Venice Cat's lens, glow and contact shading over a painted sky ----------
-  // Level 2: everything. 1: the lens at a lower resolution, no glow or contact shading. 0: drawn straight to the screen.
+  // Level 3: everything. 2: everything, on half the pixels. 1: the lens alone, fewer still. 0: drawn straight to the screen.
   const forced = new URLSearchParams(location.search).get("q");
-  const quality = { level: forced === null ? 2 : Math.max(0, Math.min(2, Number(forced) || 0)), slow: 0, from: 5 };
+  const gpuInfo = renderer.getContext().getExtension("WEBGL_debug_renderer_info");
+  const gpuName = gpuInfo ? String(renderer.getContext().getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL)) : "";
+  const modest = /Intel|SwiftShader|llvmpipe|Adreno \(TM\) [1-5]\d\d|Mali-(T|G[3-6]\d\b)/i.test(gpuName);      // laptops without a graphics card, older phones
+  const quality = { level: forced === null ? (modest ? 2 : 3) : Math.max(0, Math.min(3, Number(forced) || 0)), slow: 0, from: 4 };
   const floatOK = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"));
   if (!floatOK) quality.level = 0;
   const U = {
-    tColor: { value: null }, tDepth: { value: null }, tGlow: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uDir: { value: new THREE.Vector2() },
+    tColor: { value: null }, tDepth: { value: null }, tGlow: { value: null }, tSoft: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uDir: { value: new THREE.Vector2() },
     uNear: { value: 1 }, uFar: { value: 900 }, uFocus: { value: 60 }, uSharp: { value: 5 }, uNearRange: { value: 8 }, uFarRange: { value: 12 }, uMaxR: { value: 10 },
     uTan: { value: new THREE.Vector2(1, 1) }, uAORad: { value: 0.5 }, uTime: { value: 0 }, uHalo: { value: new THREE.Vector3(0.5, 0.5, 0.3) }, toneMappingExposure: { value: 1.0 }
   };
   const quadVS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
   const viewZ = "float viewZ(vec2 uv){ float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }";
   const pass = (fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: quadVS, fragmentShader: "precision highp float; varying vec2 vUv;\n" + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, fog: false, blending: THREE.NoBlending });
-  const final = full => pass(`
-    uniform sampler2D tColor, tDepth, tGlow; uniform vec2 uRes; uniform vec3 uHalo;
-    uniform float uNear, uFar, uFocus, uSharp, uNearRange, uFarRange, uMaxR, uTime;
-    #include <tonemapping_pars_fragment>
+  const cocOf = "float coc(float z){ float d = z - uFocus; return clamp(d < 0.0 ? (-d - uSharp) / uNearRange : (d - uSharp) / uFarRange, 0.0, 1.0); }";
+  // half size: the blur. It is soft by nature, so nobody can see that it is worked out for a quarter of the pixels.
+  const gather = pass(`
+    uniform sampler2D tColor, tDepth; uniform vec2 uRes;
+    uniform float uNear, uFar, uFocus, uSharp, uNearRange, uFarRange, uMaxR;
     ${viewZ}
-    float coc(float z){ float d = z - uFocus; return clamp(d < 0.0 ? (-d - uSharp) / uNearRange : (d - uSharp) / uFarRange, 0.0, 1.0); }
+    ${cocOf}
     void main(){
-      vec4 own = texture2D(tColor, vUv), col = own;
-      float cz = viewZ(vUv), cc = coc(cz), tot = 1.0;
+      float cz = viewZ(vUv), cc = coc(cz), tot = 1.0; bool sky = cz > 0.6 * uFar;
+      vec4 col = sky ? vec4(0.0) : texture2D(tColor, vUv);
       float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;   // each pixel turns its samples, so thin parts blur instead of doubling
-      if (cz > 0.6 * uFar) col = vec4(0.0);
-      for (int i = 1; i < TAPS; i++){
-        float fi = float(i), r = sqrt(fi / float(TAPS)) * uMaxR;
+      for (int i = 1; i < 22; i++){
+        float fi = float(i), r = sqrt(fi / 22.0) * uMaxR;
         vec2 uv = vUv + vec2(cos(turn + fi * 2.39996323), sin(turn + fi * 2.39996323)) * r / uRes;
         float sz = viewZ(uv), sc = coc(sz);
         if (sz > cz) sc = min(sc, cc * 2.0);              // what lies behind must not bleed over a sharper edge in front
         vec4 smp = min(sz, cz) > 0.6 * uFar ? vec4(0.0) : texture2D(tColor, uv);      // sky on sky is left empty and filled below
         col += mix(col / tot, smp, smoothstep(r - 0.5, r + 0.5, sc * uMaxR)); tot += 1.0;
       }
-      col /= tot;
-      if (cz > 0.6 * uFar) col += own * (1.0 - min(col.a, 1.0));    // stars, rain and beams stay crisp behind the blur
+      gl_FragColor = col / tot;
+    }`);
+  const final = full => pass(`
+    uniform sampler2D tColor, tDepth, tGlow, tSoft; uniform vec2 uRes; uniform vec3 uHalo;
+    uniform float uNear, uFar, uFocus, uSharp, uNearRange, uFarRange, uTime;
+    #include <tonemapping_pars_fragment>
+    ${viewZ}
+    ${cocOf}
+    void main(){
+      vec4 own = texture2D(tColor, vUv), soft = texture2D(tSoft, vUv);
+      float cz = viewZ(vUv);
+      vec4 col = cz > 0.6 * uFar ? soft + own * (1.0 - min(soft.a, 1.0)) : mix(own, soft, smoothstep(0.03, 0.2, coc(cz)));    // stars, rain and beams stay crisp behind the blur
       #if FULL == 1
       vec4 g = texture2D(tGlow, vUv);
       col.rgb = col.rgb * mix(1.0, g.a, 0.85) + g.rgb * 0.55;
@@ -3774,7 +3787,7 @@ async function boot() {
       vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.4;
       c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014;   // hides banding in the sky
       gl_FragColor = vec4(c, 1.0);
-    }`, { TAPS: full ? 28 : 18, FULL: full ? 1 : 0 });
+    }`, { FULL: full ? 1 : 0 });
   // quarter size: rgb = bright enough to glow, a = contact shade (1 open, towards 0 tucked into a corner)
   const bright = pass(`
     uniform sampler2D tColor, tDepth; uniform vec2 uRes, uTan; uniform float uNear, uFar, uAORad;
@@ -3803,21 +3816,22 @@ async function boot() {
       vec4 o = texture2D(tGlow, vUv), a = texture2D(tGlow, vUv + uDir * 1.45), b = texture2D(tGlow, vUv - uDir * 1.45), e = texture2D(tGlow, vUv + uDir * 3.4), f = texture2D(tGlow, vUv - uDir * 3.4), g = texture2D(tGlow, vUv + uDir * 5.35), h = texture2D(tGlow, vUv - uDir * 5.35);
       gl_FragColor = vec4(o.rgb * 0.2 + (a.rgb + b.rgb) * 0.225 + (e.rgb + f.rgb) * 0.125 + (g.rgb + h.rgb) * 0.05, o.a * 0.4 + (a.a + b.a) * 0.3);
     }`);
-  const finals = [null, final(false), final(true)];
+  const finals = [null, final(false), final(true), final(true)];
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), finals[1]); quad.frustumCulled = false;
   const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quadScene.add(quad);
-  let picture = null, glowA = null, glowB = null;
+  let picture = null, soft = null, glowA = null, glowB = null;
   function sizePicture(w, h) {
     // never more pixels than a phone can shade: a Retina laptop would otherwise ask for eight million
-    const cap = [2, 1.25, 2][quality.level], most = [2.4e6, 1.1e6, 2.2e6][quality.level];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap, Math.sqrt(most / (w * h))));
+    const most = [0.9e6, 0.7e6, 1.0e6, 2.2e6][quality.level];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(most / (w * h))));
     renderer.setSize(w, h, false);
-    if (picture) { picture.depthTexture.dispose(); picture.dispose(); glowA.dispose(); glowB.dispose(); picture = null; }
+    if (picture) { picture.depthTexture.dispose(); picture.dispose(); soft.dispose(); glowA.dispose(); glowB.dispose(); picture = null; }
     if (!quality.level) return;
     const W = canvas.width, H = canvas.height, o = { type: THREE.HalfFloatType, depthBuffer: false };
     picture = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
     const gw = Math.max(2, W >> 2), gh = Math.max(2, H >> 2);
     glowA = new THREE.WebGLRenderTarget(gw, gh, o); glowB = new THREE.WebGLRenderTarget(gw, gh, o);
+    soft = new THREE.WebGLRenderTarget(Math.max(2, W >> 1), Math.max(2, H >> 1), o); U.tSoft.value = soft.texture;
     U.tColor.value = picture.texture; U.tDepth.value = picture.depthTexture; U.uRes.value.set(W, H); U.uMaxR.value = 0.011 * Math.min(H, W * 1.6);
   }
   const lens = { focus: 60, sharp: 5, near: 8, far: 12 }, hv = new THREE.Vector3();
@@ -3833,7 +3847,8 @@ async function boot() {
     hv.set(0, visit ? RS - 2 : 0, 0).project(camera); U.uHalo.value.set(hv.x * 0.5 + 0.5, hv.y * 0.5 + 0.5, (visit ? 8 : RS + 6) / (2 * ty * cam.radius));
     renderer.setRenderTarget(picture); renderer.render(scene, camera);
     const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); };
-    if (quality.level === 2) {
+    draw(gather, soft);
+    if (quality.level >= 2) {
       draw(bright, glowA);
       U.tGlow.value = glowA.texture; U.uDir.value.set(1 / glowA.width, 0); draw(blur, glowB);
       U.tGlow.value = glowB.texture; U.uDir.value.set(0, 1 / glowA.height); draw(blur, glowA);
@@ -3841,14 +3856,14 @@ async function boot() {
     }
     draw(finals[quality.level], null);
   }
-  // Steps down a level when the frame rate has stayed under 34 for three seconds. A single hitch counts as one slow frame, and it never steps up.
+  // Steps down a level when the frame rate has stayed under 27 for two seconds. A single hitch counts as one slow frame, and it never steps up.
   let fps = 60;
   function watchQuality(dt, t) {               // dt is real time: a frame of over half a second is a sleeping tab, not a slow one
     if (dt > 0.5) return;
     if (forced !== null || !quality.level || t < quality.from) return;
     fps += (1 / Math.max(dt, 0.001) - fps) * Math.min(0.5, dt * 2);
-    quality.slow = fps < 34 ? quality.slow + dt : Math.max(0, quality.slow - dt * 2);
-    if (quality.slow > 3) { quality.level--; quality.slow = 0; quality.from = t + 4; fps = 60; resize(); }
+    quality.slow = fps < 27 ? quality.slow + dt : Math.max(0, quality.slow - dt * 2);
+    if (quality.slow > 2) { quality.level--; quality.slow = 0; quality.from = t + 4; fps = 60; resize(); }
   }
 
   // ---------- resize ----------
