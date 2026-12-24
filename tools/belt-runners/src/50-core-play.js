@@ -38,7 +38,11 @@ function fireAt(p,tx,tz){
 
 /* ---------- input: drag to thrust, tap to harpoon ---------- */
 var K={},stickV=V(0,0),toastT=0,hinted=false;
-function toast(s,secs){var t=$('toast');t.textContent=s;t.classList.add('on');toastT=secs||1.8;}
+/* in portrait the hint sits at the top too, so in play messages drop below it */
+function placeToast(){var ch=state==='play'&&!PAUSED?$('coach').getBoundingClientRect():null;$('toast').style.top=ch&&ch.height&&ch.top<window.innerHeight/2?(ch.bottom+8)+'px':'';}
+function hush(){toastT=0;$('toast').classList.remove('on');}
+function toast(s,secs){var t=$('toast');
+placeToast();t.textContent=s;t.classList.add('on');toastT=secs||1.8;}
 var ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hitV=new THREE.Vector3(),ndc=new THREE.Vector2();
 function humanFire(cx,cz){
   if(state!=='play')return;

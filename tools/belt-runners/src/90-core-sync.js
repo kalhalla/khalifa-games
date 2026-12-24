@@ -170,7 +170,7 @@ function sync(dt){
   $('hTime').textContent=(DAILY.on?'Daily':'Lv '+(playLv+1))+(LV.limit>0&&state==='play'?' · '+Math.max(0,Math.ceil(LV.limit-t))+'s':'');
   $('hDist').textContent='To ship: '+Math.max(0,Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z)-dockR()).toFixed(0)+'m';
   $('hRopes').textContent=D.lock?'Drilled '+Math.floor(drillPct()*100)+'%':'On diamond '+(D.onD||0)+'/3';
-  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('on');}
+  if(toastT>0){placeToast();toastT-=dt;if(toastT<=0)$('toast').classList.remove('on');}
 }
 
 /* if a phone cannot keep up, trade sharpness first and shadows last. Judged on two-second averages while playing. */

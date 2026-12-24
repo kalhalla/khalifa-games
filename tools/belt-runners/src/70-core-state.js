@@ -21,11 +21,11 @@ function playDaily(){DAILY.on=true;DAILY.lv=genDaily(dayKey(0));reset();}
 function retry(){if(NET.role!=='client')reset();}
 function nextLevel(){if(NET.role==='client')return;playLevel(Math.min(lv+1,LEVELS.length-1));}
 function isOpen(i){return i<=SAVE.unlocked;}
-function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();}
+function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(NET.role==='client')uiLeaveCrew();hush();if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();}
 /* only a solo game can stop the clock */
 function setPause(on,quiet){
   on=!!on&&state==='play'&&NET.role==='solo';if(on===PAUSED)return;PAUSED=on;K={};stickV.x=stickV.z=0;
-  if(!quiet){cgPlay(!on);uiPause(on);}
+  if(!quiet){if(on)hush();cgPlay(!on);uiPause(on);}
 }
 document.addEventListener('visibilitychange',function(){if(document.hidden){K={};stickV.x=stickV.z=0;setPause(true);}});
 window.addEventListener('blur',function(){K={};stickV.x=stickV.z=0;setPause(true);});
@@ -56,7 +56,7 @@ function finish(win,msg){
 /* everyone settles their own stars, credits and records, then the menus show the result */
 function settle(win,msg){
   if(state!=='play')return;
-  cgPlay(false);PAUSED=false;
+  hush();cgPlay(false);PAUSED=false;
   try{if(window.kgEvent)window.kgEvent(win?'win':'lose',(DAILY.on?'D':'L'+(playLv+1))+'-'+NET.role+'-'+Math.round(t));}catch(_){}
   var tm=Math.round(t*10)/10,n=win?(t<=LV.par?3:(t<=LV.par*1.8?2:1)):0,i=playLv,dy=DAILY.on,
       old=dy?3:(SAVE.stars[i]|0),first=win&&(dy?!dailyBest():SAVE.unlocked<=i),R;
