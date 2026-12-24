@@ -597,16 +597,6 @@ async function boot() {
   starField(2600, 1.3, 0.6);
   starField(420, 2.6, 0.95);
 
-  // distant moon
-  {
-    const moon = new THREE.Mesh(
-      new THREE.SphereGeometry(9, 24, 24),
-      new THREE.MeshStandardMaterial({ color: 0xcfd6e6, roughness: 1, fog: false })
-    );
-    moon.position.set(-95, 42, -230);
-    sky.add(moon);
-  }
-
   // ---------- low-poly helpers ----------
   const fract = v => v - Math.floor(v);
 
@@ -1096,16 +1086,27 @@ async function boot() {
   cloudLayer.visible = false;
   const globe = new THREE.Group();
   scene.add(globe);
+  // Where each world lives. A body is what a world stands on: Earth, the Moon, or the asteroid cluster. D is how far from the
+  // body's middle a world rests; R is the radius of the ground round it. The body being visited comes to the middle, the rest hang in the sky.
+  const luna = new THREE.Group(), cluster = new THREE.Group();
+  scene.add(luna, cluster);
+  const HOME = { shackleton: "moon", mascon: "moon", moonflyer: "moon", belt: "belt" };
+  const bodies = { planet: { g: globe, R: 9.6, D: 8.55 }, moon: { g: luna, R: 8.8, D: 7.85 }, belt: { g: cluster, R: 0, D: 0 } };
+  // the country round each world on Earth
+  const COUNTRY = { glider: 0x3f9b54, stuntmania: 0xcf8446, fitba: 0x3d9a45, grunt: 0x4a6a35, mus1k: 0x4a3f78, "mu-s1k": 0x4a3f78, sunset: 0xd8b07a, "sunset-city": 0xd8b07a, rosso: 0x1590b6, "rosso-di-mare": 0x1590b6, freya: 0xe6edf5, ice: 0xe6edf5 };
   const builders = [buildGlider, buildStunt, buildFitba, buildMoon, buildGrunt, buildMascon, buildMusik, buildSunset, buildSeaplane, buildIce, buildBelt, buildFlyer];
   // what each island's underside is made of: the colour of its lowest stratum (same order as GAMES)
   const UNDER = [[0x565f7c], [0x6f3c2a], [0x45463f], [0x4a5062, { round: true }], [0x38342c], [0x424247], [0x2c2a3c], [0x5a3f58], [0x9a8a7c], [0x3590c0, { ice: true }], [0x3d3a56], [0x4a4e60]];
   const islands = [];
   // Start from a Fibonacci spiral, then let the worlds push each other apart until the spacing is even, for any number of them.
-  const spots = GAMES.map((_, i) => { const y = 1 - 2 * (i + 0.5) / GAMES.length, rr = Math.sqrt(1 - y * y), th = i * 2.399963; return new THREE.Vector3(Math.cos(th) * rr, y, Math.sin(th) * rr); });
+  const homes = GAMES.map(g => HOME[g.slug] || "planet"), nPlanet = homes.filter(h => h === "planet").length;
+  const spread = Array.from({ length: nPlanet }, (_, i) => { const y = 1 - 2 * (i + 0.5) / nPlanet, rr = Math.sqrt(1 - y * y), th = i * 2.399963; return new THREE.Vector3(Math.cos(th) * rr, y, Math.sin(th) * rr); });
   for (let it = 0; it < 300; it++) {
-    const push = spots.map((a, i) => { const f = new THREE.Vector3(); spots.forEach((b, j) => { if (i !== j) { const d = a.clone().sub(b); f.addScaledVector(d, 1 / Math.max(1e-4, d.lengthSq() ** 2)); } }); return f; });
-    spots.forEach((a, i) => a.addScaledVector(push[i], 0.02).normalize());
+    const push = spread.map((a, i) => { const f = new THREE.Vector3(); spread.forEach((b, j) => { if (i !== j) { const d = a.clone().sub(b); f.addScaledVector(d, 1 / Math.max(1e-4, d.lengthSq() ** 2)); } }); return f; });
+    spread.forEach((a, i) => a.addScaledVector(push[i], 0.02).normalize());
   }
+  let nextP = 0, nextM = 0;
+  const spots = homes.map(h => { if (h === "planet") return spread[nextP++]; if (h === "belt") return new THREE.Vector3(0, 1, 0.0001).normalize(); const a = nextM++ * Math.PI * 2 / 3; return new THREE.Vector3(Math.sin(a), 0.3, Math.cos(a)).normalize(); });
   const upAxis = new THREE.Vector3(0, 1, 0);
 
   GAMES.forEach((game, i) => {
@@ -1116,69 +1117,133 @@ async function boot() {
     const right = new THREE.Vector3().crossVectors(n, fwd);
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, n, fwd));
 
-    group.add(underside(UNDER[i][0], { seed: i + 1, ...(UNDER[i][1] || {}) }));
+    const home = homes[i], body = bodies[home], lunar = home === "moon";
+    if (!lunar) group.add(underside(UNDER[i][0], { seed: i + 1, ...(UNDER[i][1] || {}) }));
     bake(group);                              // every static part of the diorama becomes one mesh
     group.traverse(o => {
       if (o.isMesh) { o.castShadow = !o.userData.noShadow; o.receiveShadow = true; o.userData.cast = o.castShadow; o.userData.big = o.material === facetMat && o.geometry.attributes.position.count > 3000; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.userData.wide = o.geometry.boundingSphere.radius > 3; }
     });
-    group.position.copy(n).multiplyScalar(RS);
+    group.position.copy(n).multiplyScalar(body.D);
     group.quaternion.copy(q);
     group.scale.setScalar(SC);
-    globe.add(group);
+    body.g.add(group);
 
     // invisible hit target for easy tapping
     const hit = new THREE.Mesh(new THREE.SphereGeometry(7.5 * SC * 1.2, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.copy(group.position);
     hit.userData.index = i;
-    globe.add(hit);
+    body.g.add(hit);
 
-    islands.push({ game, group, animate, hit, n, q, phase: i * 1.7, cast: null, near: true, parts: [] });
+    islands.push({ body, lunar, home, pop: 0, game, group, animate, hit, n, q, phase: i * 1.7, cast: null, near: true, parts: [] });
     group.traverse(o => { if (o.isMesh || o.isLine) islands[i].parts.push(o); });
   });
 
-  // The planetoid's heart: cracked rock over a molten centre, with rubble in orbit between it and the worlds.
-  const core = new THREE.Group();
-  globe.add(core);
   const heat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.36, 0.09).multiplyScalar(3.2) });
-  core.add(new THREE.Mesh(new THREE.IcosahedronGeometry(4.55, 4), heat));
-  {
-    // plates: every point belongs to its nearest seed, and the crust sinks below the melt where two plates meet
-    const seeds = Array.from({ length: 26 }, (_, i) => { const y = 1 - 2 * (i + 0.5) / 26, q = Math.sqrt(1 - y * y), a = i * 2.399963 + Math.sin(i * 7.3) * 0.5; return new THREE.Vector3(Math.cos(a) * q, y + Math.sin(i * 3.1) * 0.12, Math.sin(a) * q).normalize(); });
-    const geo = new THREE.IcosahedronGeometry(1, 22), p = geo.attributes.position, v3 = new THREE.Vector3(), cols = new Float32Array(p.count * 3), c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      v3.fromBufferAttribute(p, i).normalize();
-      let a = 9, b = 9, id = 0;
-      seeds.forEach((s, k) => { const d = v3.angleTo(s) + Math.sin(v3.x * 9 + k) * 0.03 + Math.sin(v3.y * 11 + k * 2) * 0.03; if (d < a) { b = a; a = d; id = k; } else if (d < b) b = d; });
-      const crack = smooth((b - a - 0.012) / 0.09), lump = Math.sin(v3.x * 13 + id) * Math.sin(v3.y * 12) * Math.sin(v3.z * 14 + id * 2);
-      v3.multiplyScalar(4.38 + crack * (0.55 + fract(id * 0.618) * 0.4) + lump * 0.1 * crack);
-      p.setXYZ(i, v3.x, v3.y, v3.z);
-      c.setHex(id % 3 ? 0x4b4276 : 0x5d4a80).multiplyScalar(0.35 + 0.75 * crack);
-      cols.set([c.r, c.g, c.b], i * 3);
+  const dark = new THREE.MeshBasicMaterial({ color: 0x0b0d18 });
+  // A body's ground, with a socket cut for each world that stands on it: a collar of level land round the block, walls, and a floor
+  // far below. At rest the worlds are tiles in the surface; lifted, they show their cut faces and the hole they came from.
+  function groundOf(key, { detail, relief, colour, wall, floor, material }) {
+    const { g, R, D } = bodies[key], HALF = S * SC, h0 = D + 0.705 * SC - 0.1, G = [];
+    const tiles = islands.filter(o => o.home === key).map(o => ({ o, inv: o.q.clone().invert(), round: o.game.slug === "shackleton" }));
+    const edge = (tl, a) => tl.round ? 1.03 : 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    const soft = (tl, a) => (edge(tl, a) * 0.6 + 1.15 * 0.4) * HALF;
+    const l = new THREE.Vector3(), pos = [], col = [], c = new THREE.Color();
+    // how far a direction is from a tile, in tile sizes: 1 at the softened edge
+    const from = (tl, q) => { l.copy(q).multiplyScalar(R).applyQuaternion(tl.inv); return l.y < 0 ? 9 : Math.hypot(l.x, l.z) / soft(tl, Math.atan2(l.z, l.x)); };
+    const near = q => { let m = 9, t0 = null; for (const tl of tiles) { const d = from(tl, q); if (d < m) { m = d; t0 = tl; } } return [m, t0]; };
+    const height = (q, m) => R + relief(q) * smooth((m - 1.3) / 0.7);
+    const geo = new THREE.IcosahedronGeometry(1, detail), p = geo.attributes.position, v = [0, 1, 2].map(() => new THREE.Vector3()), mid = new THREE.Vector3();
+    for (let i = 0; i < p.count; i += 3) {
+      mid.set(0, 0, 0); v.forEach((q, k) => { q.fromBufferAttribute(p, i + k).normalize(); mid.add(q); }); mid.normalize();
+      const [m, tl] = near(mid); if (m < 1.15) continue;
+      colour(c, mid, tl && tl.o, m); c.multiplyScalar(0.94 + fract(Math.sin(i * 12.9898) * 43758.5453) * 0.1);
+      v.forEach(q => { const h = height(q, near(q)[0]); pos.push(q.x * h, q.y * h, q.z * h); col.push(c.r, c.g, c.b); });
     }
-    geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-    geo.computeVertexNormals();
-    const crust = new THREE.Mesh(geo, facetMat); crust.receiveShadow = true; core.add(crust);
+    const N = 48, up = new THREE.Vector3(), rt = new THREE.Vector3(), fw = new THREE.Vector3(), q = new THREE.Vector3(), w = new THREE.Color();
+    for (const tl of tiles) {
+      up.set(0, 1, 0).applyQuaternion(tl.o.q); rt.set(1, 0, 0).applyQuaternion(tl.o.q); fw.set(0, 0, 1).applyQuaternion(tl.o.q);
+      const at = (x, y, z) => new THREE.Vector3().addScaledVector(up, y).addScaledVector(rt, x).addScaledVector(fw, z);
+      const ring = (f, y) => Array.from({ length: N }, (_, k) => { const a = (k + 0.5) / N * Math.PI * 2, e = f(a); return at(Math.cos(a) * e, y, Math.sin(a) * e); });
+      const rim = a => edge(tl, a) * HALF * 1.015, outer = ring(a => soft(tl, a) * 1.52, h0).map((o, k) => { q.copy(o).normalize(); return q.clone().multiplyScalar(height(q, near(q)[0]) - 0.05); });
+      const rings = [ring(a => edge(tl, a) * HALF * 0.9, h0 - 4.4), ring(rim, h0 - 2.6), ring(rim, h0 - 1.1), ring(rim, h0), ring(a => edge(tl, a) * HALF * 1.07, h0 + 0.02), outer];
+      for (let j = 0; j < 5; j++) for (let k = 0; k < N; k++) {
+        const a = rings[j][k], b = rings[j][(k + 1) % N], d = rings[j + 1][k], e = rings[j + 1][(k + 1) % N];
+        if (j < 3) c.setHex(wall[j]); else colour(c, q.copy(a).normalize(), tl.o, 1);
+        c.multiplyScalar(0.94 + fract(Math.sin(k * 7.13 + j * 3.7) * 43758.5453) * 0.1);
+        for (const t of [a, b, d, b, e, d]) { pos.push(t.x, t.y, t.z); col.push(c.r, c.g, c.b); }
+      }
+      const f = new THREE.Mesh(new THREE.CircleGeometry(HALF * 1.45, 24), floor); f.position.copy(up).multiplyScalar(h0 - 4.2); f.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), up); g.add(f);
+    }
+    const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); out.computeVertexNormals();
+    const mesh = new THREE.Mesh(out, material); mesh.receiveShadow = true; g.add(mesh);
+    return { near, height };
   }
-  const RUB = 150, rubble = new THREE.InstancedMesh(fMesh(jitter(new THREE.IcosahedronGeometry(1, 0), 0.5), 0x8b80b8, 0.3).geometry, facetMat, RUB);
-  rubble.frustumCulled = false; core.add(rubble);
+  const hash = k => fract(Math.sin(k * 91.7) * 43758.5453);
+  // EARTH: oceans, continents that take the character of the game that stands on them, ranges and ice caps
+  const lay = q => Math.sin(q.x * 2.7 + 0.6) * Math.sin(q.y * 2.9 + 1.1) + Math.sin(q.z * 3.1 - q.x * 1.6 + 2.0) * 0.6 + Math.sin(q.x * 6.3 + q.z * 5.1) * 0.22 + Math.sin(q.y * 9.1 + q.z * 7.7) * 0.14 - 0.22;
+  const peaks = q => Math.max(0, Math.sin(q.x * 7.3 + q.y * 3.1) * Math.sin(q.z * 6.7 - q.y * 4.3) - 0.35);
+  const earth = groundOf("planet", {
+    detail: 30, material: facetMat, floor: heat, wall: [0x7a3418, 0x4a2f2a, 0x6b4a36],
+    relief: q => { const f = lay(q); return f < 0.12 ? -0.12 : 0.05 + Math.min(1, (f - 0.12) * 2) * (0.12 + peaks(q) * 1.5); },
+    colour: (() => { const land = new THREE.Color(), DEEP = new THREE.Color(0x0f5c9c), SHOAL = new THREE.Color(0x23a3c2), GREEN = new THREE.Color(0x4f9a4c), DRY = new THREE.Color(0xb59a5c), ROCK = new THREE.Color(0x8b7f78), SNOW = new THREE.Color(0xf0f4fa);
+      return (c, q, o, m) => {
+        const f = lay(q), k = peaks(q), near = o ? smooth(1 - (m - 1.32) / 0.42) : 0;
+        if (f < 0.12) c.lerpColors(DEEP, SHOAL, smooth((f + 0.35) / 0.45)); else { c.lerpColors(GREEN, DRY, smooth(0.5 + Math.sin(q.y * 4 + q.x * 3) * 0.7 - Math.abs(q.y) * 0.6)); if (k > 0.12) c.lerp(k > 0.36 ? SNOW : ROCK, 0.85); }
+        c.lerp(SNOW, smooth((Math.abs(q.y) - 0.86) / 0.06));
+        if (o) c.lerp(land.set(COUNTRY[o.game.slug] || 0x4f9a4c), near);
+      }; })()
+  });
   {
-    const o = new THREE.Object3D(), h = k => fract(Math.sin(k * 91.7) * 43758.5453);
-    for (let i = 0; i < RUB; i++) {          // a loose tilted belt, thinning outwards
-      const a = h(i) * 6.283, d = 6.2 + h(i + 200) ** 1.6 * 6.5;
-      o.position.set(Math.cos(a) * d, (h(i + 400) - 0.5) * (1.2 + d * 0.12), Math.sin(a) * d);
-      o.rotation.set(a * 3, a * 5, a);
-      o.scale.setScalar(0.05 + h(i + 600) ** 3 * 0.2); o.updateMatrix(); rubble.setMatrixAt(i, o.matrix);
+    // weather: low clouds in the gaps between the worlds
+    const g = new THREE.Group(), q = new THREE.Vector3(), z = new THREE.Vector3(0, 1, 0);
+    for (let k = 0, n = 0; k < 400 && n < 20; k++) {
+      const y = hash(k) * 1.9 - 0.95, a = hash(k + 500) * 6.283, w = Math.sqrt(1 - y * y); q.set(Math.cos(a) * w, y, Math.sin(a) * w);
+      if (earth.near(q)[0] < 1.5) continue; n++;
+      const puff = new THREE.Group(); for (let j = 0; j < 4; j++) { const b = fMesh(new THREE.IcosahedronGeometry(0.46 - Math.abs(j - 1.3) * 0.13, 1), 0xffffff, 0.03); b.position.set((j - 1.5) * 0.45, 0, (hash(k + j * 9) - 0.5) * 0.3); b.scale.y = 0.5; puff.add(b); }
+      puff.position.copy(q).multiplyScalar(10.75); puff.quaternion.setFromUnitVectors(z, q); puff.rotateY(hash(k + 77) * 6.283); puff.userData.flat = true; g.add(puff);
+    }
+    bake(g); globe.add(g); bodies.planet.clouds = g;
+  }
+  // THE MOON: pale highlands, dark seas and craters of every size
+  {
+    const pits = Array.from({ length: 70 }, (_, k) => { const y = hash(k) * 2 - 1, w = Math.sqrt(1 - y * y), a = hash(k + 100) * 6.283; return [new THREE.Vector3(Math.cos(a) * w, y, Math.sin(a) * w), 0.05 + hash(k + 200) ** 3 * 0.26]; });
+    const mare = q => smooth((Math.sin(q.x * 2.6 + 1.3) * Math.sin(q.y * 3.1 + 0.4) + Math.sin(q.z * 2.9 - q.x * 1.7) * 0.6 + Math.sin(q.x * 7 + q.y * 6) * 0.12 - 0.12) / 0.3), sea = new THREE.Color(0x5f6278), high = new THREE.Color(0x9fa1b2);
+    groundOf("moon", {
+      detail: 28, floor: dark, wall: [0x20222e, 0x383a4a, 0x55586a], material: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false }),
+      relief: q => { let d = (1 - mare(q)) * 0.14; for (const [o, r] of pits) { const u = q.angleTo(o) / r; if (u < 1.4) d += (u < 1 ? (u * u - 1) * r * 2.6 : 0) + Math.max(0, 1 - Math.abs(u - 1.06) / 0.3) * r * 0.9; } return d; },
+      colour: (c, q, o, m) => { c.lerpColors(high, sea, mare(q)); if (m < 1.6) return; for (const [o2, r] of pits) { const u = q.angleTo(o2) / r; if (u < 1.4) c.multiplyScalar(u < 1 ? 0.7 + 0.3 * u * u : 1.08); } }
+    });
+    bodies.moon.hit = new THREE.Mesh(new THREE.SphereGeometry(9.6, 12, 12), new THREE.MeshBasicMaterial({ visible: false }));
+    bodies.moon.hit.userData.index = homes.indexOf("moon"); luna.add(bodies.moon.hit);
+  }
+  // THE CLUSTER: Belt Runners' dock among the rocks it works
+  const RUB = 130, rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false }), rubble = new THREE.InstancedMesh(fMesh(jitter(new THREE.IcosahedronGeometry(1, 1), 0.45), 0x9a8c80, 0.3).geometry, rockMat, RUB);
+  rubble.frustumCulled = false; cluster.add(rubble);
+  {
+    const o = new THREE.Object3D();
+    for (let i = 0; i < RUB; i++) {
+      const a = hash(i) * 6.283, d = 5.8 + hash(i + 200) ** 1.3 * 12;
+      o.position.set(Math.cos(a) * d, (hash(i + 400) - 0.62) * (2 + d * 0.28), Math.sin(a) * d * 0.8);
+      o.rotation.set(a * 3, a * 5, a); const k = 0.1 + hash(i + 600) ** 4 * 1.25; o.scale.set(k, k * 0.75, k * (0.8 + hash(i + 700) * 0.5)); o.updateMatrix(); rubble.setMatrixAt(i, o.matrix);
     }
   }
-  rubble.rotation.set(0.32, 0, 0.2);
+  // TRAFFIC: ships between the three, satellites and a ring station, all tiny
+  const ship = (() => { const g = new THREE.Group(), nose = fMesh(new THREE.ConeGeometry(0.05, 0.16, 6), 0xf2f4fa, 0.05); nose.rotation.x = Math.PI / 2; nose.position.z = 0.2; const hull = cyl(0.05, 0.05, 0.24, 6, 0xdfe4f0); hull.rotation.x = Math.PI / 2; g.add(nose, hull, box(0.3, 0.015, 0.1, 0x3d6fd8, 0, 0, -0.04), box(0.09, 0.09, 0.06, 0x3a3f52, 0, 0, -0.14)); bake(g); return g.children[0].geometry; })();
+  const NS = 9, ships = flock(ship, NS), flames = flock(new THREE.SphereGeometry(0.05, 6, 5), NS + 1, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.3, 2.4), fog: false }));
+  scene.add(ships.mesh, flames.mesh);
+  const station = new THREE.Group();
+  station.add(fMesh(new THREE.TorusGeometry(0.42, 0.055, 6, 20), 0xe6e9f4, 0.08), box(0.84, 0.04, 0.04, 0xaab0c4), box(0.04, 0.84, 0.04, 0xaab0c4), box(0.14, 0.14, 0.3, 0xd6dae8), box(0.5, 0.01, 0.16, 0x2f55b0, 0.0, 0.0, 0.3), box(0.5, 0.01, 0.16, 0x2f55b0, 0.0, 0.0, -0.3));
+  bake(station); globe.add(station);
   const focusQ = new THREE.Quaternion(), idQ = new THREE.Quaternion();
   const wp = new THREE.Vector3(), wn = new THREE.Vector3();
-  // is this world on the side of the sphere facing the camera?
-  const facing = (i, min = 0.05) => {
-    islands[i].group.getWorldPosition(wp);
-    wn.copy(wp).normalize();
-    return wn.dot(camera.position.clone().normalize()) > min;
+  // how squarely a world faces the camera, seen from the middle of its own body: 1 full on, 0 at the edge
+  const wc = new THREE.Vector3();
+  const facingBy = i => {
+    islands[i].group.getWorldPosition(wp).sub(islands[i].body.g.position); wn.copy(wp).normalize();
+    if (islands[i].home === "belt") return 1;
+    return wn.dot(wc.copy(camera.position).sub(islands[i].body.g.position).normalize());
   };
+  const facing = (i, min = 0.05) => facingBy(i) > min;
 
   // ---------- HUD wiring ----------
   const intro = document.getElementById("intro");
@@ -1210,6 +1275,12 @@ async function boot() {
     tagsWrap.appendChild(t);
     return t;
   });
+
+  const moonTag = document.createElement("button");
+  moonTag.type = "button"; moonTag.className = "tag"; moonTag.style.setProperty("--tagc", "#dfe4f2");
+  moonTag.innerHTML = '<span class="dot">▶</span>THE MOON';
+  moonTag.addEventListener("click", () => selectIsland(homes.indexOf("moon")));
+  tagsWrap.appendChild(moonTag);
 
   // ---------- camera rig ----------
   const cam = {
@@ -1270,7 +1341,7 @@ async function boot() {
     if (mode !== "focus" || current < 0) {
       // the whole planetoid, fitted to the space the page leaves free: under the headline on a tall screen, above the world list on any
       const H = window.innerHeight, a = camera.aspect, top = (a < 1 ? intro.getBoundingClientRect().bottom : 52) / H, end = selector.getBoundingClientRect().top / H;
-      const room = Math.max(0.3, end - top), R = RS + (a < 1 ? 4.0 : 4.6);
+      const room = Math.max(0.3, end - top), R = bodies.planet.R + (a < 1 ? 3.4 : 4.4);
       cam.gRadius = R / half * Math.max(1 / room, 1 / a);
       cam.gTarget.set(0, cam.gRadius * half * (top + end - 1), 0);
       return;
@@ -1337,7 +1408,7 @@ async function boot() {
       ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
       ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects(islands.map(i => i.hit)).filter(h => mode === "focus" || facing(h.object.userData.index));
+      const hits = raycaster.intersectObjects([...islands.map(i => i.hit), bodies.moon.hit]).filter(h => h.object === bodies.moon.hit ? !(current >= 0 && islands[current].lunar) : mode === "focus" || facing(h.object.userData.index));
       if (hits.length) selectIsland(hits[0].object.userData.index);
     }
   });
@@ -1359,7 +1430,7 @@ async function boot() {
     shadowHalf += ((visit ? 6.5 : 17) - shadowHalf) * k;                                     // the whole shadow map for one world when visiting
     const sc = sun.shadow.camera; sc.left = sc.bottom = -shadowHalf; sc.right = sc.top = shadowHalf; sc.updateProjectionMatrix();
     sky.rotation.y = cam.az;
-    coreU.uCoreV.value.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
+    coreU.uCoreV.value.copy(globe.position).applyMatrix4(camera.matrixWorldInverse);
   }
 
   // Three real lights, passed between the glows. A light fades out before it moves, so the hand-over is never seen.
@@ -1369,7 +1440,7 @@ async function boot() {
   const gp = new THREE.Vector3(), gc = new THREE.Vector3();
   function shareLights(visit, dt) {
     gc.copy(camera.position).normalize();
-    glows.forEach(g => { g.w = visit ? (g.i === current ? 1 : 0) : smooth((gp.setFromMatrixPosition(islands[g.i].group.matrixWorld).normalize().dot(gc) - 0.3) / 0.35); });
+    glows.forEach(g => { g.w = visit ? (g.i === current ? 1 : 0) : islands[g.i].home !== "planet" ? 0 : smooth((facingBy(g.i) - 0.3) / 0.35); });
     const want = glows.filter(g => g.w > 0.01).sort((a, b) => b.w * b.o.userData.glow - a.w * a.o.userData.glow).slice(0, lamps.length);
     lamps.forEach(p => {
       const keep = want.includes(p.on);
@@ -1545,6 +1616,42 @@ async function boot() {
   scene.fog.near = cam.radius + 2; scene.fog.far = cam.radius + 34;
   lens.focus = cam.radius - RS + 1; lens.sharp = 5.5; lens.near = 9; lens.far = 13;      // open in focus
 
+  // ---------- the planetoid and its Moon ----------
+  const side = new THREE.Vector3(), upw = new THREE.Vector3(), away = new THREE.Vector3(), spot = new THREE.Vector3(), turnQ = new THREE.Quaternion(), tiltQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.25);
+  const LIFT = 2.5;
+  const pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3(), pd = new THREE.Vector3(), so = new THREE.Object3D();
+  function traffic(t) {
+    if (reducedMotion) t = 20;
+    const legs = [["planet", "moon"], ["moon", "planet"], ["planet", "belt"], ["belt", "moon"], ["belt", "planet"]], size = mode === "focus" ? 1.6 : 1;
+    const path = (A, B, u, k, out) => { pa.copy(bodies[A].g.position); pb.copy(bodies[B].g.position); const L = pa.distanceTo(pb); pc.subVectors(pb, pa).normalize();
+      pa.addScaledVector(pc, bodies[A].R * bodies[A].g.scale.x); pb.addScaledVector(pc, -bodies[B].R * bodies[B].g.scale.x);
+      return out.lerpVectors(pa, pb, u).addScaledVector(upw, Math.sin(u * Math.PI) * (hash(k + 40) - 0.35) * L * 0.3).addScaledVector(away, -Math.sin(u * Math.PI) * 2); };
+    for (let k = 0; k < NS; k++) {
+      const u = fract(t / (16 + hash(k) * 14) + hash(k + 9)), e = u * u * (3 - 2 * u), [A, B] = legs[k % legs.length], s = size * smooth(u / 0.08) * smooth((1 - u) / 0.08);
+      path(A, B, e, k, so.position); path(A, B, Math.min(1, e + 0.01), k, pd); so.lookAt(pd);
+      ships.set(k, so.position.x, so.position.y, so.position.z, so.rotation.x, so.rotation.y, so.rotation.z, s);
+      so.translateZ(-0.24 * s); flames.set(k, so.position.x, so.position.y, so.position.z, 0, 0, 0, s * (u < 0.5 ? 1 : 0.35) * (0.8 + 0.3 * Math.sin(t * 31 + k)));
+    }
+    flames.set(NS, 0, 0, 0, 0, 0, 0, 0); ships.done(); flames.done();
+    const a = t * 0.16; station.position.set(Math.cos(a) * 13.2, Math.sin(a) * 3.4, Math.sin(a) * 12.6); station.rotation.set(0.5, a, t * 0.4);
+  }
+  function placeBodies(t, visit, k) {
+    side.set(1, 0, 0).applyQuaternion(camera.quaternion); upw.set(0, 1, 0).applyQuaternion(camera.quaternion); away.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const tall = camera.aspect < 1, move = (body, to, scale, q) => { body.g.position.lerp(to, k); body.g.scale.setScalar(body.g.scale.x + (scale - body.g.scale.x) * k); body.g.quaternion.slerp(q, k); body.g.updateMatrixWorld(); };
+    const inSky = (x, y, z) => spot.copy(cam.target).addScaledVector(side, x).addScaledVector(upw, y).addScaledVector(away, z);
+    const drift = reducedMotion ? 0 : Math.sin(t * 0.13);
+    turnQ.setFromAxisAngle(upAxis, cam.az + (reducedMotion ? 0 : t * 0.09)); turnQ.multiply(tiltQ);
+    const at = visit ? islands[current].home : "";
+    // each body has a place in the overview, and a place in the sky of whoever is being visited
+    const centre = b => move(bodies[b], spot.set(0, RS - bodies[b].D - (b === "belt" ? 0 : LIFT), 0), 1, focusQ);
+    const over = (x, y, z) => spot.set(0, 0, 0).addScaledVector(side, x).addScaledVector(upw, y).addScaledVector(away, z);
+    if (at === "planet") centre("planet"); else if (at) move(bodies.planet, tall ? inSky(-4.2, 12.5, 48) : inSky(-19, 9, 48), tall ? 0.5 : 0.7, idQ); else move(bodies.planet, over(0, 0, 0), 1, idQ);
+    if (at === "moon") centre("moon"); else if (at) move(bodies.moon, tall ? inSky(4.4, at === "belt" ? 8 : 11.5, 34) : inSky(15, 9, 34), tall ? 0.3 : 0.4, turnQ); else move(bodies.moon, tall ? over(8.4 + drift, 13.4 + drift * 0.5, -5) : over(23 + drift * 2.5, 6 - drift * 1.5, -5), tall ? 0.29 : 0.5, turnQ);
+    if (at === "belt") centre("belt"); else if (at) move(bodies.belt, tall ? inSky(at === "moon" ? 5 : -5, 13, 40) : inSky(at === "moon" ? 17 : -17, 9, 40), 0.3, idQ); else move(bodies.belt, tall ? over(-6.6 - drift * 0.6, -11.9, -6) : over(17 - drift, -9.5, -6), tall ? 0.3 : 0.42, turnQ);
+    cluster.children.forEach(o => { if (o.isGroup) o.visible = !at || at === "belt"; });
+    luna.children.forEach(o => { if (o.isGroup) o.visible = !(false); });
+  }
+
   // ---------- main loop ----------
   const v = new THREE.Vector3(), tagLift = null;
   let firstFrame = true;
@@ -1556,7 +1663,10 @@ async function boot() {
     // idle world motion
     if (!reducedMotion) {
       islands.forEach((isl, i) => {
-        isl.group.position.copy(isl.n).multiplyScalar(RS + Math.sin(t * 0.5 + isl.phase) * 0.3);
+        // flush with the ground on the far side, rising as it turns to face you, and right out of the ground when visited
+        const goal = isl.home === "belt" ? 0 : mode === "focus" ? (i === current ? LIFT : 0) : smooth((facingBy(i) - 0.45) / 0.45) * 1.0;
+        isl.pop += (goal - isl.pop) * (1 - Math.exp(-dt * (goal > isl.pop ? 2.6 : 1.8)));
+        isl.group.position.copy(isl.n).multiplyScalar(isl.body.D + isl.pop + (isl.home === "belt" ? 0 : Math.sin(t * 0.8 + isl.phase) * 0.06 * Math.min(1, isl.pop)));
         isl.hit.position.copy(isl.group.position);
         if (mode === "focus" ? i === current : facing(i, -0.35)) isl.animate(t + isl.phase);   // no work for a world nobody can see
       });
@@ -1569,12 +1679,13 @@ async function boot() {
     // a visited world is turned to the top; the rest of the planetoid stays below it, out of focus and sinking into haze
     const fk = reducedMotion ? 1 : 1 - Math.exp(-dt * 2.4), visit = mode === "focus" && current >= 0;
     scene.fog.near += ((visit ? cam.radius + 3.5 : cam.radius + 2) - scene.fog.near) * fk;
-    scene.fog.far += ((visit ? cam.radius + 17 : cam.radius + 34) - scene.fog.far) * fk;
-    globe.quaternion.slerp(visit ? focusQ : idQ, fk);
+    scene.fog.far += ((visit ? cam.radius + (islands[current].home === "planet" ? 80 : 95) : cam.radius + 34) - scene.fog.far) * fk;
+    placeBodies(t, visit, firstFrame ? 1 : fk);
+    traffic(t);
     rubble.rotation.y = reducedMotion ? 0 : t * 0.03;
     heat.color.setRGB(1.0, 0.36, 0.09).multiplyScalar(3.0 + (reducedMotion ? 0 : Math.sin(t * 0.8) * 0.5));
     islands.forEach((o, i) => {
-      const near = visit ? i === current : facing(i, modest ? 0.25 : -0.3);    // out of focus, a world's big shapes are enough
+      const near = visit ? i === current : o.home === "planet" && facing(i, modest ? 0.25 : -0.3);    // out of focus, a world's big shapes are enough
       if (near !== o.near) { o.near = near; o.parts.forEach(p => p.layers.set(near || p.userData.big || p.userData.wide ? 0 : 1)); }
       // small parts cast shadows only on the world being visited
       const fine = visit ? i === current : false;
@@ -1601,8 +1712,8 @@ async function boot() {
 
     // project island tags
     islands.forEach((isl, i) => {
-      isl.group.getWorldPosition(v).addScaledVector(camUp, -3.1).project(camera);   // hung under the world, clear of the scene
-      const behind = v.z > 1 || mode === "focus" || !facing(i, 0.5);
+      isl.group.getWorldPosition(v).addScaledVector(camUp, isl.home === "belt" ? (camera.aspect < 1 ? -4.4 : -5) * cluster.scale.x : -3.1).project(camera);   // hung under the world, clear of the scene
+      const behind = v.z > 1 || mode === "focus" || isl.lunar || !facing(i, 0.5);
       const x = (v.x * 0.5 + 0.5) * window.innerWidth;
       const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
       const offscreen = x < 40 || x > window.innerWidth - 40 || y < 60 || y > window.innerHeight - 80;
@@ -1613,6 +1724,10 @@ async function boot() {
         tags[i].style.top = y + "px";
       }
     });
+
+    v.copy(luna.position).addScaledVector(camUp, -luna.scale.x * 10.5).project(camera);
+    moonTag.classList.toggle("hidden", mode === "focus" || v.z > 1);
+    moonTag.style.left = Math.min(window.innerWidth - moonTag.offsetWidth / 2 - 8, (v.x * 0.5 + 0.5) * window.innerWidth) + "px"; moonTag.style.top = (-v.y * 0.5 + 0.5) * window.innerHeight + "px";
 
     // in the overview the light creeps, so its shadows can be redrawn every other frame
     renderer.shadowMap.autoUpdate = false;

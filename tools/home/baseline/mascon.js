@@ -1,355 +1,225 @@
-  // MASCON — the seed factory at work: lunar lander, supply runs, digger and assembly bots, modules, the mass driver firing
+  // MASCON — the seed factory copies itself. Right to left: dig, haul, smelt, ingots down the belt, print. A new robot wakes,
+  // drives out and joins the line; the one at the front climbs into the mass driver and is thrown at the sky. 16 seconds.
   function buildMascon() {
-    const g = blockBase([[0.4, 0x74716c], [0.5, 0x74716c], [0.9, 0x5c5a58], [1.25, 0x424247]], false);
-    const regH = (x, z) => rise(x, z, 6.1, 0.6, 10);
-    landTop(g, { h: regH, colour: 0x8a8781, wall: 0x74716c });
-    scatter(g, 130, 10, (x, z) => 0.72 + regH(x, z), r => pebble(r > 0.5 ? 0x77746e : 0x9b978f, r));
-    const TOP = 0.72;
-    const WHITE = 0xeceae4, GOLD = 0xd9a441, DARK = 0x2a2a2e, PANEL = 0x1f2f6a, STEEL = 0x8f8c86;
-
-    // crater on the right, rocks
-    const CR = [3.9, 2.0];
-    const rim = fMesh(jitter(new THREE.TorusGeometry(1.6, 0.42, 6, 16), 0.2), 0x9b978f, 0.16);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(CR[0], TOP - 0.04, CR[1]);
-    g.add(rim, cyl(1.4, 1.4, 0.04, 14, 0x2b2b2e, CR[0], TOP + 0.03, CR[1], 0.08));
-    for (const [rx, rz, rs] of [[5.2, -1.0, 0.36], [-5.3, 1.0, 0.4], [0.2, 5.3, 0.3], [-2.9, 4.7, 0.26], [1.6, -3.2, 0.3], [-4.4, -3.0, 0.34], [2.6, 4.9, 0.22]]) {
-      const rock = blob(rs, 0x77746e, rx, TOP - 0.04 + rs * 0.3, rz, 0.22, 0.4);
-      rock.rotation.set(rx, rz, rs);
-      g.add(rock);
+    const WARM = 0x8d857a;
+    const g = blockBase([[0.4, 0x7b7369], [0.5, 0x6d665d], [0.9, 0x575250], [1.25, 0x424247]], false);
+    const TOP = 0.72, WHITE = 0xeceae4, GOLD = 0xe0a03a, DARK = 0x2a2a2e, PANEL = 0x1f2f6a, STEEL = 0x8f8c86, FOIL = 0xc98a2e;
+    const h1 = k => fract(Math.sin(k * 91.7) * 43758.5453), mix = (a, b, u) => a + (b - a) * u, clamp = u => Math.min(1, Math.max(0, u));
+    const PIT = [4.0, 3.2], SM = [3.7, -1.5], BELT0 = [2.75, -0.55], BELT1 = [1.55, 1.25], PR = [-0.95, 1.5];
+    const near = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return Math.hypot(x - ax - dx * u, z - az - dz * u); };
+    const HA = [5.0, 1.75], HB = [5.1, -0.75];        // the hauler's run, pit to smelter
+    // worn ground: darker where wheels go
+    const worn = (x, z) => Math.min(near(x, z, ...HA, ...HB), near(x, z, -1.2, 1.5, -3.6, 2.3), near(x, z, -3.6, 2.3, -5, 0.9), near(x, z, -5, 0.9, -4.95, -2.8), Math.hypot(x - PIT[0], z - PIT[1]) - 1.3);
+    const regH = (x, z) => rise(x, z, 5.9, 0.75, 10);
+    landTop(g, { nx: 40, nz: 40, h: regH, colour: (h, x, z) => { const d = worn(x, z); return d < 0.42 ? 0x6b645b : d < 0.75 ? 0x7e776c : noise2(x * 0.9, z * 0.9 + 7) > 0.66 ? 0x9a9184 : WARM; }, wall: 0x7b7369 });
+    scatter(g, 90, 10, (x, z) => worn(x, z) > 0.7 && near(x, z, PR[0], PR[1], 1.6, 1) > 1.3 ? 0.72 + regH(x, z) : null, r => pebble(r > 0.5 ? 0x6e675e : 0xa39a8c, r));
+    for (const [rx, rz, rs] of [[-5.9, 4.9, 0.5], [-2.2, 5.6, 0.34], [0.9, 5.4, 0.42], [6.0, -4.9, 0.4], [-1.0, 4.2, 0.2], [1.9, 4.0, 0.24], [-5.0, 5.7, 0.26]]) {
+      const rock = blob(rs, 0x7a7268, rx, TOP - 0.04 + rs * 0.3, rz, 0.22, 0.4); rock.rotation.set(rx, rz, rs); g.add(rock);
+    }
+    for (const [cx, cz, cr] of [[-3.6, 4.6, 0.55], [-1.9, 3.7, 0.28], [1.2, 3.6, 0.3], [-2.9, 0.2, 0.3]]) {
+      const r2 = fMesh(new THREE.TorusGeometry(cr, cr * 0.24, 4, 12), 0xa0978a, 0.14); r2.rotation.x = Math.PI / 2; r2.position.set(cx, TOP, cz);
+      g.add(r2, cyl(cr * 0.85, cr * 0.85, 0.03, 12, 0x5c564e, cx, TOP + 0.02, cz, 0.08));
     }
 
-    // the lunar lander: white Starship, navy band, cargo lift down the side
-    const SHIP = new THREE.Vector3(-0.7, TOP, -1.3);
-    const ship = grp(SHIP.x, SHIP.y, SHIP.z);
-    const nose = fMesh(new THREE.SphereGeometry(0.62, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), WHITE, 0.05);
-    nose.scale.y = 1.9;
-    nose.position.y = 5.3;
-    ship.add(cyl(0.62, 0.62, 4.6, 12, WHITE, 0, 3.0, 0, 0.05), nose, cyl(0.635, 0.635, 0.5, 12, 0x1d2235, 0, 4.5, 0, 0.04), cyl(0.62, 0.7, 0.5, 12, 0xd6d3cc, 0, 0.95, 0, 0.06),
-      cyl(0.3, 0.42, 0.3, 8, 0x3a3a40, 0, 0.6, 0), box(0.5, 0.7, 0.05, 0x1d2235, 0, 3.4, 0.62, 0.03),
-      box(0.04, 2.9, 0.04, STEEL, -0.27, 1.95, 0.66), box(0.04, 2.9, 0.04, STEEL, 0.27, 1.95, 0.66));
-    for (let k = 1; k < 4; k++) ship.add(cyl(0.626, 0.626, 0.02, 12, 0xcfcdc6, 0, 1.2 + k * 0.78, 0, 0.03));
-    const windows = lit(new THREE.CylinderGeometry(0.64, 0.64, 0.07, 12), emis(0xffe3b0, 1.1), 0, 5.0, 0);
-    ship.add(windows);
-    for (let k = 0; k < 4; k++) {
-      const a = k * Math.PI / 2 + Math.PI / 4;
-      const leg = box(0.1, 1.5, 0.1, 0xbdbab3, Math.cos(a) * 0.95, 0.65, Math.sin(a) * 0.95);
-      leg.rotation.set(-Math.sin(a) * 0.45, 0, Math.cos(a) * 0.45);
-      ship.add(leg, cyl(0.2, 0.24, 0.08, 8, STEEL, Math.cos(a) * 1.25, 0.04, Math.sin(a) * 1.25));
-    }
-    g.add(ship);
+    // 1. the pit: stepped, darker as it goes down, spoil round the lip
+    g.add(cyl(1.5, 1.6, 0.05, 16, 0x5a544c, PIT[0], TOP + 0.02, PIT[1], 0.12), cyl(1.12, 1.12, 0.05, 14, 0x443f3a, PIT[0], TOP + 0.03, PIT[1], 0.1), cyl(0.66, 0.66, 0.05, 12, 0x2f2c2a, PIT[0], TOP + 0.04, PIT[1], 0.1));
+    for (let k = 0; k < 17; k++) { const a = k / 17 * 6.283, s = 0.2 + h1(k) * 0.24; if (Math.sin(a) > -0.55) g.add(blob(s, 0x857c70, PIT[0] + Math.cos(a) * 1.66, TOP + s * 0.12, PIT[1] + Math.sin(a) * 1.66, 0.22, 0.4)); }
 
-    // open-frame module: twelve struts and whatever is working inside
-    function cage(w, h, d, c = WHITE, s = 0.05) {
-      const m = new THREE.Group();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.add(box(s, h, s, c, sx * w / 2, h / 2, sz * d / 2, 0.05));
-      for (const y of [s / 2, h]) for (const sg of [-1, 1]) m.add(box(w + s, s, s, c, 0, y, sg * d / 2, 0.05), box(s, s, d + s, c, sg * w / 2, y, 0, 0.05));
-      return m;
-    }
-    const lift = dyn(cage(0.62, 0.62, 0.5, STEEL, 0.04));
-    lift.add(box(0.4, 0.3, 0.3, GOLD, 0, 0.17, 0));
-    lift.position.set(SHIP.x, TOP + 0.3, SHIP.z + 0.98);
-    g.add(bake(lift));
+    // 2. the smelter: hopper on top, a mouth of fire, a spout over the belt
+    const sm = grp(SM[0], TOP, SM[1], -0.62);
+    const hop = cyl(0.72, 0.36, 0.55, 4, STEEL, 0.25, 1.75, -0.1); hop.rotation.y = Math.PI / 4;
+    sm.add(box(1.7, 1.35, 1.3, 0x4b4845, 0, 0.75, 0), box(1.86, 0.16, 1.46, WHITE, 0, 0.12, 0), box(1.86, 0.12, 1.46, WHITE, 0, 1.42, 0), hop, cyl(0.16, 0.2, 1.3, 7, 0x3a3734, -0.6, 2.0, -0.35), cyl(0.21, 0.21, 0.1, 7, GOLD, -0.6, 2.5, -0.35),
+      box(0.1, 1.4, 0.1, WHITE, -0.86, 0.75, 0.66), box(0.1, 1.4, 0.1, WHITE, 0.86, 0.75, 0.66), box(1.1, 0.12, 0.2, 0x2d2b29, 0, 1.12, 0.7), box(0.34, 0.12, 0.5, 0x2d2b29, -0.45, 0.42, 0.84));
+    const fireMat = emis(0xff8a24, 2.2);
+    sm.add(lit(new THREE.BoxGeometry(1.0, 0.42, 0.06), fireMat, 0, 0.83, 0.66));
+    const fire = glow(0xff8a30, 10, 6, 2); fire.position.set(-0.2, 0.8, 1.5); sm.add(fire);
+    g.add(sm);
 
-    // furnace module: regolith in, metal out
-    const FURN = new THREE.Vector3(2.5, TOP, -1.2);
-    const furnace = cage(1.3, 1.25, 1.1);
-    furnace.add(box(1.0, 0.8, 0.8, 0x5d5b58, 0, 0.42, 0), cyl(0.1, 0.13, 0.9, 6, 0x55534f, 0.3, 1.3, -0.2), box(0.5, 0.3, 0.5, 0x6e6c68, -0.2, 0.97, 0.05));
-    const glowMat = emis(0xff9a2e, 2.0);
-    furnace.add(lit(new THREE.BoxGeometry(0.7, 0.2, 0.05), glowMat, 0, 0.45, 0.41));
-    const furnaceLight = glow(0xff9a3c, 10, 6, 2);
-    furnaceLight.position.set(0, 0.7, 1.0);
-    furnace.add(furnaceLight);
-    furnace.position.copy(FURN);
-    furnace.rotation.y = -0.5;
-    g.add(furnace);
-    // printer module: a head tracking back and forth over the bed
-    const PR = [-3.5, 1.3];
-    const printer = cage(1.1, 1.0, 1.0);
-    printer.add(box(0.9, 0.12, 0.8, 0x3a3d48, 0, 0.1, 0), box(0.4, 0.16, 0.3, STEEL, 0, 0.24, 0));
-    const bedMat = emis(0x4fb8ff, 1.2);
-    printer.add(lit(new THREE.BoxGeometry(0.8, 0.02, 0.7), bedMat, 0, 0.17, 0));
-    const head = dyn(box(0.16, 0.18, 0.86, DARK, 0, 0.82, 0));
-    printer.add(head);
-    printer.position.set(PR[0], TOP, PR[1]);
-    printer.rotation.y = 0.45;
-    g.add(printer);
-    // tank module and stores
-    g.add(cyl(0.42, 0.42, 0.9, 10, WHITE, -3.6, TOP + 0.6, -1.5, 0.05), cyl(0.43, 0.43, 0.16, 10, DARK, -3.6, TOP + 0.75, -1.5, 0.04), cyl(0.3, 0.42, 0.14, 10, 0xd6d3cc, -3.6, TOP + 1.12, -1.5, 0.05),
-      cyl(0.46, 0.46, 0.14, 10, STEEL, -3.6, TOP + 0.08, -1.5, 0.05));
-    const store = cage(1.0, 0.8, 0.8);
-    [[0x9aa0a8, 0], [0xc9ccd2, 1], [0x5a6a8a, 2], [0xb87a4a, 3]].forEach(([c, k]) => {
-      for (let j = 0; j < 3 - (k > 1); j++) store.add(box(0.36, 0.13, 0.2, c, -0.22 + (k % 2) * 0.44, 0.1 + j * 0.14, -0.18 + (k >> 1) * 0.36, 0.08));
-    });
-    store.position.set(4.2, TOP, -2.9);
-    store.rotation.y = -0.3;
-    g.add(store);
+    // 3. the belt, and the crane that feeds the printer from the end of it
+    const BL = Math.hypot(BELT1[0] - BELT0[0], BELT1[1] - BELT0[1]), BY = TOP + 0.42, bry = -Math.atan2(BELT1[1] - BELT0[1], BELT1[0] - BELT0[0]);
+    const belt = grp((BELT0[0] + BELT1[0]) / 2, TOP, (BELT0[1] + BELT1[1]) / 2, bry);
+    belt.add(box(BL + 0.5, 0.07, 0.4, 0x35322f, 0, 0.36, 0), box(BL + 0.5, 0.12, 0.05, GOLD, 0, 0.36, 0.22), box(BL + 0.5, 0.12, 0.05, GOLD, 0, 0.36, -0.22));
+    for (const x of [-0.9, 0, 0.9]) belt.add(box(0.07, 0.34, 0.4, STEEL, x, 0.17, 0));
+    g.add(belt);
+    const CR = [0.8, 0.55], REACH = Math.hypot(BELT1[0] - CR[0], BELT1[1] - CR[1]), HOPP = [0.1, 1.33], BOOM = TOP + 2.05;
+    const aPick = Math.atan2(BELT1[0] - CR[0], BELT1[1] - CR[1]), aDrop = Math.atan2(HOPP[0] - CR[0], HOPP[1] - CR[1]);
+    g.add(cyl(0.11, 0.16, 1.95, 7, WHITE, CR[0], TOP + 0.98, CR[1]), cyl(0.3, 0.34, 0.14, 8, DARK, CR[0], TOP + 0.07, CR[1]));
+    const boom = new THREE.Group(); boom.add(box(0.12, 0.12, REACH + 0.65, GOLD, 0, 0, REACH / 2 - 0.2), box(0.26, 0.24, 0.3, DARK, 0, 0, -0.45), cyl(0.15, 0.15, 0.2, 8, STEEL, 0, -0.02, 0)); boom.position.set(CR[0], BOOM, CR[1]); g.add(fuse(boom));
+    const grab = new THREE.Group(); grab.add(box(0.03, 1.4, 0.03, DARK, 0, 0.78, 0), box(0.24, 0.1, 0.3, DARK, 0, 0.1, 0), box(0.04, 0.14, 0.26, STEEL, -0.12, 0, 0), box(0.04, 0.14, 0.26, STEEL, 0.12, 0, 0)); g.add(fuse(grab));
 
-    // solar panels on their stands
-    for (const [sx, sz, sr] of [[-5.1, -0.6, 0.6], [-5.9, 2.0, 0.9], [-1.8, 4.6, 0.3], [2.9, 6.2, -0.2], [5.6, 0.6, -0.7]]) {
-      const sp = grp(sx, TOP, sz, sr);
-      const pv = box(0.9, 0.04, 0.62, PANEL, 0, 0.72, 0, 0.08);
-      pv.rotation.x = 0.6;
-      sp.add(cyl(0.03, 0.05, 0.7, 5, STEEL, 0, 0.35, 0), pv);
-      g.add(sp);
-    }
+    // 4. the printer: a white gantry, a bed, a bright line that climbs
+    const PW = 1.9, PD = 1.35, PH = 1.75, pr = grp(PR[0], TOP, PR[1]);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) pr.add(box(0.11, PH, 0.11, WHITE, sx * PW / 2, PH / 2, sz * PD / 2, 0.05), box(0.24, 0.08, 0.24, DARK, sx * PW / 2, 0.04, sz * PD / 2));
+    for (const s of [-1, 1]) pr.add(box(PW + 0.11, 0.11, 0.11, WHITE, 0, PH, s * PD / 2, 0.05), box(0.11, 0.11, PD, WHITE, s * PW / 2, PH, 0, 0.05), box(PW * 0.6, 0.07, 0.03, GOLD, 0, PH, s * (PD / 2 + 0.065), 0.05));
+    pr.add(box(PW - 0.1, 0.1, PD - 0.1, 0x35373f, 0, 0.06, 0, 0.06), box(0.42, 0.75, 0.46, 0x4b4845, HOPP[0] - PR[0], 0.38, HOPP[1] - PR[1]), box(0.52, 0.1, 0.56, GOLD, HOPP[0] - PR[0], 0.78, HOPP[1] - PR[1]));
+    g.add(pr);
+    const line = lit(new THREE.BoxGeometry(PW - 0.16, 0.035, PD - 0.14), new THREE.MeshBasicMaterial({ color: 0x3fd8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const head = dyn(box(0.2, 0.2, PD + 0.1, DARK)); g.add(line, head);
+    const printLight = glow(0x3fd0ff, 6, 4, 2); g.add(printLight);
 
-    // the bots. Digger: gold chassis, six wheels, a bucket drum at each end.
-    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff6d8 });
-    function digger(s = 1) {
-      const r = dyn(new THREE.Group());
-      const hull = new THREE.Group();
-      hull.add(box(0.8, 0.2, 0.46, GOLD, 0, 0.34, 0, 0.1), box(0.4, 0.12, 0.34, WHITE, -0.05, 0.5, 0), box(0.05, 0.3, 0.05, STEEL, 0.1, 0.7, 0), box(0.14, 0.09, 0.2, DARK, 0.1, 0.88, 0, 0.04),
-        box(0.3, 0.05, 0.05, STEEL, 0.52, 0.3, 0.2), box(0.3, 0.05, 0.05, STEEL, 0.52, 0.3, -0.2), box(0.3, 0.05, 0.05, STEEL, -0.52, 0.3, 0.2), box(0.3, 0.05, 0.05, STEEL, -0.52, 0.3, -0.2));
-      for (const wx of [-0.3, 0, 0.3]) for (const wz of [-0.29, 0.29]) {
-        const w = cyl(0.14, 0.14, 0.1, 8, 0x1c1b20, wx, 0.14, wz, 0.05);
-        w.rotation.x = Math.PI / 2;
-        hull.add(w);
-      }
-      r.add(hull);
-      bake(hull);
-      r.userData.drums = [0.72, -0.72].map(dx => {
-        const d = grp(dx, 0.26, 0);
-        const core = cyl(0.2, 0.2, 0.5, 8, DARK, 0, 0, 0, 0.06);
-        core.rotation.x = Math.PI / 2;
-        d.add(core);
-        for (let k = 0; k < 6; k++) {
-          const a = k / 6 * Math.PI * 2;
-          d.add(box(0.1, 0.07, 0.46, GOLD, Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0, 0.08));
-        }
-        bake(d);
-        r.add(d);
-        return d;
-      });
-      r.add(lit(new THREE.BoxGeometry(0.05, 0.07, 0.3), headMat, 0.41, 0.36, 0));
-      r.scale.setScalar(s);
-      g.add(r);
-      return r;
-    }
-    const ringMat = emis(0xffc24a, 1.6);
-    const selRing = g2 => {
-      const ring = lit(new THREE.TorusGeometry(0.95, 0.03, 4, 28), ringMat, 0, 0.04, 0);
-      ring.rotation.x = Math.PI / 2;
-      g2.add(ring);
-    };
-    const rovers = [digger(1), digger(0.8)];
-    selRing(rovers[0]);
-    const PIT = [-1.9, 2.7];
-    const A = new THREE.Vector3(PIT[0] + 0.5, TOP, PIT[1] - 0.2);
-    const B = new THREE.Vector3(FURN.x - 0.9, TOP, FURN.z + 1.1);
-    const LANE = new THREE.Vector3(B.z - A.z, 0, A.x - B.x).normalize().multiplyScalar(0.36);
-    const HEAD = Math.atan2(-(B.z - A.z), B.x - A.x);
-    g.add(cyl(0.95, 0.95, 0.03, 12, 0x5f5c57, PIT[0], TOP + 0.03, PIT[1], 0.1));
-    for (const [mx, mz, ms] of [[-0.9, 0.5, 0.3], [-1.1, -0.2, 0.24], [-0.2, 1.0, 0.26], [0.5, 0.95, 0.2]]) g.add(blob(ms, 0x6e6b66, PIT[0] + mx, TOP + ms * 0.3, PIT[1] + mz, 0.2, 0.4));
+    // the seed itself: two white tanks, a truss between them, an open bay lined with foil, a ramp
+    const sh = grp(0.1, TOP, -2.75);
     for (const s of [-1, 1]) {
-      const tr = box(A.distanceTo(B), 0.02, 0.12, 0x76736d, (A.x + B.x) / 2 + LANE.x * s, TOP + 0.03, (A.z + B.z) / 2 + LANE.z * s, 0.06);
-      tr.rotation.y = HEAD;
-      g.add(tr);
+      const tank = fMesh(new THREE.IcosahedronGeometry(1.02, 2), WHITE, 0.07); tank.position.set(s * 1.85, 1.85, 0);
+      const port = cyl(0.2, 0.2, 0.1, 8, GOLD, s * 1.85, 1.85, 1.0, 0.05); port.rotation.x = Math.PI / 2;
+      const col = cyl(0.31, 0.31, 0.08, 8, DARK, s * 1.85, 1.85, 0.97, 0.05); col.rotation.x = Math.PI / 2;
+      sh.add(tank, port, col, cyl(0.2, 0.36, 0.4, 8, 0x3a3a40, s * 1.85, 0.68, 0), box(0.42, 1.0, 0.08, FOIL, s * 0.78, 1.35, 0.62, 0.35));
+      for (const z of [-1, 1]) {
+        const leg = box(0.13, 1.75, 0.13, WHITE, s * 2.62, 0.75, z * 0.75); leg.rotation.set(-z * 0.32, 0, s * 0.45);
+        sh.add(leg, box(0.17, 0.3, 0.17, GOLD, s * 2.62, 0.75, z * 0.75), cyl(0.3, 0.36, 0.09, 8, STEEL, s * 3.0, 0.05, z * 1.02));
+      }
     }
-    // the swarm it has already built
-    for (const [mx, mz, mr] of [[-1.9, -3.4, 1.0], [1.6, -2.6, 2.8], [-2.3, 0.4, 0.2], [6.1, 3.5, 4.0]]) {
-      const m = digger(0.5);
-      m.position.set(mx, TOP, mz);
-      m.rotation.y = mr;
-      m.userData.dyn = false;                      // parked: goes into the island bake
-      m.traverse(o => { o.userData.dyn = false; });
+    sh.add(box(2.0, 1.25, 1.2, 0x3a3835, 0, 1.4, -0.05), box(1.12, 0.95, 0.06, 0x121113, 0, 1.28, 0.57), box(2.05, 0.1, 1.35, WHITE, 0, 2.06, 0), box(2.05, 0.1, 1.35, WHITE, 0, 0.76, 0));
+    const ramp = box(1.05, 0.06, 1.5, 0x7d7f86, 0, 0.4, 1.3); ramp.rotation.x = 0.5; sh.add(ramp);
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const e = box(0.09, 0.09, 0.15, k % 2 ? DARK : GOLD, s * 0.55, 0.72 - k * 0.147, 0.74 + k * 0.27); e.rotation.x = 0.5; sh.add(e); }
+    for (const z of [-0.42, 0.42]) {
+      sh.add(box(4.0, 0.09, 0.09, STEEL, 0, 2.95, z), box(3.0, 0.09, 0.09, STEEL, 0, 2.3, z));
+      for (let k = 0; k < 7; k++) { const d = box(0.06, 0.84, 0.06, WHITE, -1.5 + k * 0.5, 2.62, z); d.rotation.z = k % 2 ? 0.68 : -0.68; sh.add(d); }
     }
+    for (let k = 0; k < 5; k++) sh.add(box(0.06, 0.06, 0.84, STEEL, -1.8 + k * 0.9, 2.95, 0));
+    const dishS = cyl(0.42, 0.07, 0.18, 10, WHITE, 1.1, 3.5, 0); dishS.rotation.set(0.5, 0, -0.5); sh.add(dishS, cyl(0.04, 0.04, 0.5, 5, STEEL, 1.1, 3.2, 0), cyl(0.2, 0.24, 0.2, 8, GOLD, -1.0, 3.08, 0), cyl(0.015, 0.02, 0.9, 4, STEEL, -1.0, 3.6, 0));
+    sh.add(lit(new THREE.BoxGeometry(1.5, 0.07, 0.05), emis(0x4fe0ff, 2), 0, 1.93, 0.69));
+    g.add(sh);
 
-    // bots at work: three on their rounds, one courier running parts from the supply pad to the assembly stand
-    const loops = [[-4.5, 4.4, 0.85, 0.5], [4.9, -0.9, 0.7, -0.62], [-0.3, 5.3, 0.7, 0.44]].map(([cx, cz, r, w]) => ({ bot: digger(0.5), cx, cz, r, w }));
-    const PAD = new THREE.Vector3(5.2, TOP, 5.2);
-    const courier = digger(0.55);
-    const crateOnBot = box(0.3, 0.24, 0.3, 0xe8e4da, 0, 0.62, 0);
-    courier.add(crateOnBot);
-    const CA = new THREE.Vector3(PAD.x - 1.35, TOP, PAD.z - 0.1), CB = new THREE.Vector3(1.0, TOP, 4.3);
-
-    // the supply pad: lights round the rim, and the vitamin run, landing and lifting off again
-    const padMat = emis(0x7dffb0, 2);
-    g.add(cyl(1.1, 1.1, 0.04, 18, 0x3a3a40, PAD.x, TOP + 0.03, PAD.z, 0.06));
-    const padRing = lit(new THREE.TorusGeometry(0.86, 0.03, 4, 28), emis(0xf4f1e8, 1.2), PAD.x, TOP + 0.06, PAD.z);
-    padRing.rotation.x = Math.PI / 2;
-    g.add(padRing, box(0.5, 0.03, 0.12, 0xf4f1e8, PAD.x, TOP + 0.055, PAD.z, 0.03), box(0.12, 0.03, 0.5, 0xf4f1e8, PAD.x, TOP + 0.055, PAD.z, 0.03));
+    // the solar field: a tight dark block at the back right corner
     for (let k = 0; k < 6; k++) {
-      const a = k / 6 * Math.PI * 2;
-      g.add(lit(new THREE.SphereGeometry(0.06, 6, 5), padMat, PAD.x + Math.cos(a) * 1.05, TOP + 0.08, PAD.z + Math.sin(a) * 1.05));
+      const x = 4.35 + (k % 2) * 1.2, z = -5.5 + (k >> 1) * 0.95, sp = grp(x, TOP + regH(x, z), z, 0);
+      const pv = box(1.08, 0.05, 0.7, PANEL, 0, 0.6, 0, 0.12); pv.rotation.x = 0.7; sp.add(cyl(0.03, 0.05, 0.6, 5, STEEL, 0, 0.3, 0), pv); g.add(sp);
     }
-    const supply = dyn(new THREE.Group());
-    supply.add(cyl(0.5, 0.5, 0.22, 8, GOLD, 0, 0.5, 0, 0.14), cyl(0.36, 0.46, 0.5, 8, WHITE, 0, 0.86, 0, 0.06), cyl(0.12, 0.24, 0.26, 8, DARK, 0, 0.3, 0),
-      cyl(0.37, 0.37, 0.1, 8, 0x1d2235, 0, 0.9, 0, 0.04));
-    for (let k = 0; k < 4; k++) {
-      const a = k * Math.PI / 2 + Math.PI / 4;
-      const leg = box(0.05, 0.7, 0.05, STEEL, Math.cos(a) * 0.55, 0.3, Math.sin(a) * 0.55);
-      leg.rotation.set(-Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5);
-      supply.add(leg, cyl(0.1, 0.12, 0.05, 6, STEEL, Math.cos(a) * 0.72, 0.03, Math.sin(a) * 0.72));
+
+    // the mass driver: rings on a rail along the back, climbing towards Earth
+    const MA = new THREE.Vector3(-4.7, TOP + 1.45, -4.55), MB = new THREE.Vector3(3.4, TOP + 5.3, -5.0), EARTH = new THREE.Vector3().lerpVectors(MA, MB, 1.42);
+    const aim = new THREE.Vector3().subVectors(MB, MA).normalize(), aimQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), aim), mLen = MA.distanceTo(MB);
+    const rail = box(0.12, 0.09, mLen, STEEL); rail.position.lerpVectors(MA, MB, 0.5); rail.position.y -= 0.36; rail.quaternion.copy(aimQ); g.add(rail);
+    const RN = 22, rings = new THREE.InstancedMesh(new THREE.TorusGeometry(0.36, 0.05, 5, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), RN);
+    const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), eu = new THREE.Euler(0, 0, 0, "YXZ"), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    const cDim = new THREE.Color(0x1c6680), cHot = new THREE.Color(0xeaffff), col = new THREE.Color();
+    for (let k = 0; k < RN; k++) {
+      v.lerpVectors(MA, MB, (k + 0.5) / RN); rings.setMatrixAt(k, m4.compose(v, aimQ, one)); rings.setColorAt(k, cDim);
+      if (k % 5 === 3) for (const s of [-1, 1]) { const leg = cyl(0.045, 0.07, v.y - TOP, 5, 0x55534f, v.x + s * 0.22, (v.y + TOP) / 2 - 0.3, v.z); leg.rotation.z = s * 0.44 / (v.y - TOP); g.add(leg); }
     }
-    bake(supply);
-    const crate = box(0.32, 0.26, 0.32, 0xe8e4da, 0, 1.24, 0);
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-    const flameGeo = new THREE.ConeGeometry(0.2, 1.3, 8);
-    flameGeo.rotateX(Math.PI);
-    flameGeo.translate(0, -0.65, 0);
-    const flame = lit(flameGeo, flameMat, 0, 0.2, 0);
-    const burn = glow(0xffb060, 0, 8, 2);
-    supply.add(crate, lit(new THREE.SphereGeometry(0.05, 6, 5), padMat, 0, 1.14, 0.38), flame, burn);
-    g.add(supply);
-    const dustMat = new THREE.MeshBasicMaterial({ color: 0xb8b4ac, transparent: true, opacity: 0, depthWrite: false });
-    const dust = [0, 1, 2, 3, 4, 5, 6, 7].map(k => {
-      const d = lit(new THREE.IcosahedronGeometry(0.22, 0), dustMat);
-      g.add(d);
-      return d;
-    });
+    rings.frustumCulled = false; rings.userData.noShadow = true; dyn(rings); g.add(rings);
+    const cap = new THREE.Group(); { const c = cyl(0.17, 0.17, 0.4, 8, GOLD), n = fMesh(new THREE.ConeGeometry(0.17, 0.3, 8), WHITE); n.position.y = 0.35; cap.add(c, n); } bake(cap); dyn(cap); cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim); g.add(cap);
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0x9fefff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const flash = lit(new THREE.IcosahedronGeometry(0.8, 1), flashMat, MB.x, MB.y, MB.z); g.add(flash);
+    // its loading bay: a dark garage at the end of the line
+    const LB = [-4.95, -3.75];
+    g.add(box(0.12, 1.25, 1.9, WHITE, LB[0] - 0.72, TOP + 0.62, LB[1]), box(0.12, 1.25, 1.9, WHITE, LB[0] + 0.72, TOP + 0.62, LB[1]), box(1.56, 0.14, 1.9, WHITE, LB[0], TOP + 1.3, LB[1]), box(1.4, 1.2, 0.1, DARK, LB[0], TOP + 0.6, LB[1] - 0.85),
+      box(1.4, 0.05, 1.8, 0x35322f, LB[0], TOP + 0.03, LB[1]), box(1.0, 0.5, 0.7, DARK, LB[0] + 0.1, TOP + 1.55, LB[1] - 0.7), box(1.56, 0.16, 0.06, GOLD, LB[0], TOP + 1.3, LB[1] + 0.97));
+    const bayMat = emis(0x4fe0ff, 0.6); g.add(lit(new THREE.BoxGeometry(1.3, 0.07, 0.05), bayMat, LB[0], TOP + 1.17, LB[1] + 0.97));
 
-    // work lights: flood masts, beacons on the modules, navigation lights up the hull
-    const floodMat = emis(0xeaf4ff, 3), amber = emis(0xffb030, 2), navR = emis(0xff3040, 2), navG = emis(0x40ff80, 2), strobeMat = emis(0xffffff, 0);
-    for (const [fx, fz, fr] of [[-6.1, 5.9, 2.4], [6.1, -2.6, -1.9], [-6.0, -2.9, 1.2]]) {
-      const mast = grp(fx, TOP, fz, fr);
-      mast.add(cyl(0.04, 0.07, 2.8, 5, STEEL, 0, 1.4, 0), box(0.5, 0.26, 0.12, DARK, 0, 2.86, 0.02), lit(new THREE.BoxGeometry(0.42, 0.18, 0.04), floodMat, 0, 2.86, 0.1));
-      mast.children[1].rotation.x = mast.children[2].rotation.x = 0.5;
-      g.add(mast);
-    }
-    g.add(lit(new THREE.SphereGeometry(0.06, 6, 5), amber, FURN.x + 0.5, TOP + 1.82, FURN.z - 0.3), lit(new THREE.SphereGeometry(0.06, 6, 5), amber, PR[0], TOP + 1.1, PR[1]),
-      lit(new THREE.SphereGeometry(0.06, 6, 5), amber, 4.2, TOP + 0.9, -2.9), lit(new THREE.SphereGeometry(0.06, 6, 5), amber, -3.6, TOP + 1.26, -1.5),
-      lit(new THREE.SphereGeometry(0.07, 6, 5), navR, SHIP.x - 0.64, TOP + 2.4, SHIP.z), lit(new THREE.SphereGeometry(0.07, 6, 5), navG, SHIP.x + 0.64, TOP + 2.4, SHIP.z),
-      lit(new THREE.SphereGeometry(0.09, 6, 5), strobeMat, SHIP.x, TOP + 6.52, SHIP.z));
-    const workLight = glow(0xdfeaff, 6, 9, 2);
-    workLight.position.set(-1.6, TOP + 2.6, 3.2);
-    g.add(workLight);
+    // Earth, small and far, where the rail points
+    const earth = dyn(grp(EARTH.x, EARTH.y, EARTH.z)); earth.add(fMesh(new THREE.IcosahedronGeometry(0.55, 2), 0x2f6fd0, 0.1));
+    for (const [lat, lon, s, c] of [[0.5, 0.3, 0.24, 0x4f8f4a], [-0.3, 1.9, 0.21, 0x6f8f47], [0.2, 3.6, 0.17, 0x5a8a4a], [1.2, 2.4, 0.17, 0xf2f4f8], [-1.2, 0.8, 0.16, 0xf2f4f8]]) earth.add(blob(s, c, Math.cos(lat) * Math.cos(lon) * 0.45, Math.sin(lat) * 0.45, Math.cos(lat) * Math.sin(lon) * 0.45, 0.1, 0));
+    earth.rotation.z = 0.41; g.add(bake(earth)); earth.traverse(o => { o.userData.noShadow = true; });
 
-    // assembly bot: dark tower, jointed arm, a robot half built on the stand in front of it
-    const AB = [1.3, 2.9];
-    const asm = grp(AB[0], TOP, AB[1], -0.5);
-    asm.add(cyl(0.34, 0.4, 0.3, 8, DARK, 0, 0.2, 0), cyl(0.2, 0.24, 0.5, 8, 0x3a3d48, 0, 0.6, 0), box(0.6, 0.06, 0.5, STEEL, -1.0, 0.3, 0), box(0.06, 0.3, 0.06, STEEL, -1.0, 0.15, 0),
-      box(0.5, 0.14, 0.3, GOLD, -1.0, 0.42, 0), box(0.5, 0.3, 0.4, WHITE, 0.9, 0.16, 0.3));
-    const shoulder = dyn(grp(0, 0.86, 0));
-    const upper = box(0.12, 0.12, 0.8, GOLD, 0, 0.25, -0.28); upper.rotation.x = 0.7;
-    const elbow = grp(0, 0.5, -0.58);
-    const fore = box(0.09, 0.09, 0.7, STEEL, 0, -0.1, -0.3); fore.rotation.x = -0.4;
-    elbow.add(fore, box(0.16, 0.16, 0.1, DARK, 0, -0.24, -0.62));
-    shoulder.add(cyl(0.16, 0.16, 0.14, 8, GOLD, 0, 0, 0), upper, elbow);
-    bake(elbow);
-    asm.add(shoulder);
-    const asmRing = lit(new THREE.TorusGeometry(0.62, 0.03, 4, 24), emis(0xff8a2a, 1.6), 0, 0.04, 0);
-    asmRing.rotation.x = Math.PI / 2;
-    const spark = lit(new THREE.SphereGeometry(0.07, 6, 5), emis(0xbfe6ff, 3), -1.0, 0.55, 0);
-    asm.add(asmRing, spark);
-    g.add(asm);
+    // the robots: all one mesh, because they are all the same robot. Facing +x, a bucket drum at each end
+    const R = new THREE.Group();
+    R.add(box(0.86, 0.24, 0.46, WHITE, 0, 0.42, 0, 0.06), box(0.5, 0.12, 0.36, 0x4b4845, -0.06, 0.59, 0), box(0.88, 0.07, 0.48, GOLD, 0, 0.36, 0), box(0.05, 0.34, 0.05, STEEL, 0.18, 0.78, 0), box(0.16, 0.14, 0.26, WHITE, 0.2, 0.98, 0, 0.05), box(0.03, 0.09, 0.2, DARK, 0.29, 0.98, 0));
+    for (const s of [-1, 1]) for (const z of [-0.2, 0.2]) R.add(box(0.36, 0.06, 0.05, STEEL, s * 0.56, 0.4, z));
+    for (const x of [-0.32, 0, 0.32]) for (const z of [-0.29, 0.29]) { const w = cyl(0.17, 0.17, 0.12, 8, 0x1c1b20, x, 0.17, z, 0.05); w.rotation.x = Math.PI / 2; const c = cyl(0.07, 0.07, 0.14, 6, GOLD, x, 0.17, z, 0.05); c.rotation.x = Math.PI / 2; R.add(w, c); }
+    const D = new THREE.Group(); { const c = cyl(0.19, 0.19, 0.5, 8, WHITE, 0, 0, 0, 0.1); c.rotation.x = Math.PI / 2; D.add(c); for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283, t = box(0.12, 0.08, 0.46, DARK, Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0); t.rotation.z = a; D.add(t); } }
+    const NB = 5, robots = flock(bake(R).children[0].geometry, NB), drums = flock(bake(D).children[0].geometry, NB * 2), lamps = flock(new THREE.BoxGeometry(0.06, 0.09, 0.32), NB, emis(0xfff0c8, 2.6)); lamps.mesh.userData.noShadow = true;
+    const load = dyn(blob(0.42, 0x7a7065, 0, 0, 0, 0.3, 0.3));
+    g.add(robots.mesh, drums.mesh, lamps.mesh, load);
+    const RS = 0.92, local = (dx, dy, ry, s, sy) => v.set(Math.cos(ry) * dx * s, dy * s * sy, -Math.sin(ry) * dx * s);
+    const robot = (i, x, y, z, ry, spin, s = RS, sy = 1, lean = 0) => {
+      eu.set(0, ry, lean); q.setFromEuler(eu); sc.set(s, s * sy, s); robots.mesh.setMatrixAt(i, m4.compose(v.set(x, y, z), q, sc));
+      for (const e of [0, 1]) { local(e ? -0.8 : 0.8, 0.3 + (e ? -1 : 1) * lean * 0.8, ry, s, sy); v.x += x; v.y += y; v.z += z; eu.set(0, ry, e ? spin : -spin); q.setFromEuler(eu); drums.mesh.setMatrixAt(i * 2 + e, m4.compose(v, q, sc)); }
+      local(0.45, 0.45, ry, s, sy); lamps.set(i, x + v.x, y + v.y, z + v.z, 0, ry, 0, sy < 0.98 ? 0 : s);
+    };
+    // the hauler: a tipping truck
+    const HAUL = new THREE.Group(), BED = new THREE.Group();
+    HAUL.add(box(1.25, 0.14, 0.56, STEEL, 0, 0.34, 0), box(0.34, 0.4, 0.6, GOLD, 0.52, 0.58, 0), box(0.04, 0.16, 0.46, DARK, 0.7, 0.66, 0)); for (const x of [-0.42, 0, 0.45]) for (const z of [-0.33, 0.33]) { const w = cyl(0.2, 0.2, 0.14, 8, 0x1c1b20, x, 0.2, z, 0.05); w.rotation.x = Math.PI / 2; HAUL.add(w); }
+    BED.add(box(0.9, 0.06, 0.62, GOLD, 0.45, 0, 0), box(0.9, 0.26, 0.05, GOLD, 0.45, 0.13, 0.31), box(0.9, 0.26, 0.05, GOLD, 0.45, 0.13, -0.31), box(0.05, 0.36, 0.62, GOLD, 0.9, 0.16, 0));
+    fuse(HAUL); fuse(BED); BED.position.set(-0.62, 0.46, 0); HAUL.add(BED); g.add(HAUL);
+    // ingots, hot off the smelter and cooling as they travel; loose regolith in flight; lamps on the masts
+    const NI = 5, ingots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.13, 0.32), new THREE.MeshBasicMaterial({ color: 0xffffff }), NI), hot = new THREE.Color(0xffa63c), cold = new THREE.Color(0x8d8f96);
+    for (let k = 0; k < NI; k++) ingots.setColorAt(k, hot); ingots.frustumCulled = false; dyn(ingots); g.add(ingots);
+    const NG = 16, grains = flock(fMesh(new THREE.IcosahedronGeometry(0.075, 0), 0x9a8f80, 0.2).geometry, NG); grains.mesh.userData.noShadow = true; g.add(grains.mesh);
+    const bulbs = [[-5.9, -0.7, 2.6], [2.2, -4.2, 2.4], [6.0, 1.0, 2.2]], bulbMat = emis(0xffc66a, 2);
+    const bulb = flock(new THREE.BoxGeometry(0.34, 0.14, 0.2), bulbs.length, bulbMat); bulb.mesh.userData.noShadow = true;
+    bulbs.forEach(([x, z, h], i) => { g.add(cyl(0.035, 0.06, h, 5, STEEL, x, TOP + h / 2, z)); bulb.set(i, x, TOP + h + 0.05, z, 0.3, 0, 0); }); bulb.done(); g.add(bulb.mesh);
+    // something to find: a flag no robot asked for
+    g.add(cyl(0.012, 0.012, 0.7, 4, STEEL, -3.6, TOP + 0.4, 4.6), box(0.34, 0.2, 0.02, GOLD, -3.43, TOP + 0.63, 4.6));
 
-    // the mass driver: a rail of drive rings along the back, running off the edge of the world
-    const MA = new THREE.Vector3(-4.8, TOP + 0.9, -4.6), MB = new THREE.Vector3(3.2, TOP + 5.0, -4.9);
-    const EARTH = new THREE.Vector3().lerpVectors(MA, MB, 1.5);      // the rail points straight at it
-    const aim = new THREE.Vector3().subVectors(MB, MA).normalize(), zAxis = new THREE.Vector3(0, 0, 1);
-    const mLen = MA.distanceTo(MB);
-    const rail = box(mLen, 0.07, 0.12, STEEL, (MA.x + MB.x) / 2, (MA.y + MB.y) / 2, (MA.z + MB.z) / 2, 0.06);
-    rail.rotation.y = -Math.atan2(MB.z - MA.z, MB.x - MA.x);
-    rail.rotation.z = Math.atan2(MB.y - MA.y, Math.hypot(MB.x - MA.x, MB.z - MA.z));
-    g.add(rail);
-    const driveRings = [];
-    const mp = new THREE.Vector3();
-    for (let k = 0; k < 22; k++) {
-      mp.lerpVectors(MA, MB, (k + 0.5) / 22);
-      const ring = lit(new THREE.TorusGeometry(0.36, 0.04, 5, 14), new THREE.MeshBasicMaterial({ color: 0x2a8fb0 }), mp.x, mp.y, mp.z);
-      driveRings.push(ring);
-      ring.quaternion.setFromUnitVectors(zAxis, aim);
-      g.add(ring);
-      if (k % 3 === 0 && Math.abs(mp.x) < 6.6) g.add(cyl(0.04, 0.06, mp.y - TOP, 5, 0x55534f, mp.x, (mp.y + TOP) / 2, mp.z));
-    }
-    const slug = lit(new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshBasicMaterial({ color: 0xf2fdff }));
-    const muzzleMat = new THREE.MeshBasicMaterial({ color: 0x9fefff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const muzzle = lit(new THREE.IcosahedronGeometry(0.8, 1), muzzleMat, MB.x, MB.y, MB.z);
-    const breech = box(0.7, 0.5, 0.5, DARK, MA.x - 0.2, MA.y, MA.z);
-    g.add(slug, muzzle, breech, cyl(0.06, 0.08, MA.y - TOP, 5, 0x55534f, MA.x - 0.2, (MA.y + TOP) / 2, MA.z));
-    const cDim = new THREE.Color(0x1f6f8c), cHot = new THREE.Color(0xeaffff);
-
-    // Earth, and the command link down to the dish — 2.56 seconds each way
-    const earth = dyn(grp(EARTH.x, EARTH.y, EARTH.z));
-    const ocean = fMesh(new THREE.IcosahedronGeometry(0.62, 2), 0x2f6fd0, 0.1);
-    earth.add(ocean);
-    for (const [lat, lon, s, c] of [[0.5, 0.3, 0.27, 0x4f8f4a], [-0.3, 1.9, 0.24, 0x6f8f47], [0.2, 3.6, 0.19, 0x5a8a4a], [1.2, 2.4, 0.19, 0xf2f4f8], [-1.2, 0.8, 0.18, 0xf2f4f8]]) {
-      earth.add(blob(s, c, Math.cos(lat) * Math.cos(lon) * 0.51, Math.sin(lat) * 0.51, Math.cos(lat) * Math.sin(lon) * 0.51, 0.1, 0));
-    }
-    earth.rotation.z = 0.41;
-    g.add(bake(earth));
-    earth.traverse(o => { o.userData.noShadow = true; });
-    const DISH = new THREE.Vector3(-3.3, TOP + 1.0, -3.1);
-    const bowl = cyl(0.5, 0.08, 0.2, 10, WHITE, DISH.x, DISH.y + 0.1, DISH.z, 0.06);
-    bowl.rotation.set(-0.1, 0, 0.12);
-    g.add(cyl(0.04, 0.07, 1.0, 5, STEEL, DISH.x, TOP + 0.5, DISH.z), bowl);
-
-    const LAG = 2.56;
+    // where each robot in the line stands, and which way it faces: [x, z, dx, dz]
+    const LINE = [[PR[0], PR[1], -1, 0], [-3.7, 2.35, -0.93, -0.36], [-5.0, 0.75, -0.1, -1], [-4.95, -1.15, 0, -1], [LB[0], LB[1] + 0.1, 0, -1]];
+    const P = { x: 0, z: 0, ry: 0 }, C = 16;
+    const along = (i, u) => {                         // a smooth drive from stand i to stand i + 1
+      const a = LINE[i], b = LINE[i + 1], k = Math.hypot(b[0] - a[0], b[1] - a[1]), u2 = u * u, u3 = u2 * u, f = (p, d) => (2 * u3 - 3 * u2 + 1) * a[p] + (u3 - 2 * u2 + u) * a[d] * k + (3 * u2 - 2 * u3) * b[p] + (u3 - u2) * b[d] * k;
+      const df = (p, d) => (6 * u2 - 6 * u) * a[p] + (3 * u2 - 4 * u + 1) * a[d] * k + (6 * u - 6 * u2) * b[p] + (3 * u2 - 2 * u) * b[d] * k;
+      P.x = f(0, 2); P.z = f(1, 3); P.ry = Math.atan2(-df(1, 3), df(0, 2)); P.k = k * u;
+    };
+    const FIRE = 13.6;
     return {
       group: g,
-      animate(t) {
-        rovers.forEach((r, i) => {
-          const ph = (t * 0.14 + i * 0.5) % 1;
-          const outbound = ph < 0.5;
-          const u = smooth(outbound ? ph * 2 : 2 - ph * 2);
-          r.position.lerpVectors(A, B, u).addScaledVector(LANE, i === 0 ? 1 : -1);
-          r.rotation.y = HEAD + (outbound ? 0 : Math.PI);
-          r.userData.drums.forEach(d => { d.rotation.z = -t * 4; });
-        });
-        const flicker = 0.85 + Math.sin(t * 7.3) * 0.08 + Math.sin(t * 3.1) * 0.07;
-        glowMat.emissiveIntensity = 1.8 * flicker;
-        furnaceLight.intensity = 9 * flicker;
-        earth.rotation.y = t * 0.12;
-        const u = (t % LAG) / LAG;                   // a command in flight, then the ring answers
-        ringMat.emissiveIntensity = 1.0 + 3.5 * Math.exp(-u * 5);
-        head.position.x = Math.sin(t * 1.7) * 0.34;
-        bedMat.emissiveIntensity = 0.9 + Math.sin(t * 5) * 0.3;
-        lift.position.y = TOP + 0.3 + (0.5 + 0.5 * Math.sin(t * 0.45)) * 2.4;
-        shoulder.rotation.y = Math.PI / 2 + Math.sin(t * 0.9) * 1.5;
-        elbow.rotation.x = Math.sin(t * 1.8) * 0.25;
-        spark.material.emissiveIntensity = Math.sin(t * 0.9) < -0.8 ? 2 + Math.sin(t * 40) * 2 : 0;
-        // mass driver: the rings charge from the breech, the payload goes, the muzzle flashes
-        const sh = (t % 3.4) / 3.4, firing = sh > 0.45 && sh < 0.7;
-        const fp = firing ? Math.pow((sh - 0.45) / 0.25, 2) * 1.5 : -1;   // 1 = muzzle, 1.5 = Earth
-        slug.visible = firing;
-        if (firing) { slug.position.lerpVectors(MA, MB, fp); slug.scale.setScalar(fp > 1 ? 1 - (fp - 1) * 1.5 : 1); }
-        driveRings.forEach((ring, k) => {
-          const ru = (k + 0.5) / driveRings.length;
-          const charge = sh < 0.45 ? smooth(sh / 0.45 * 1.6 - ru) * (0.55 + 0.45 * Math.sin(t * 22 - k)) : 0;
-          const pass = firing ? Math.exp(-Math.pow((ru - fp) * 7, 2)) : 0;
-          ring.material.color.lerpColors(cDim, cHot, Math.min(1, charge * 0.7 + pass * 1.2));
-          ring.scale.setScalar(1 + pass * 0.35);
-        });
-        const mz = (sh - 0.654) / 0.16;
-        muzzleMat.opacity = mz > 0 && mz < 1 ? (1 - mz) * 0.9 : 0;
-        muzzle.scale.setScalar(0.3 + Math.max(0, mz) * 1.4);
+      animate(time) {
+        const t = ((time % C) + C) % C;
+        // --- the line: printed, wakes with a hop, moves up one; the front one goes into the driver
+        const done = clamp(t / 7), rise1 = (t - 7.9) / 1.2, hopY = rise1 > 0 && rise1 < 1 ? 4 * rise1 * (1 - rise1) * 0.3 : 0;
+        const cheer = i => { const u = (t - FIRE - 0.12 - i * 0.13) / 0.95; return u > 0 && u < 1 ? 4 * u * (1 - u) * 0.24 : 0; };
+        for (let i = 0; i < 4; i++) {
+          const from = 9.3 + (3 - i) * 0.35 + (i === 0 ? 0.2 : 0), u = smooth((t - from) / 2.6);
+          along(i, u);
+          const gone = i === 3 && t > 12.6;
+          robot(i, P.x, TOP + (i === 0 ? 0.1 * (1 - smooth(u * 5)) + hopY : 0) + (gone ? 0 : cheer(i)), P.z, P.ry, P.k * 4, gone ? 1e-3 : RS, i === 0 ? Math.max(0.004, done) : 1, i === 0 ? -0.18 * Math.sin(clamp(rise1) * 6.283) : 0);
+        }
+        // --- the digger works the pit, back and forth
+        const dig = Math.sin(time * Math.PI / 4), dx = PIT[0] - 0.05 + dig * 0.42;
+        robot(4, dx, TOP + 0.05 + Math.abs(Math.sin(time * 5)) * 0.015, PIT[1] + 0.1, 0.5, time * 5, RS, 1, 0.07 * Math.sin(time * 2.1));
+        robots.mesh.instanceMatrix.needsUpdate = drums.mesh.instanceMatrix.needsUpdate = true; lamps.done();
 
-        // bots on their rounds, and the courier between the pad and the assembly stand
-        loops.forEach(({ bot, cx, cz, r, w }, k) => {
-          const a = t * w + k * 2;
-          bot.position.set(cx + Math.cos(a) * r, TOP, cz + Math.sin(a) * r * 0.7);
-          bot.rotation.y = -a - Math.sign(w) * Math.PI / 2;
-          bot.userData.drums.forEach(d => { d.rotation.z = -t * 5 * Math.sign(w); });
-        });
-        const SUP = 16, su = t % SUP;
-        const cph = ((su - 5.2) / 7 + 2) % 1, cu = smooth(cph < 0.5 ? cph * 2 : 2 - cph * 2), toStand = cph < 0.5;
-        const running = su > 5.2 && su < 12.2;
-        courier.position.lerpVectors(CA, CB, running ? cu : 0);
-        courier.rotation.y = Math.atan2(-(CB.z - CA.z), CB.x - CA.x) + (running && !toStand ? Math.PI : 0);
-        crateOnBot.visible = running && toStand;
+        // --- the printer
+        const active = t < 7 ? 1 : 1 - smooth((t - 7) / 0.5), top = 0.1 + done * 1.06 * RS;
+        line.visible = active > 0.01; line.position.set(PR[0], TOP + top, PR[1]); line.scale.y = 1 + Math.sin(time * 23) * 0.3;
+        head.position.set(PR[0] + Math.sin(time * 3.4) * 0.7 * active, TOP + mix(PH - 0.06, top + 0.16, active * smooth(t / 0.6)), PR[1]);
+        printLight.position.set(PR[0], TOP + top + 0.5, PR[1] + 0.8); printLight.intensity = 6 * active;
 
-        // the supply lander: down on its flame, unloaded, away again
-        let alt = 0, thrust = 0;
-        if (su < 4.4) { const d = 1 - su / 4.4; alt = 15 * d * d; thrust = 0.55 + 0.45 * d; }
-        else if (su > 9.5) { const u2 = (su - 9.5) / 5; alt = 16 * u2 * u2; thrust = u2 < 1 ? 1 : 0; }
-        supply.visible = su < 14.6;
-        supply.position.set(PAD.x, TOP + 0.05 + alt, PAD.z);
-        supply.rotation.z = Math.sin(t * 1.7) * 0.03 * Math.min(1, alt);
-        crate.visible = su < 5.2;
-        flame.visible = thrust > 0;
-        flame.scale.set(1, thrust * (0.85 + Math.sin(t * 31) * 0.15), 1);
-        burn.intensity = thrust > 0 && alt < 6 ? 14 * thrust * (1 - alt / 6) : 0;
-        const du = su < 4.4 ? (su - 3.2) / 1.6 : (su - 9.5) / 1.4;
-        dustMat.opacity = du > 0 && du < 1 ? Math.sin(du * Math.PI) * 0.5 : 0;
-        dust.forEach((d, k) => {
-          const a = k / dust.length * Math.PI * 2;
-          d.position.set(PAD.x + Math.cos(a) * (0.6 + du * 1.5), TOP + 0.15 + du * 0.25, PAD.z + Math.sin(a) * (0.6 + du * 1.5));
-          d.scale.setScalar(0.6 + Math.max(0, du) * 1.3);
-        });
-        padMat.emissiveIntensity = Math.floor(t * 2.5) % 2 ? 2.6 : 0.4;
-        amber.emissiveIntensity = Math.sin(t * 3.3) > 0.2 ? 2.4 : 0.3;
-        strobeMat.emissiveIntensity = (t * 0.9) % 1 < 0.08 ? 5 : 0;
+        // --- the hauler: loads at the pit, drives, tips into the hopper, comes back. Reversing the way it came
+        const ht = t % 8, go = smooth((ht - 2.2) / 2) - smooth((ht - 5.6) / 2.2), tip = smooth((ht - 4.3) / 0.5) * (1 - smooth((ht - 5.2) / 0.5));
+        const hx = mix(HA[0], HB[0], go), hz = mix(HA[1], HB[1], go), full = ht < 2.2 ? clamp(ht / 2) : ht < 4.6 ? 1 : 1 - smooth((ht - 4.6) / 0.5);
+        HAUL.position.set(hx, TOP, hz); HAUL.rotation.y = -Math.PI / 2 + 0.04; BED.rotation.z = tip * 0.75;      // cab to the pit; it backs up to the smelter
+        load.visible = full > 0.02; load.scale.set(0.95 * full, 0.6 * full, 0.72 * full); load.rotation.y = 0.4;
+        load.position.set(hx + 0.01, TOP + 0.6 + 0.12 * full + tip * 0.32, hz - 0.2 - tip * 0.3);
+        for (let i = 0; i < NG; i++) {                 // thrown regolith: flat clean arcs, one sixth of a g
+          const load1 = i < 11, u = fract(time * (load1 ? 0.8 : 1.4) + i / (load1 ? 11 : 5)), on = load1 ? ht > 0.1 && ht < 2.2 : ht > 4.6 && ht < 5.6;
+          const ax = load1 ? dx + 0.5 : HB[0], az = load1 ? PIT[1] - 0.4 : HB[1] - 0.6, bx = load1 ? HA[0] + h1(i) * 0.2 - 0.1 : SM[0] + 0.35, bz = load1 ? HA[1] - 0.2 : SM[1] + 0.05;
+          const ay = load1 ? 0.35 : 0.75, by = load1 ? 0.75 : 1.85;
+          grains.set(i, mix(ax, bx, u) + (h1(i + 9) - 0.5) * 0.2, TOP + mix(ay, by, u) + 4 * u * (1 - u) * (load1 ? 0.75 : 0.7), mix(az, bz, u), u * 5, i, 0, on ? 0.7 + h1(i) * 0.7 : 0);
+        }
+        grains.done();
+        const fed = Math.exp(-Math.pow((ht - 5.9) / 0.8, 2)), flick = 0.9 + Math.sin(time * 7.3) * 0.06 + Math.sin(time * 3.1) * 0.05;
+        fireMat.emissiveIntensity = (1.7 + fed * 2.2) * flick; fire.intensity = (8 + fed * 9) * flick;
+
+        // --- ingots ride the belt; the crane lifts each into the printer's hopper, one every two seconds
+        const ct = (time % 2 + 2) % 2, feeding = t < 6.9 || t > 14.9;
+        const swing = smooth((ct - 0.35) / 0.6) - smooth((ct - 1.25) / 0.6), ang = mix(aPick, aDrop, swing);
+        const dip = (ct < 0.35 ? 1 - smooth(ct / 0.35) : ct > 1.75 ? smooth((ct - 1.75) / 0.25) : 0), dip2 = smooth((ct - 0.9) / 0.15) * (1 - smooth((ct - 1.1) / 0.15));
+        const gy = TOP + 1.25 - dip * 0.72 - dip2 * 0.2, gx = CR[0] + Math.sin(ang) * REACH, gz = CR[1] + Math.cos(ang) * REACH;
+        boom.rotation.y = ang; grab.position.set(gx, gy, gz); grab.rotation.y = ang;
+        for (let k = 0; k < NI; k++) {
+          let s = 1, ry = bry; const u = (k + ct / 2) / (NI - 1);
+          if (k === NI - 1) { if (ct < 1.08) { v.set(gx, gy - 0.02, gz); ry = ang; } else { v.set(gx, gy - 0.02 - (ct - 1.08) * 1.2, gz); s = ct < 1.35 ? 1 : 1e-3; } }
+          else { v.set(mix(BELT0[0], BELT1[0], u), BY + 0.05, mix(BELT0[1], BELT1[1], u)); if (k === 0) s = smooth(ct * 1.5) + 1e-3; }
+          eu.set(0, ry, 0); q.setFromEuler(eu); ingots.setMatrixAt(k, m4.compose(v, q, sc.setScalar(s)));
+          ingots.setColorAt(k, col.copy(hot).lerp(cold, smooth(Math.min(1, u) * 1.1)));
+        }
+        ingots.instanceMatrix.needsUpdate = ingots.instanceColor.needsUpdate = true;
+
+        // --- the mass driver: rings fill from the breech, the capsule goes, the muzzle flashes, the line hops
+        const charge = clamp((t - 11.9) / 1.6), fly = (t - FIRE) / 0.55, spent = t > FIRE ? Math.exp(-(t - FIRE) * 2.4) : 0;
+        for (let k = 0; k < RN; k++) {
+          const u = k / RN, lit1 = t < FIRE ? smooth((charge * 1.25 - u) * 6) * 0.75 : Math.max(spent * 0.75, Math.exp(-Math.pow((fly * fly - u) * 9, 2)));
+          rings.setColorAt(k, col.copy(cDim).lerp(cHot, Math.max(lit1, 0.02 + 0.02 * Math.sin(time * 2 - k * 0.5))));
+        }
+        rings.instanceColor.needsUpdate = true;
+        bayMat.emissiveIntensity = 0.5 + 2.4 * charge * (t < FIRE ? 1 : spent);
+        const cu = fly < 0 ? 0 : fly < 1 ? fly * fly : 1 + (fly - 1) * 0.36;        // on past the muzzle, shrinking into the distance
+        cap.visible = t > 12.4 && cu < 1.38; cap.position.lerpVectors(MA, MB, cu); cap.scale.setScalar(Math.max(0.05, smooth((t - 12.4) / 0.5) * (cu > 1 ? 1 - (cu - 1) / 0.42 : 1)));
+        const fu = fly - 1; flashMat.opacity = fu > -0.1 && fu < 0.9 ? 0.85 * (1 - smooth(fu + 0.1)) : 0; flash.visible = flashMat.opacity > 0.01; flash.scale.setScalar(0.4 + Math.max(0, fu) * 1.5);
+        earth.rotation.y = time * 0.12;
+        bulbMat.emissiveIntensity = 2 + Math.sin(time * 0.7) * 0.2;
       }
     };
   }
