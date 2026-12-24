@@ -14,7 +14,7 @@
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <link rel="apple-touch-icon" href="/sunset-city/square.png"/>
-<meta name="build-version" content="v0.46"/>
+<meta name="build-version" content="v0.47"/>
 <style>
   html,body{margin:0;padding:0;overflow:hidden;background:#1a1420;height:100%;touch-action:none;}
   canvas{display:block;}
@@ -273,6 +273,22 @@
     #hint{bottom:calc(var(--sb) + 172px);max-width:92vw;}
     html.touchui #dlg{bottom:calc(var(--sb) + 166px);}
   }
+  /* v0.47: developer buttons only with ?dev=1 (their keys still work) */
+  html:not(.dev) #hudbtns>#fcam,html:not(.dev) #hudbtns>#mapbtn,html:not(.dev) #hudbtns>#stubtn,html:not(.dev) #hudbtns>#tripbtn{display:none;}
+  #newstory{display:none;margin-top:26px;padding:12px 18px;color:#ffd9c0;opacity:.75;font-size:11px;font-weight:700;letter-spacing:3px;}
+  @media (max-width:600px){ #carselect{gap:10px;padding:0 16px;width:100%;} .caropt{flex:1 1 0;min-width:0;padding:16px 8px;} .coname{font-size:13px;letter-spacing:1.5px;} .costat{letter-spacing:.6px;} }
+  /* the last scene: no HUD, one line of speech, then a plain card */
+  html.fin #ui>*:not(#finsay):not(#end):not(#vignette),html.fin #touchControls,html.fin #footUI,html.fin #solUI{display:none!important;}
+  #finsay{position:fixed;left:8vw;right:8vw;bottom:calc(var(--sb) + 6vh);text-align:center;color:#f3e6d6;font-size:17px;font-weight:500;letter-spacing:.5px;
+    text-transform:none;opacity:0;transition:opacity 1.2s;pointer-events:none;text-shadow:0 1px 6px #000;}
+  #finsay.show{opacity:1;}
+  #end{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;
+    background:rgba(8,8,18,.9);color:#f3e6d6;opacity:0;pointer-events:none;transition:opacity 3s;z-index:50;}
+  #end.show{opacity:1;pointer-events:auto;}
+  #endtitle{font-size:min(7vw,34px);font-weight:800;letter-spacing:3px;}
+  #endtext{font-size:15px;line-height:1.6;letter-spacing:.4px;text-transform:none;max-width:420px;}
+  #endstat{font-size:12px;letter-spacing:1px;opacity:.65;}
+  #endgo{margin-top:22px;padding:14px 26px;border:1px solid rgba(243,230,214,.5);border-radius:24px;font-size:12px;font-weight:700;cursor:pointer;}
 </style>
 </head>
 <body>
@@ -293,7 +309,7 @@
     <div id="helpbtn">?</div>
   </div>
   <div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlgopts"></div></div>
-  <div id="hplabel">The Continental</div>
+  <div id="hplabel">The Midnight</div>
   <div id="hpwrap"><div id="hp"></div></div>
   <div id="fuelwrap"><div id="fuel"></div></div>
   <div id="wateroverlay"></div>
@@ -315,7 +331,10 @@
       </div>
     </div>
     <div id="go">CLICK / TAP TO DRIVE</div>
+    <div id="newstory">START A NEW STORY</div>
   </div>
+  <div id="finsay"></div>
+  <div id="end"><div id="endtitle"></div><div id="endtext"></div><div id="endstat"></div><div id="endgo">DRIVE AGAIN</div></div>
   <div id="garage">
     <div id="garageInner">
       <div id="garageHead"><span>GARAGE</span><span id="garageCash">$0</span></div>
@@ -425,6 +444,7 @@ function lerpAngle(a,b,t){ let d=(b-a)%(Math.PI*2);
 // ?q=low|high forces the tier; otherwise phones / tablets / small screens get LOW.
 // ?touch=1|0 (or the T key) forces the on-screen wheel + pedals on or off.
 const URLQ=new URLSearchParams(location.search);
+if(URLQ.get('dev')==='1') document.documentElement.classList.add('dev');
 const tripAlleyP=[];   // TRIP: alley puddle spots, noted as the alleys are dressed (wet-look puddles reuse them)
 const mq=q=>{ try{ return matchMedia(q).matches; }catch(_){ return false; } };
 const COARSE=mq('(pointer:coarse)');
@@ -447,7 +467,7 @@ function setTouchUI(on){
   document.documentElement.classList.toggle('touchui',touchUI);
   const h=document.getElementById('hint');
   if(h) h.textContent=touchUI?HINT_TOUCH
-    :'WASD drive · SPACE handbrake · X fire · N summon the star · C camera · F free cam · G get out & walk · P look · M sound · R recover \u00a0\u2014\u00a0 tap the map for the overview · repair at the petrol station';
+    :'WASD drive · SPACE handbrake · X fire · C camera · G get out & walk · M sound · R recover \u00a0\u2014\u00a0 tap the map for the overview · repair at the petrol station';
 }
 setTouchUI(touchUI);
 // a real touch on a hybrid device switches the on-screen controls on (unless forced off)
@@ -1658,10 +1678,12 @@ function mtnCityLights(){
   if(MW_ON) for(let z=-520;z<=520;z+=40) add(MW.X+(R()<0.5?-11:11),z>-350&&z<350?MW.Y+7:7,z,1,0.7,0.4);
   for(const s of SUBURBS) for(let k=0;k<26;k++){ const a=R()*6.283, r=R()*100; add(s.x+Math.cos(a)*r,3,s.z+Math.sin(a)*r,1,0.74,0.42); }
   for(let k=0;k<14;k++) add(AIRPORT.cx-AIRPORT.rwLen/2+k*AIRPORT.rwLen/13,0.6,AIRPORT.cz,0.5,0.7,1);
+  { const n=pos.length/3, o=[...Array(n).keys()], d=o.map(i=>Math.hypot(pos[i*3]-CRASH.x,pos[i*3+2]-CRASH.z)*(0.85+R()*0.3)), p0=pos.slice(), c0=col.slice();
+    o.sort((a,b)=>d[b]-d[a]); o.forEach((s,k)=>{ for(let j=0;j<3;j++){ pos[k*3+j]=p0[s*3+j]; col[k*3+j]=c0[s*3+j]; } }); }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('aCol',new THREE.Float32BufferAttribute(col,3));
   const U=Object.assign({},MG.U,{uK:{value:0},uPx:{value:1},uT:{value:0}});
   MG.city=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:U,fog:false,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-    vertexShader:'attribute vec3 aCol; uniform vec3 uCam; uniform float uZc; uniform float uNear; uniform float uK; uniform float uPx; uniform float uT; varying vec4 vC;\nvoid main(){ float d=distance(position,uCam); vec4 cp=projectionMatrix*viewMatrix*vec4(position,1.0); cp.z=(uZc+0.00002)*cp.w; gl_Position=cp;\n float tw=0.75+0.25*sin(uT*2.3+position.x*1.7+position.z*2.9); float vis=smoothstep(uNear-60.0,uNear+40.0,d)*uK*tw*clamp(2600.0/d,0.35,1.0); vC=vec4(aCol,vis); gl_PointSize=clamp(uPx*3.2/d,1.3,3.2); }',
+    vertexShader:'attribute vec3 aCol; uniform vec3 uCam; uniform float uZc; uniform float uNear; uniform float uK; uniform float uPx; uniform float uT; varying vec4 vC;\nvoid main(){ float d=distance(position,uCam); vec4 cp=projectionMatrix*viewMatrix*vec4(position,1.0); cp.z=(uZc+0.00002)*cp.w; gl_Position=cp;\n float tw=0.75+0.25*sin(uT*2.3+position.x*1.7+position.z*2.9); float vis=smoothstep(uNear-60.0,uNear+40.0,d)*uK*tw*clamp(2600.0/d,0.35,1.0); vC=vec4(aCol,vis); gl_PointSize=clamp(uPx*3.2/d,1.3,max(3.2,uPx*0.0013)); }',
     fragmentShader:'varying vec4 vC; void main(){ vec2 p=gl_PointCoord-0.5; float f=1.0-smoothstep(0.1,0.5,length(p)); if(vC.a*f<0.01) discard; gl_FragColor=linearToOutputTexel(vec4(vC.rgb*vC.a*f,1.0)); }'}));
   MG.city.frustumCulled=false; MG.city.renderOrder=-1.7; scene.add(MG.city); MG.cityU=U;
 }
@@ -1683,7 +1705,7 @@ function mtnTick(dt){
     for(let i=0;i<D.length;i++){ const dx=C[i*2]-cx, dz=C[i*2+1]-cz; D[i]=dx*dx+dz*dz; }
     O.sort((a,b)=>D[b]-D[a]); const ix=MG.sil.geometry.index.array; for(let i=0;i<O.length;i++){ const t=O[i]*3; ix[i*3]=t; ix[i*3+1]=t+1; ix[i*3+2]=t+2; } MG.sil.geometry.index.needsUpdate=true; }
   if(!MG.city&&typeof started!=='undefined'&&started) mtnCityLights();
-  if(MG.city){ const u=MG.cityU; u.uK.value=clamp(duskK*1.6-0.25,0,1); u.uPx.value=renderer.domElement.height; u.uT.value=elapsed; MG.city.visible=u.uK.value>0.01; }
+  if(MG.city){ const u=MG.cityU; u.uK.value=clamp(duskK*1.6-0.25,0,1); u.uPx.value=renderer.domElement.height*(FIN.step===3?1.45:1); if(FIN.step===3) u.uK.value=0.5; u.uT.value=elapsed; MG.city.visible=u.uK.value>0.01&&FIN.lights>0; if(FIN.lights<1) MG.city.geometry.setDrawRange(0,Math.round(MG.city.geometry.attributes.position.count*FIN.lights)); }
   // the sky, sun and clouds ride up with the camera so the horizon stays at eye level from the heights
   if(cam.y>14||MG.skyUp){ const up=Math.max(0,cam.y-9); MG.skyUp=up>0; sky.position.y=up; nightGroup.position.y=up; clouds.position.y=up*0.85; sunDisc.position.y+=up; sunHalo.position.y+=up; }
   mtnLod(cx,cz,dOut);
@@ -10652,14 +10674,17 @@ function initPlayerCar(modelId){
 }
 // ---- persistence (degrades gracefully where storage is blocked) ----
 function saveGame(){
+  if(typeof FIN!=='undefined'&&FIN.test) return;
+  const S=STORY.won?null:(STORY.live?{h:mission.heists,b:mission.bankIdx,i:st.idx,c:st.cool,l:st.loyal,d:st.done?1:0,t:Math.round(playT)}:STORY.saved);
   try{ localStorage.setItem('scg_v1',JSON.stringify(
-    {cash:Math.floor(cash),owned:[...owned],sel:selectedModel})); }catch(e){}
+    {cash:Math.floor(cash),owned:[...owned],sel:selectedModel,story:S&&(S.h>0||S.d)?S:null})); }catch(e){}
 }
 function loadGame(){
   try{ const s=JSON.parse(localStorage.getItem('scg_v1')||'null');
     if(s){ if(typeof s.cash==='number') cash=s.cash;
       if(Array.isArray(s.owned)) owned=new Set(s.owned);
-      if(s.sel) selectedModel=s.sel; }
+      if(s.sel) selectedModel=s.sel;
+      if(s.story&&typeof s.story.h==='number') STORY.saved=s.story; }
   }catch(e){}
   owned.add('coupe'); owned.add('midnight');
   if(!MODELS[selectedModel]) selectedModel='midnight';   // old saves may point at a removed car
@@ -10921,6 +10946,7 @@ let cash=0,wanted=false,stars=0,heat=0,started=false,camMode=0,muted=false;
 let health=100,pin=0;
 let fuel=100,fuelWarned=0,waterT=0,inWater=false;
 let playT=0,duskK=0,zombieMode=false,meteorFired=false;
+const STORY={saved:null,live:false,fresh:false,won:false};   // v0.47: story progress in the save
 loadGame();   // restore cash, owned cars, and last selection (no-op where storage is blocked)
 
 const mission={phase:'drive',bankIdx:0,heists:0,timer:0,loot:0,drop:null,cool:0,storyTarget:null};
@@ -10955,14 +10981,14 @@ function closeDialog(){ dlgEl.style.display='none'; const f=dlgQ&&dlgQ.onClose; 
 
 const SCRIPT=[
  {after:1,kind:'talk',x:L[4],z:224,label:'ANSWER THE PHONE AT THE REST STOP',
-  pages:[{who:'Rae — phone',text:"Clean work, driver. But we picked up a shadow. Plainclothes, grey sedan, asking around about a black Continental."},
+  pages:[{who:'Rae — phone',text:"Clean work, driver. But we picked up a shadow. Plainclothes, grey sedan, asking around about your car."},
          {who:'Rae — phone',text:"Name's Halloran. Robbery division. Old school. How do you want to play it?",
           opts:[{t:"We keep working. Banks don't rob themselves.",loyal:1,reply:"That's why I like you."},
                 {t:"I'll handle the detective my own way.",cool:1,reply:"Careful. He buried better drivers than you."},
                 {t:"Maybe we go quiet for a while.",reply:"Quiet doesn't pay for petrol, driver."}]}]},
  {after:2,kind:'talk',x:L[4],z:190,label:'MEET HALLORAN AT THE ROADSIDE DINER',
   pages:[{who:'Det. Halloran',text:"Nice car. Thirsty work, driving. Coffee's on me."},
-         {who:'Det. Halloran',text:"Two banks. One black Continental. Help me count better, and maybe you're the one who walks.",
+         {who:'Det. Halloran',text:"Two banks. One getaway car. Help me count better, and maybe you're the one who walks.",
           opts:[{t:"I'm just a man who likes sunsets, detective.",cool:1,reply:"Sure. And I like fishing. Nobody believes us."},
                 {t:"Talk to my lawyer.",loyal:1,cool:-1,reply:"Tough guy. I'll remember that."},
                 {t:"Maybe we can help each other.",cool:2,loyal:-1,reply:"Now we're talking. Stay near a phone."}]}]},
@@ -11018,22 +11044,10 @@ function beatOutcome(ok,line){
     st.tail=null;
   }
   mission.phase='story_prep';
-  openDialog([{who:'Rae — phone',text:line}],()=>{ st.idx++; maybeStory(); });
+  openDialog([{who:'Rae — phone',text:line}],()=>{ st.idx++; saveGame(); maybeStory(); });
 }
-function ending(){
-  st.done=true;
-  st.doneT=playT;
-  let t,d;
-  if(st.loyal>=4){ t='LEGEND OF SUNSET CITY';
-    d='The crew rides the coast road north at golden hour, five banks lighter. Halloran keeps your matchbook in his desk drawer.'; }
-  else if(st.cool>=3){ t='THE QUIET DEAL';
-    d='You walk at dawn with clean hands and a clean sheet. Somewhere across town, Rae burns a phone.'; }
-  else { t='VANISH AT SUNSET';
-    d='A full tank, a black Continental, and an empty pink horizon. Nobody drives the driver.'; }
-  bigText(t,'#ffd76a');
-  mission.phase='story_prep';
-  openDialog([{who:'Epilogue',text:d+" — The city stays open. The banks stay greedy. Free ride, driver."}],
-    ()=>{ mission.phase='drive'; });
+function ending(){                                      // v0.47: the plot is over; a quiet spell, then the sky falls (FIN)
+  st.done=true; st.doneT=playT; mission.phase='quiet'; saveGame();
 }
 
 // ---------------- the fallen star: crater + zombie survival ----------------
@@ -11647,7 +11661,7 @@ function fireTheMeteor(){
 }
 function impact(){
   zombieMode=true;
-  clearWanted();
+  clearWanted(); finStart();
   bigText('IMPACT','#9be58a');
   metStrike();                                     // MET: flash, fireball, crater, shock front, infection starts
   ensureGun();
@@ -14740,7 +14754,7 @@ function hudHint(sec){
   HUD.hintT=setTimeout(()=>{ h.style.opacity=0; },(sec||6)*1000);
 }
 document.getElementById('helpbtn').addEventListener('pointerdown',e=>{ e.stopPropagation(); e.preventDefault();
-  if(HUD.hint.style.opacity==='1'){ HUD.hint.style.opacity=0; clearTimeout(HUD.hintT); } else hudHint(7); });
+  if(HUD.hint.style.opacity==='1'){ HUD.hint.style.opacity=0; clearTimeout(HUD.hintT); } else { hudHint(7); HUD.hint.textContent+=' \u00a0\u2014\u00a0 Piano samples: FluidR3_GM, CC BY 3.0'; } });
 function hudTick(t,P){
   const dt=clamp(t-HUD.lt,0,0.1); HUD.lt=t;
   tickerTick(dt);
@@ -14748,9 +14762,9 @@ function hudTick(t,P){
   if(typeof SOL!=='undefined'&&SOL.ui){
     const U=SOL.ui, on=U.pager.style.display!=='none', v=SOL.venues[SOL.act];
     let txt='', call='';
-    if(on&&v&&(SOL.state==='wait'||SOL.state==='greet'||SOL.state==='walk')){ txt='<b>'+solVarName()+'</b> pick up \u00b7 '+(v.short||v.name); call=SOL.act+':'+v.banner; }
-    else if(on&&SOL.state==='ride'&&SOL.dest) txt='<b>'+solVarName()+'</b> drop at '+SOL.dest.name+' \u00b7 nerve';
-    if(call&&SOL.state==='wait'&&call!==HUD.call) tickerPush('Sol calling \u2014 \u201c'+v.banner+'\u201d','#ffb3e2');   // the phone call, once per call
+    if(on&&v&&(SOL.state==='wait'||SOL.state==='greet'||SOL.state==='walk')){ txt=FIN.step?'':'<b>'+solVarName()+'</b> pick up \u00b7 '+(v.short||v.name); call=SOL.act+':'+v.banner; }
+    else if(on&&SOL.state==='ride'&&SOL.dest&&!FIN.step) txt='<b>'+solVarName()+'</b> drop at '+SOL.dest.name+' \u00b7 nerve';
+    if(call&&!FIN.step&&SOL.state==='wait'&&call!==HUD.call) tickerPush('Sol calling \u2014 \u201c'+v.banner+'\u201d','#ffb3e2');   // the phone call, once per call
     if(SOL.state==='wait'||SOL.state==='idle') HUD.call=call;
     if(txt!==HUD.sol){ HUD.sol=txt; HUD.obj2.innerHTML=txt?txt+'<i id="obj2n"></i>':''; }
     const nb=HUD.obj2.lastElementChild;
@@ -14808,7 +14822,6 @@ function navObjectives(P,t){
   if(ph==='escape'&&mission.drop) add(mission.drop.x,mission.drop.z,'job');
   if((ph==='story_drive'||ph==='deliver_pick'||ph==='deliver_run')&&mission.storyTarget) add(mission.storyTarget.x,mission.storyTarget.z,'job');
   if(ph==='tail'&&st.tail) add(st.tail.x,st.tail.z,'job');
-  if(zombieMode) add(CRASH.x,CRASH.z,'meteor');
   if(fuel<22){ let b=null,bd=1e9; for(const s of STATIONS){ const d=Math.hypot(s.x-P.x,s.z-P.z); if(d<bd){ bd=d; b=s; } }
     if(b){ add(b.x,b.z,'fuel'); if(fuel<10) o[o.length-1].pri=7; } }
   if(t-NAV.garT>1.5||t<NAV.garT){ NAV.garT=t; NAV.garOn=false;            // the garage matters when there is a car you can afford
@@ -14891,9 +14904,10 @@ function navRouteCalc(P,goal,t){
   const R={ok:false,t,type:goal.type,gx:goal.x,gz:goal.z,x:[],z:[],e:[],cum:[],len:0};
   const py=P.y||0; let se=null,sd=1e9,st=0;
   const scan=list=>{ for(const e of list){ const r=distToEdge(P.x,P.z,e), d=r.d+Math.abs(edgeY(e,r.t)-py)*4; if(d<sd){ sd=d; se=e; st=r.t; } } };
-  scan(edges); if(typeof MW!=='undefined'&&MW.sky) scan(MW.sky);
+  scan(edges); if(typeof MW!=='undefined'&&MW.sky) scan(MW.sky); if(mtnIn(P.x,P.z)) scan(MTN.edges);      // v0.47: the mountain roads count, at both ends
   let ge=null,gd=1e9,gt=0;
   for(const e of edges){ if(e.mw) continue; const r=distToEdge(goal.x,goal.z,e); if(r.d<gd){ gd=r.d; ge=e; gt=r.t; } }
+  if(mtnIn(goal.x,goal.z)) for(const e of MTN.edges){ const r=distToEdge(goal.x,goal.z,e); if(r.d<gd){ gd=r.d; ge=e; gt=r.t; } }
   if(!se||!ge||sd>48) return R;
   const wt=e=>e.mw?(e.main?0.7:0.9):(e.sub?1.2:(e.rural?1:1.1));        // time-ish cost per metre
   const N=nodes.length;
@@ -15918,7 +15932,7 @@ const SOL_LINES={
   late:"You're late. I found another ride.",
   wait:"Make up your mind, driver."};
 const SOL_LOUNGE_UP=0.08, SOL_LOUNGE_BACK=0.5;
-const SOL_PAUSE=['heist','escape','talk','story_drive','tail','deliver_pick','deliver_run','decoy'];
+const SOL_PAUSE=['quiet','heist','escape','talk','story_drive','tail','deliver_pick','deliver_run','decoy'];
 const solSmooth=x=>x*x*(3-2*x);
 
 // noir.glb / conf.glb re-encoded by chars/tools/opt.py (same recipe as the player model)
@@ -17049,7 +17063,10 @@ function solUpdate(dt,t){
 }
 function solStep(dt,t){
   const spd=Math.hypot(player.vx,player.vz), v=SOL.venues[SOL.act], R=SOL.rig;
-  SOL.paused=SOL.state!=='ride'&&SOL.state!=='exit'&&SOL_PAUSE.includes(mission.phase);
+  const fin=FIN.step>0;
+  if(fin&&FIN.step===2){ SOL.paused=false; SOL.lineT-=dt; finRideTick(dt); return; }
+  if(FIN.step===3){ SOL.lineT=9; if(SOL.seat&&SOL.seat.sk){ SOL.seat.look+=(0.85-SOL.seat.look)*Math.min(1,dt*2); solSkTick(SOL.seat,t); } solCabSync(); return; }
+  SOL.paused=!fin&&SOL.state!=='ride'&&SOL.state!=='exit'&&SOL_PAUSE.includes(mission.phase);
   SOL.lineT-=dt; SOL.near=false;
   const inCar=!!pCar&&!onFoot&&!player.wreck&&!player.dyn;
   // ---- venue dressing: pool light, flashing floor tiles, neon by time of day ----
@@ -17061,13 +17078,13 @@ function solStep(dt,t){
   // the figure only animates when it could be seen
   const far=R?Math.min(Math.hypot(camera.position.x-R.g.position.x,camera.position.z-R.g.position.z),Math.hypot(player.x-R.g.position.x,player.z-R.g.position.z))>220:true;
   if(SOL.state==='idle'){
-    SOL.t-=dt; if(SOL.t<=0&&!SOL.paused){ const i=solNextVenue(); if(i>=0) solActivate(i); }
+    SOL.t-=dt; if(SOL.t<=0&&!SOL.paused){ const i=fin?SOL.venues.findIndex(v=>v.kind==='club'):solNextVenue(); if(i>=0){ solActivate(i); if(fin){ SOL.vr=SOL_VARS.noir[0]; solVarDress(SOL.rig); solSay("It's Sol. I'm at the Pelican. Come and get me."); } } }
   }
   else if(SOL.state==='wait'){
     if(R&&!R.sk){ const n=solSkGet(SOL_MODEL[v.kind]); if(n){ solDispose(R); solSkReset(n); scene.add(n.g); SOL.rig=n; solVarDress(n); solPlace(v,t,1); return; } }   // chars: her model arrived
     if(R&&R.sk){ const dp=Math.hypot(player.x-R.g.position.x,player.z-R.g.position.z);            // look: she watches the car when it is close
       R.lookT=(inCar&&dp<34&&!SOL.paused)?(v.kind==='club'?0.6:1):0; if(R.lookT) R.lookP.set(player.x,groundHeight(player.x,player.z)+1.1,player.z); }
-    if(R){ R.g.visible=!far; if(!far){ if(v.kind==='club') solDanceAt(v,dt,t); else solPlace(v,t,Math.min(1,dt*6)); } }
+    if(R){ R.g.visible=!far; if(!far){ if(fin&&R.sk){ R.g.position.set(v.spot.x,v.spot.y,v.spot.z); R.g.rotation.set(0,v.spot.ry,0); R.dv=0; solSkMode(R,'stand'); solSkTick(R,t); } else if(v.kind==='club') solDanceAt(v,dt,t); else solPlace(v,t,Math.min(1,dt*6)); } }
     if(SOL.paused) return;
     SOL.waitT+=dt;
     const dk=Math.hypot(player.x-v.kerb.x,player.z-v.kerb.z), ds=Math.hypot(player.x-v.spot.x,player.z-v.spot.z);
@@ -17075,7 +17092,7 @@ function solStep(dt,t){
     SOL.near=close&&spd<3;
     if(close&&spd<1){ SOL.stopT+=dt; if(SOL.honk||SOL.stopT>2){ SOL.state='greet'; SOL.greetT=R&&R.sk?solSkGreet(R,v):(v.kind==='pool'?1.6:0.9); SOL.honk=false; } }
     else { SOL.stopT=0; SOL.honk=false; }
-    if(SOL.waitT>200){ solSay(SOL_LINES.late); if(R) R.g.visible=false; SOL.state='idle'; SOL.t=30; SOL.last=SOL.act; }
+    if(SOL.waitT>200&&!fin){ solSay(SOL_LINES.late); if(R) R.g.visible=false; SOL.state='idle'; SOL.t=30; SOL.last=SOL.act; }
   }
   else if(SOL.state==='greet'){
     SOL.greetT-=dt;
@@ -17094,6 +17111,7 @@ function solStep(dt,t){
     if(R.sk) R.lookT=0;
     if(solWalk(R,tgt.x,tgt.z,dt,t,2.6,!!(SOL.path&&SOL.path.length))){ if(SOL.path&&SOL.path.length) SOL.path.shift(); else {
       if(!R.sk) R.g.visible=false; solSeatIn(pCar,true);
+      if(fin){ SOL.dest=finGoal(); SOL.state='ride'; finRide(); return; }
       const pool=SOL.dests.filter(d=>d.venue!==v).map(d=>({d,l:Math.hypot(d.x-player.x,d.z-player.z)}));
       let opts=pool.filter(o=>o.l>180&&o.l<1200); if(!opts.length) opts=pool.filter(o=>o.l>60);
       SOL.dest=opts.length?pick(opts).d:null;
@@ -17156,8 +17174,7 @@ function respawn(resetHealth){
 }
 function failRun(reason){
   if(zombieMode){
-    buzz(); bigText('OVERRUN — PATCHED UP AT THE PETROL STATION');
-    respawn(true); dmgResetPlayer(); return;
+    if(FIN.step<3) finRetry(); return;
   }
   buzz(); bigText(reason+(mission.phase==='escape'?' — THE TAKE IS GONE':''));
   const storyAct=['tail','deliver_pick','deliver_run','decoy'].includes(mission.phase);
@@ -17183,9 +17200,7 @@ function updateMission(dt,t){
   if(zombieMode){
     marker.g.visible=false; van.visible=false;
     if(alarmGain) alarmGain.gain.value=0;
-    objEl.textContent=wave>0
-      ?('WAVE '+wave+' · '+(zombies.length+Math.max(0,waveLeft))+' OUT THERE · '+kills+' DOWN')
-      :'SOMETHING FELL IN THE DESERT…';
+    objEl.textContent=finObjective();
     {
       const ns=nearStationD(player.x,player.z);
       if(ns.d<ns.s.r&&Math.hypot(player.vx,player.vz)<2&&(health<100||fuel<100)){
@@ -17235,7 +17250,7 @@ function updateMission(dt,t){
       mission.heists++; mission.loot=0;
       mission.bankIdx=(mission.bankIdx+1)%banks.length;
       van.visible=false; dynBoxes.length=0;
-      mission.phase='cool'; mission.cool=4;
+      mission.phase='cool'; mission.cool=4; saveGame();
       if(copCount()<CFG.COP_CAP) spawnVeh('cop');
     }
   }
@@ -17259,6 +17274,7 @@ function updateMission(dt,t){
       });
     }
   }
+  else if(mission.phase==='quiet'){ marker.g.visible=false; objEl.textContent='NOTHING LEFT TO ROB · JUST DRIVE'; }
   else if(mission.phase==='talk'||mission.phase==='story_prep'){
     marker.g.visible=false;
     objEl.textContent='— — —';
@@ -18383,6 +18399,7 @@ function solBeaconTick(dt,t){
   if(started&&typeof SOL!=='undefined'&&SOL.state!=='off'&&!SOL.paused){
     if(SOL.state==='wait'||SOL.state==='greet'||SOL.state==='walk'){ const v=SOL.venues[SOL.act]; if(v) p=v.kerb||v.spot; }
     else if(SOL.state==='ride'&&SOL.dest) p=SOL.dest; }
+  if(FIN.step===3){ SB.a=0; p=null; }
   if(p&&(!SB.has||Math.hypot(p.x-SB.x,p.z-SB.z)>1)){ SB.a=0; SB.x=p.x; SB.z=p.z; SB.y=groundHeight(p.x,p.z,p.y||0)||0; }     // a new site: fade in afresh
   SB.has=!!p; SB.a+=((p?1:0)-SB.a)*Math.min(1,dt*2.2);
   if(SB.a<0.01){ if(SB.m){ SB.m.visible=false; SB.gh.visible=false; } return; }
@@ -18909,7 +18926,7 @@ function pineInit(){
   try{
     if(typeof mtnSlope!=='function'||typeof mtnOnRoad!=='function'||!(M.x1>M.x0)||!(M.z1>M.z0)) throw new Error('MTN contract incomplete');
     if(LOWQ){ P.R0=58; P.R1=125; P.R2=215; P.RC=180; } P.cr.value=P.RC;
-    P.grp=new THREE.Group(); P.grp.name='pine'; scene.add(P.grp); P.keep=[]; P.xr=[];
+    P.grp=new THREE.Group(); P.grp.name='pine'; scene.add(P.grp); P.keep=[]; P.xr=[]; finKeep(P);
     P.nx=Math.ceil((M.x1-M.x0)/P.CELL); P.nz=Math.ceil((M.z1-M.z0)/P.CELL);
     pineRoads();
     // coarse 20 m survey of the range (sites for the tower, snow, mist, the waterfall)
@@ -20205,7 +20222,8 @@ function godApply(){
   if(!GOD.live||!GOD.on||GOD.swapped) return;
   GOD.aPos.copy(camera.position); GOD.aFov=camera.fov; GOD.aNear=camera.near; GOD.aFar=camera.far;
   camera.position.copy(GOD.pos); camera.quaternion.copy(GOD.quat);
-  camera.fov=GOD.fovNow||GOD.fovV; camera.near=PICK.k>0.25?0.5:Math.max(1,GOD.dist*0.4); camera.far=GOD.dist*2.4+300;
+  camera.fov=GOD.fovNow||GOD.fovV; camera.near=GOD.nearNow||PICK.k>0.25?0.5:Math.max(1,GOD.dist*0.4); camera.far=(GOD.nearNow||PICK.k>0.25)?GOD.aFar:GOD.dist*2.4+300;      // v0.47: the low shots need the whole sky
+ 
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   if(scene.fog){ GOD.fogN=scene.fog.near; GOD.fogF=scene.fog.far; const off=Math.max(0,GOD.dist-16); scene.fog.near+=off; scene.fog.far+=off; }
   // the live shadow map now only carries what moves: centre it on what is actually in view
@@ -20391,6 +20409,137 @@ function bakeRefresh(src,world){ if(BAKE.st!==2) return;
   renderer.domElement.insertAdjacentElement('afterend',d);
 })();
 
+// ================= FIN (v0.47): the last getaway =================
+// Story over -> a quiet minute -> the meteor -> Sol rings from the Pelican -> collect her -> outrun the infection to
+// the overlook on the pass road -> the city goes dark behind the car. step: 0 not yet, 1 collect her, 2 the run,
+// 3 the overlook. The dead rise inside INF.r; the run is lost if that edge gets to the overlook before you do.
+// ?act=final starts just before the meteor and saves nothing.
+const FIN={step:0,t:0,cp:null,goal:null,D:0,rate:1.15,LIMIT:220,i:0,k:0,lights:1,carded:false,said:0,
+  test:(URLQ.get('act')||'')==='final',pos:new THREE.Vector3(),tgt:new THREE.Vector3()};
+function finGoal(){                                      // the bend below the gap: the whole city is in view from here
+  if(FIN.goal) return FIN.goal; const R=MTN.R[0]; let b=0,bd=1e9;
+  for(let i=0;i<R.n;i++){ const d=Math.abs(R.S[i]-930); if(d<bd){ bd=d; b=i; } }
+  FIN.i=FIN.i0=b; FIN.goal={name:'the mountain road',x:R.X[b],z:R.Z[b]}; FIN.D=Math.hypot(R.X[b]-CRASH.x,R.Z[b]-CRASH.z);
+  return FIN.goal; }
+// the last frame, worked out from the ground: an eye uphill of the stopping place that can see both the car and the city
+function finFrame(){
+  if(FIN.eye) return FIN.eye; finGoal(); const R=MTN.R[0]; let j=FIN.i0; while(j<R.n-2&&R.S[j]<R.S[FIN.i0]+10) j++;
+  const cx=R.X[j], cy=R.Y[j], cz=R.Z[j], l=Math.hypot(cx,cz), ux=-cx/l, uz=-cz/l; let best=null;
+  const clear=(ax,ay,az,bx,by,bz,m)=>{ let c=1e9; const n=Math.ceil(Math.min(400,Math.hypot(bx-ax,bz-az))/3), L=Math.hypot(bx-ax,bz-az); for(let k=1;k<n;k++){ const t=k*3/L; if(t>=0.97) break; c=Math.min(c,ay+(by-ay)*t-mtnHeight(ax+(bx-ax)*t,az+(bz-az)*t)); } return c>m; };
+  for(let h=6;h<=16;h+=1) for(let d=24;d<=34;d+=2) for(let a=-0.3;a<=0.31;a+=0.1){
+    const dx=ux*Math.cos(a)-uz*Math.sin(a), dz=uz*Math.cos(a)+ux*Math.sin(a), ex=cx-dx*d, ez=cz-dz*d, ey=cy+h; if(ey<mtnHeight(ex,ez)+2.5) continue;
+    if(!clear(ex,ey,ez,cx,cy+0.9,cz,0.4)||!clear(ex,ey,ez,0,20,0,2)) continue;
+    const s=h*1.2+Math.abs(a)*12+Math.abs(d-28)*0.2; if(!best||s<best.s) best={s,ex,ey,ez}; }
+  if(!best) best={ex:cx-ux*24,ey:Math.max(cy+16,mtnHeight(cx-ux*24,cz-uz*24)+4),ez:cz-uz*24,miss:true};
+  FIN.eye=new THREE.Vector3(best.ex,best.ey,best.ez); FIN.miss=!!best.miss; FIN.stop={x:cx,y:cy,z:cz}; return FIN.eye; }
+function finKeep(P){                                     // no pines in that frame
+  const e=finFrame(), c=FIN.stop, l=Math.hypot(c.x,c.z), dx=c.x-e.x, dz=c.z-e.z, d=Math.hypot(dx,dz);
+  for(let s=-6;s<=d+26;s+=6) P.keep.push([e.x+dx/d*s,e.z+dz/d*s,8+Math.max(0,s)*0.16]); }
+function finEdge(){ const P=onFoot?foot:player; return Math.hypot(P.x-CRASH.x,P.z-CRASH.z)-INF.r; }
+function finStart(){                                     // the strike: every job in hand is off
+  FIN.step=1; FIN.cp=null; INF.rate=FIN.rate; finGoal();
+  mission.phase='final'; mission.loot=0; mission.timer=0; mission.drop=null; mission.storyTarget=null;
+  van.visible=false; dynBoxes.length=0; if(alarmGain) alarmGain.gain.value=0;
+  if(st.tail){ scene.remove(st.tail.car.g); const i=traffic.indexOf(st.tail); if(i>=0) traffic.splice(i,1); st.tail=null; }
+  dlgEl.style.display='none'; dlgQ=null; pin=0; fuel=Math.max(fuel,85); fuelWarned=0;
+  solSeatOut(); if(SOL.rig) SOL.rig.g.visible=false; SOL.alight=null; SOL.dest=null; SOL.state='idle'; SOL.t=11; SOL.sayT=0;
+}
+function finCheckpoint(){ FIN.cp={x:player.x,z:player.z,y:player.y||0,a:player.a,
+  r:Math.max(INF.R0,Math.min(INF.r,FIN.D-INF.rate*130))}; }
+function finClear(){ for(const z of zombies) z.gone=true; }
+function finRetry(){
+  const C=FIN.cp; buzz(); finClear();
+  respawn(true); fuel=Math.max(fuel,85);
+  if(C){ player.x=C.x; player.z=C.z; player.y=C.y; player.a=C.a; INF.r=C.r; }
+  dmgResetPlayer(); bigText(C&&C.mtn?'OVERRUN — BACK TO THE FOOT OF THE PASS':(C?'OVERRUN — BACK TO THE PELICAN':'OVERRUN — PATCHED UP AT THE PETROL STATION'));
+}
+function finObjective(){
+  if(FIN.step===1) return SOL.state==='idle'?'SOMETHING FELL IN THE DESERT…':'COLLECT SOL FROM THE PINK PELICAN';
+  const e=finEdge(); return 'MOUNTAIN ROAD · '+(e>0?'EDGE '+Math.round(e/10)*10+' M BACK':'STILL INSIDE IT');
+}
+function finRide(){                                      // she is in: the edge starts to chase
+  FIN.step=2; INF.rate=Math.max(1.15,(FIN.D-INF.r)/FIN.LIMIT); fuel=Math.max(fuel,85); fuelWarned=0; finCheckpoint();
+  SOL.vr=SOL_VARS.noir[0]; solSay("Don't stop for anyone. Take the mountain road."); FIN.said=0; }
+function finRideTick(dt){                                // replaces the ordinary ride: no nerve, no fare, she does not get out
+  SOL.nerve=100; if(onFoot||!pCar||player.wreck||player.dyn) return;
+  if(pCar!==SOL.seatCar){ solSeeThru(null,false); solSeatOut(); solSeatIn(pCar); }
+  if(SOL.seat&&SOL.seat.sk){ const S=SOL.seat; SOL.lkT=(SOL.lkT||0)-dt; if(SOL.lkT<=0){ SOL.lkT=rand(2.5,6); SOL.lkA=pick([0.85,-0.8,0,0.3]); }
+    S.look+=((SOL.sayT>2.5?0.85:(SOL.lkA||0))-S.look)*Math.min(1,dt*3.2); S.lookT=0; solSkTick(S,elapsed); }
+  solCabSync();
+}
+function finTick(dt){
+  if(!FIN.step) return;
+  if(FIN.step===3){ finOverlook(dt); return; }
+  if(FIN.step!==2) return;
+  { const e=finEdge(); if(e<-20) FIN.inside=true; if(!FIN.said&&FIN.inside&&e>25){ FIN.said=1; solSay("Listen to that. Nothing."); } }
+  if(!FIN.cp.mtn&&!onFoot&&!player.dyn&&!player.wreck&&player.x>1420&&mtnOnRoad(player.x,player.z,0)){
+    finCheckpoint(); FIN.cp.mtn=true; const q=mtnRoadQ(player.x,player.z); if(q&&q.r){ const f=q.r.TX[q.i]>=0||q.r.TX[q.i]>-0.2?1:-1; FIN.cp.a=Math.atan2(q.r.TX[q.i]*f,q.r.TZ[q.i]*f); } }
+  if(INF.r>=FIN.D){ failRun('OVERRUN'); return; }
+  if(!onFoot&&!player.dyn&&!player.wreck&&Math.hypot(player.x-FIN.goal.x,player.z-FIN.goal.z)<11&&Math.abs((player.y||0)-MTN.R[0].Y[FIN.i0])<5) finEnd();
+}
+function finEnd(){
+  FIN.step=3; FIN.t=0; FIN.k=0; FIN.v=FIN.v0=Math.hypot(player.vx,player.vz); FIN.i=FIN.i0; FIN.s=MTN.R[0].S[FIN.i0];
+  FIN.ox=player.x-FIN.goal.x; FIN.oz=player.z-FIN.goal.z; FIN.oy=(player.y||0)-MTN.R[0].Y[FIN.i0]; FIN.a0=player.a; FIN.off=1;
+  INF.on=false; wave=0; waveLeft=0; finClear(); clearWanted(); for(const k in keys) keys[k]=false; touchAccel=touchBrake=touchHand=touchFire=false; touchThr=touchBrk=0; touchSteer=0;
+  if(document.exitPointerLock) try{ document.exitPointerLock(); }catch(e){}
+  document.documentElement.classList.add('fin'); HUD.q.length=0; bigEl.classList.remove('show');
+  if(engGain) engGain.gain.value=0.012; if(skidGain) skidGain.gain.value=0;
+  STORY.won=true; saveGame();                           // the story is told: the next visit starts a new one
+}
+// the car rolls to a stop at the bend, the city goes out from the crater outwards, then the car drives on alone
+function finOverlook(dt){
+  const F=FIN, R=MTN.R[0], t=F.t+=dt;
+  if(t<14){ const s0=MTN.R[0].S[F.i0], D=10, v0=Math.max(4,F.v0); const s=s0+D*(1-Math.exp(-t*v0/D)); F.v=v0*Math.exp(-t*v0/D); F.s=s; if(F.v<0.05) F.v=0; }
+  else F.v=Math.min(8,(t-14)*1.7);
+  if(t>=14) F.s+=F.v*dt; while(F.i<R.n-2&&R.S[F.i+1]<F.s) F.i++;
+  const i=F.i, u=clamp((F.s-R.S[i])/Math.max(1e-3,R.S[i+1]-R.S[i]),0,1), L=(a)=>a[i]+(a[i+1]-a[i])*u;
+  F.off*=Math.exp(-dt*0.9);
+  player.x=L(R.X)+F.ox*F.off; player.z=L(R.Z)+F.oz*F.off; player.y=mtnGround(player.x,player.z,R.Y[i])||L(R.Y);
+  player.a=lerpAngle(player.a,Math.atan2(L(R.TX),L(R.TZ)),Math.min(1,dt*3)); player.vx=Math.sin(player.a)*F.v; player.vz=Math.cos(player.a)*F.v;
+  if(pCar){ pCar.g.position.set(player.x,player.y,player.z); pCar.g.rotation.set(0,player.a,0); }
+  if(engGain){ engGain.gain.value=0.006+0.012*clamp(F.v/8,0,1); if(typeof engSampleIdle==='function'&&F.v<0.5) engSampleIdle(); }
+  F.lights=1-clamp((t-5)/7.5,0,1);
+  if(t>2.2&&F.said<2){ F.said=2; finSay('Sol','Look at it. All lit up for nobody.'); }
+  if(t>13&&F.said<3){ F.said=3; finSay('Sol','Drive, D.'); }
+  if(t>21&&!F.carded){ F.carded=true; finCard(); }
+}
+function finCam(dt){                                     // a fixed eye above the bend: the car low in the frame, the city beyond it
+  const F=FIN; if(F.step!==3) return;
+  const e=finFrame(), c=F.stop, port=camera.aspect<1; F.k=clamp(F.k+dt/3.2,0,1);
+  const k=F.k*F.k*(3-2*F.k), up=clamp(F.t/24,0,1)*1.6, l=Math.hypot(e.x,e.z), D=Math.hypot(c.x-e.x,c.z-e.z);
+  // the horizon in the upper third, the car in the lower: aim between the two
+  const fov=port?54:36, aCar=Math.atan2(e.y-c.y-0.8,D), aim=aCar-fov*Math.PI/360*0.62;
+  F.pos.copy(e); F.pos.y+=up; const mx=(c.x-e.x)/D*0.72-e.x/l*0.28, mz=(c.z-e.z)/D*0.72-e.z/l*0.28, ml=Math.hypot(mx,mz);
+  F.tgt.set(e.x+mx/ml*60,F.pos.y-Math.tan(aim)*60,e.z+mz/ml*60);
+  GOD.pos.lerp(F.pos,k); GOD.focus.lerp(F.tgt,k); GOD.fovNow=GOD.fovV+(fov-GOD.fovV)*k; GOD.dist=GOD.dist+(60-GOD.dist)*k; GOD.nearNow=k>0.3?0.5:0;
+  GOD.M.lookAt(GOD.pos,GOD.focus,GOD.up); GOD.quat.setFromRotationMatrix(GOD.M); camera.quaternion.copy(GOD.quat); camera.updateMatrixWorld();
+}
+function finSay(who,txt){ const e=document.getElementById('finsay'); e.textContent='“'+txt+'”'; e.classList.add('show'); clearTimeout(FIN.sayT); FIN.sayT=setTimeout(()=>e.classList.remove('show'),4200); }
+function finCard(){
+  const E=st.loyal>=4?['Legend of Sunset City','Nobody ever proved a thing. There was nobody left to ask.']
+    :st.cool>=3?['The Quiet Deal','Halloran kept his word. You were already gone when he called.']
+    :['Vanish at Sunset','A full tank, a dark road, and no one behind you.'];
+  document.getElementById('endtitle').textContent=E[0]; document.getElementById('endtext').textContent=E[1];
+  document.getElementById('endstat').textContent=mission.heists+(mission.heists===1?' bank':' banks')+' · $'+Math.floor(cash)+' · '+Math.max(1,Math.round(playT/60))+' minutes';
+  document.getElementById('end').classList.add('show');
+}
+document.getElementById('endgo').addEventListener('pointerdown',e=>{ e.stopPropagation(); location.href=location.pathname; });
+
+// ---- the story in the save: what is banked survives a reload; a job or a scene in progress starts again ----
+function storyBegin(){                                   // called once, as play starts
+  const S=STORY.saved; let resumed=false;
+  if(FIN.test){ st.done=true; mission.heists=5; st.idx=SCRIPT.length; playT=420; st.doneT=playT-12; mission.phase='quiet'; return; }
+  if(S&&!STORY.fresh){ mission.heists=S.h|0; mission.bankIdx=(S.b|0)%banks.length; st.idx=S.i|0; st.cool=+S.c||0; st.loyal=+S.l||0; st.done=!!S.d; playT=+S.t||0; resumed=true; }
+  STORY.live=true;
+  if(!resumed) return;
+  if(st.done){ st.doneT=playT; mission.phase='quiet'; } else if(mission.heists>0) maybeStory();
+}
+(function storyTitle(){
+  const S=STORY.saved, go=document.getElementById('go'), nw=document.getElementById('newstory'); if(FIN.test||!S) return;
+  go.textContent='CONTINUE · '+(S.d?'THE LAST NIGHT':'JOB '+((S.h|0)+1)); nw.style.display='block';
+  nw.addEventListener('pointerdown',()=>{ STORY.fresh=true; });     // bubbles on to #start, which begins play
+})();
+
 function loop(){
   requestAnimationFrame(loop);
   const dt=Math.min(clock.getDelta(),0.05);
@@ -20404,7 +20553,7 @@ function loop(){
     playT+=dt;
     saveT-=dt; if(saveT<=0){ saveT=8; saveGame(); }
     duskK=zombieMode?1:clamp(Math.max(playT/420, mission.heists/5, st.done?1:0),0,1);
-    if(!meteorFired&&((st.done&&playT>st.doneT+75)||playT>540)){   // v0.37: late in the night (was +25 s / 150 s)
+    if(!meteorFired&&st.done&&mission.phase==='quiet'&&playT>st.doneT+25){   // v0.47: only once the story is told, never on a clock
       meteorFired=true; fireTheMeteor();
     }
     let vf=0;
@@ -20416,6 +20565,7 @@ function loop(){
       updateFoot(dt,elapsed);
       if(engGain){engGain.gain.value=0.018;engOsc.frequency.value=44; engSampleIdle(); }
       if(skidGain) skidGain.gain.value=0;
+    } else if(FIN.step===3){ vf=FIN.v;
     } else { vf=updatePlayer(dt,elapsed); if(avatar&&avatar.seated) footSeatTick(dt); }
     sfxTick(dt); sfxFootTick(dt);      // SFX: traffic voices, ambience bed, scrape decay, footsteps
     updateSmoke(dt);
@@ -20433,12 +20583,13 @@ function loop(){
       updateMedkits(dt,elapsed);
       if(!freeCam&&!onFoot) updateGun(dt);
     }
-    updateMission(dt,elapsed);
+    updateMission(dt,elapsed); finTick(dt);
     updateJet(dt);
     if(freeCam){} else if(onFoot) updateFootCamera(dt); else updateCamera(dt,vf);
     if(freeCam) GOD.live=false;                                    // GOD: the long-lens pose from the same subject
     else if(onFoot) godCam(dt,foot.x,foot.y||0,foot.z,FT.camYaw,Math.hypot(foot.vx,foot.vz),7.5,foot.vx,foot.vz,true,FT.shake);
-    else godCam(dt,player.x,player.y||0,player.z,player.a,Math.hypot(player.vx,player.vz),CFG.maxSpeed,player.vx,player.vz,false,player.shake);
+    else godCam(dt,player.x,player.y||0,player.z,player.a,Math.hypot(player.vx,player.vz),CFG.maxSpeed,player.vx,player.vz,false,FIN.step===3?0:player.shake);
+    finCam(dt);
     bakeTick(dt);                                                  // BAKE: find the static casters, then flatten them
     fx2Tick(dt);                                                   // DUST plume, airport fence, zombie remains, meteor blast, infection
     cashEl.textContent='$'+Math.floor(cash);
@@ -20474,7 +20625,8 @@ pineInit();                             // PINE: the mountain forest (only when 
 loop();
 
 // Car selection — highlight on tap without starting the game
-let _selCar='midnight';
+let _selCar=STORY.saved&&!FIN.test?null:'midnight';       // a continued story keeps the car you were driving
+if(!_selCar) document.querySelectorAll('.caropt').forEach(x=>x.classList.toggle('sel',x.dataset.car===selectedModel));
 document.querySelectorAll('.caropt').forEach(el=>{
   el.addEventListener('pointerdown',e=>{
     e.stopPropagation();
@@ -20487,8 +20639,8 @@ document.querySelectorAll('.caropt').forEach(el=>{
 document.getElementById('start').addEventListener('pointerdown',e=>{
   if(e.target.closest('.caropt')) return;   // handled above
   document.getElementById('start').style.display='none';
-  initPlayerCar(_selCar);
-  started=true; initAudio();
+  initPlayerCar(_selCar||((!STORY.fresh&&owned.has(selectedModel))?selectedModel:'midnight'));
+  started=true; storyBegin(); initAudio();
   if(AC&&AC.state==='suspended') AC.resume();
   hudHint(6.5);
 });
@@ -20498,6 +20650,6 @@ addEventListener('resize',()=>{
   if(meOn){ mecv.width=innerWidth; mecv.height=innerHeight; }
 });
 </script>
-<div id="buildver" style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(2px + env(safe-area-inset-bottom));font:600 10px/1.2 ui-monospace,Menlo,monospace;color:#fff;opacity:.6;letter-spacing:.06em;pointer-events:none;z-index:2147483000;text-shadow:0 1px 2px #000">v0.46 · 27 Nov · bigger stick, quiet tyres · piano samples: FluidR3_GM, CC BY 3.0</div>
+<div id="buildver" style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(2px + env(safe-area-inset-bottom));font:600 10px/1.2 ui-monospace,Menlo,monospace;color:#fff;opacity:.6;letter-spacing:.06em;pointer-events:none;z-index:2147483000;text-shadow:0 1px 2px #000">v0.47</div>
 </body>
 </html>
