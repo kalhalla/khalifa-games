@@ -54,7 +54,7 @@ html.cg .tag{display:none}
 <button id="snd" type="button" aria-label="Sound on or off">&#128266;</button>
 <div id="coach"><span id="coachT"></span><button id="coachX" type="button" aria-label="Hide tips">&times;</button></div>
 <div id="lobby"><div class="lc">
-<div class="tag">Prototype v4.8, co-op</div>
+<div class="tag">Prototype v4.9, co-op</div>
 <h1>Belt Runners</h1>
 <div id="lbMain">
 <p>Harpoon a giant diamond, tether it, and haul it into the ship's open port. Gravity is almost nothing, so the rope is everything.</p>
@@ -92,7 +92,7 @@ html.cg .tag{display:none}
 #alt{margin-top:8px;width:100%;padding:12px;font-size:14px;font-weight:600;border:1px solid #2a3150;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
 </style>
 <div id="panel"><div id="card">
-<div class="tag">Prototype v4.8, co-op</div>
+<div class="tag">Prototype v4.9, co-op</div>
 <h1 id="pTitle">Belt Runners</h1>
 <p id="pBody"></p>
 <p id="stars"></p>
@@ -1214,7 +1214,7 @@ function onNet(m){
   var d=m&&m.d,i,p;
   if(m&&m.t==='join'){if(NET.role==='client'&&!NET.joined)send(hiMsg());return;}
   if(m&&m.t==='leave'){
-    if(NET.role==='host'){i=slotOf(m.id);if(i>0){p=players[i];p.remote=false;p.relayId=null;release(p);toast((p.nm||'Player '+(i+1))+' left; a bot takes over',3);p.nm='';lobbyRefresh();}}
+    if(NET.role==='host'){i=slotOf(m.id);if(i>0){p=players[i];p.remote=false;p.relayId=null;release(p);toast((p.nm||'Player '+(i+1))+' left; a bot takes over',3);p.nm='';weigh();lobbyRefresh();}}
     else if(NET.role==='client'&&m.id===NET.hostId){toast('The host has left',4);lobbyJoinReset('The host has left the game.');}
     return;
   }
@@ -1226,7 +1226,7 @@ function onNet(m){
       if(i<0){send({t:'full',g:tag});return;}
       p=players[i];p.remote=true;p.relayId=m.f;p.netIn={x:0,z:0,at:0};p.nm=cleanName(d.n);
       send({t:'as',g:tag,s:i,mx:NET.max,hn:CG.name});
-      if(fresh){if(state==='play')send(goMsg());toast((p.nm||'Player '+(i+1))+' ('+CNAME[i]+') joined',3);}
+      if(fresh){weigh();if(state==='play')send(goMsg());toast((p.nm||'Player '+(i+1))+' ('+CNAME[i]+') joined',3);}
       lobbyRefresh();
     }else{
       i=slotOf(m.f);if(i<1)return;p=players[i];
@@ -1372,7 +1372,7 @@ function hostRoom(n){
   $('lbLink').value=shareUrl();$('lbStat').textContent='Connecting to the crew room…';
   $('lbDaily').hidden=SAVE.unlocked<1;$('lbDaily').textContent='Start today\'s daily contract: '+genDaily(dayKey(0)).n;
   showLobby('lbHost');lobbyRefresh();
-  link(NET.code,function(){$('lbStat').textContent='Ready. Friends can join now, or after you start. Empty seats are filled by bots.';lobbyRefresh();},function(){$('lbStat').textContent='Could not reach the co-op server. Check your connection. You can still start and play with bots.';});
+  link(NET.code,function(){$('lbStat').textContent='Ready. Friends can join now, or after you start. Empty seats are filled by bots. Each friend makes the diamond heavier.';lobbyRefresh();},function(){$('lbStat').textContent='Could not reach the co-op server. Check your connection. You can still start and play with bots.';});
 }
 function lobbyInit(){
   $('mSolo').onclick=function(){NET.role='solo';$('lobby').style.display='none';$('panel').style.display='flex';};
@@ -1405,9 +1405,15 @@ function showMenu(title,body,btn,plain){
   al.textContent=DAILY.on?'Back to the levels':'Daily contract: '+genDaily(dayKey(0)).n+(dailyBest()?' (done today)':'');
   $('panel').style.display='flex';
 }
+/* every extra person adds a fixed weight to the diamond, because a person pulls far harder than the bot they replace. A fixed
+   amount, not a multiple: multiplying makes the big stones impossible before it makes the small ones interesting.
+   Set again whenever someone joins or leaves. */
+var CREWT=[0,0,3,6];
+function people(){var n=1;for(var i=1;i<players.length;i++)if(players[i].remote)n++;return n;}
+function weigh(){D.m=LV.m+CREWT[people()];}
 function setupLevel(){
   LV=DAILY.on?DAILY.lv:LEVELS[lv];playLv=DAILY.on?DAILY.lv.tier:lv;
-  D.r=LV.r;D.m=LV.m;D.pos=V(0,-(RR+D.r+0.05));D.vel=V(0,0);D.ang=0.4;D.av=0;D.fall=0;D.falling=false;D.cap=false;
+  D.r=LV.r;weigh();D.pos=V(0,-(RR+D.r+0.05));D.vel=V(0,0);D.ang=0.4;D.av=0;D.fall=0;D.falling=false;D.cap=false;
   var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
   SH.hx=0;SH.hz=-LV.sd;SH.x=0;SH.z=-LV.sd;SH.vx=SH.vz=SH.ang=SH.av=0;SH.nat=0;buildShip();shipG.position.set(0,0,SH.z);
   scatterDebris();
