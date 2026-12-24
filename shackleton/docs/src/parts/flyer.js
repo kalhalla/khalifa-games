@@ -16,7 +16,7 @@
   // ============================================================
   function buildFlyer() {
     const g = new THREE.Group(), chassis = new THREE.Group(), legsGroup = new THREE.Group(); g.add(chassis); g.add(legsGroup);
-    const b = AK.batch(), fr = b, d = AK.decals(), PI = Math.PI, EXT = Object.assign({}, EXT_SUN, { white: 0x9e9b93, bone: 0x8a877e });   // in open sun all day: whites 12% down so facets read. fr: the tube frame
+    const b = ext_batch(), fr = b, d = AK.decals(), PI = Math.PI, EXT = Object.assign({}, EXT_SUN, { white: 0x6a6861, bone: 0x55524c, grey: 0x4e5157 });   // in open sun all day: whites well down so facets read. fr: the tube frame
     const FW = 1.55, FL = 1.65, FL_REAR = 2.10, MID = 0.85, TOP = 1.65, T = 0.07, TUBE = EXT.bone;
 
     // ── frame ── tubes with a clamp ring by each end, and a gusseted node at every corner
@@ -188,7 +188,7 @@
     addThruster('leftF', -FW, FL * 0.50, -1, 0); addThruster('leftB', -FW, -FL * 0.50, -1, 0); addThruster('rightF', FW, FL * 0.50, 1, 0); addThruster('rightB', FW, -FL * 0.50, 1, 0);
 
     // ── legs ── sleeve and piston inside a coil spring, two side stays, dished pads
-    const lb = AK.batch(), FY = -1.15;
+    const lb = ext_batch(), FY = -1.15;
     for (let i = 0; i < 4; i++) {
       const sx = i % 2 ? 1 : -1, sz = i < 2 ? -1 : 1, A = [sx * (FW - 0.05), 0, sz * ((sz > 0 ? FL : FL_REAR) - 0.05)], F = [sx * 1.75, FY + 0.14, sz * 3.10], k = ext_between(A, F);
       ext_tube(lb, A, k.at(0.5), 0.1, EXT.white, 'paint', { n: 8, collars: 1, inset: 0.2 }); ext_tube(lb, k.at(0.45), F, 0.055, AK.C.steel, 'metal', { n: 8 });

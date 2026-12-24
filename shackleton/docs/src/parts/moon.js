@@ -160,7 +160,7 @@
     const g = buildOuterTerrain(), P = g.attributes.position, N = g.attributes.normal, n = P.count, col = new Float32Array(n * 3), surf = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { const ring = Math.floor(i / INNER_SEGS), k = Math.max(0, 1 - ring / 4), x = P.getX(i), z = P.getZ(i), r = Math.hypot(x, z);
       if (k > 0) { const a = -0.45 * k, nx = x / r * a + N.getX(i) * (1 - k), ny = N.getY(i) * (1 - k) + k, nz = z / r * a + N.getZ(i) * (1 - k), l = Math.hypot(nx, ny, nz); N.setXYZ(i, nx / l, ny / l, nz / l); }
-      const v = 0.90 - 0.46 * k; col[i * 3] = v; col[i * 3 + 1] = v * 0.995; col[i * 3 + 2] = v * 0.99; surf[i * 2 + 1] = 0.4; }
+      const v = 0.90 - 0.31 * k; col[i * 3] = v; col[i * 3 + 1] = v * 0.995; col[i * 3 + 2] = v * 0.99; surf[i * 2 + 1] = 0.4; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('surf', new THREE.BufferAttribute(surf, 2)); return g;
   })();
   const outerSurface = new THREE.Mesh(mn_outerGeo, mn_wallMat);
@@ -381,29 +381,54 @@
     const k = (mn_h2(x / 17, z / 17) * 0.65 + mn_h2(x / 6, z / 6) * 0.35) * 0.75 + band * 0.27 - 0.57;
     return Math.max(0, Math.min(1, k * 7));
   }
+  // v0.27.0: round 1 cut gullies and dust slides that were functions of
+  // bearing alone, so each ran dead straight from foot to rim: curtains.
+  // Everything on the slope is now a function of place on the slope
+  // (mn_slope: distance along the ground, same stretch as the shader's),
+  // so nothing lines up with the fall line.
+  const mn_slope = (r, a) => { const t = Math.max(0, Math.min(1, (r - CRATER_FLOOR) / (CRATER_RIM - CRATER_FLOOR))), q = r + 24.5 * t * t * (3 - 2 * t); return [Math.cos(a) * q, Math.sin(a) * q]; };
+  const mn_wallPits = (() => { const R = mn_dice(3301), S = Array.from({ length: 64 }, () => []);
+    for (let i = 0; i < 80; i++) { const a = R() * 6.28318, rr = 208 + 50 * R(), k = R(), c = [Math.cos(a) * rr, Math.sin(a) * rr, 4.2 + 9 * k * k * k, 0.10 + 0.14 * R(), R()];
+      const w = Math.ceil(c[2] * 1.7 / 20), b = Math.floor(a / 6.28318 * 64); for (let j = -w; j <= w; j++) S[(b + j + 64) % 64].push(c); }
+    return S; })();
+  function mn_wallPit(p, a) {                              // [height, freshness] of the craters on the slope
+    let h = 0, f = 0; for (const c of mn_wallPits[Math.floor(((a / 6.28318) % 1 + 1) % 1 * 64) % 64]) { const d = Math.hypot(p[0] - c[0], p[1] - c[1]) / c[2]; if (d > 1.7) continue;
+      if (d < 1) h += c[2] * c[3] * (d * d * 1.35 - 1); else { const k = 1 - (d - 1) / 0.7; h += c[2] * c[3] * 0.35 * k * k; }
+      if (c[4] > 0.6) f = Math.max(f, c[3] * 5 * (1 - Math.abs(d - 0.85) / 0.85)); }
+    return [h, f]; }
+  // coarse, dark, blocky ground lying in patches across the smooth dust
+  const mn_rough = (p, t) => _ss(0.56, 0.70, mn_h2(p[0] / 41 + 3, p[1] / 41) * 0.66 + mn_h2(p[0] / 13, p[1] / 13 + 5) * 0.34) * _ss(0.05, 0.25, t);
+  // three broad, soft, darker fields on the sunlit wall, and a few elsewhere: [bearing, up the slope 0-1, length m, height m, lean]
+  const mn_FIELDS = [[2.72, 0.60, 34, 13, 0.35], [3.32, 0.42, 26, 10, -0.30], [3.86, 0.66, 40, 14, 0.22], [1.75, 0.5, 34, 12, 0.3], [4.75, 0.55, 30, 12, -0.3], [0.7, 0.5, 34, 13, 0.3]];
+  function mn_field(p, a, t) { let k = 0; const w = (mn_h2(p[0] / 17 + 2, p[1] / 17) - 0.5) * 1.5 + (mn_h2(p[0] / 6, p[1] / 6 + 8) - 0.5) * 0.9; for (const f of mn_FIELDS) { const u = Math.atan2(Math.sin(a - f[0]), Math.cos(a - f[0])) * 220, v = (t - f[1]) * 52 - u * f[4];
+      k = Math.max(k, 1 - _ss(0.45, 1.15, Math.hypot(u / f[2], v / f[3]) + w)); } return k; }
+  // The rim is the horizon, and its height is what the Flyer lands on, so the
+  // outline is broken with light instead: scallops where the crest has slumped
+  // and lies in its own shadow. Black against a black sky, each is a notch.
+  const mn_SCARS = (() => { const R = mn_dice(4411), L = []; for (let i = 0; i < 30; i++) L.push([(i + 0.9 * R()) / 30 * 6.28318, 2.5 + 9 * R() * R(), 0.9 + 1.9 * R(), R() - 0.5]); return L; })();
+  function mn_scar(r, a) { let k = 0; if (r < CRATER_RIM - 5 || rimHeight(a) < 0.6) return 0; /* where the rim dips the plain shows behind it */ for (const s of mn_SCARS) { const u = Math.atan2(Math.sin(a - s[0]), Math.cos(a - s[0])) * 240 / s[1]; if (Math.abs(u) > 1.1) continue;
+      const d = s[2] * (1 - Math.pow(Math.abs(u + s[3] * 0.4 * (1 - u * u)), 1.7)) * (0.7 + 0.6 * mn_h2(a * 240 / 2.6, 7)); k = Math.max(k, _ss(-0.35, 0.35, d - (CRATER_RIM - r))); } return k; }
   function mn_wallLook(r, a) {
-    const t = Math.max(0, Math.min(1, (r - CRATER_FLOOR) / (CRATER_RIM - CRATER_FLOOR))), gate = t * (1 - t) * 4;
-    let y = -CRATER_DEPTH + (CRATER_DEPTH + rimHeight(a)) * t * t * (3 - 2 * t);
-    const calm = y + (wallY(r, a) - y) * 0.16;
-    const s1 = Math.abs(mn_wrap(a + 0.012 * Math.sin(r * 0.16), 58, 2) - 0.5), s2 = Math.abs(mn_wrap(a - 0.02 * t, 131, 3) - 0.5);
-    y = calm - gate * (9.0 * (0.5 - s1) + 2.6 * (0.5 - s2));                                             // gullies between rounded spurs
-    const o = mn_outcrop(r, a); if (o > 0) y += o * (1.3 * mn_h2(Math.cos(a) * r / 2.6, Math.sin(a) * r / 2.6) + 0.9);
+    const t = Math.max(0, Math.min(1, (r - CRATER_FLOOR) / (CRATER_RIM - CRATER_FLOOR))), gate = _ss(0, 0.16, t) * (1 - 0.6 * _ss(0.85, 1, t)), p = mn_slope(r, a);
+    const y0 = -CRATER_DEPTH + (CRATER_DEPTH + rimHeight(a)) * t * t * (3 - 2 * t);
+    let y = y0 + (wallY(r, a) - y0) * 0.10;
+    y += gate * (13 * (mn_h2(p[0] / 47, p[1] / 47) - 0.5) + 6 * (mn_h2(p[0] / 20 + 9, p[1] / 20) - 0.5) + mn_wallPit(p, a)[0] + mn_rough(p, t) * 2.2 * (mn_h2(p[0] / 5, p[1] / 5) - 0.5));
+    const o = mn_outcrop(r, a); if (o > 0) y += o * (1.5 * mn_h2(p[0] / 4.2, p[1] / 4.2) + 0.6);
     return y;
   }
   function mn_dressWall(geom, first) {
     const P = geom.attributes.position, N = geom.attributes.normal, n = P.count, col = new Float32Array(n * 3).fill(0.93), surf = new Float32Array(n * 2);
+    const HG = new Float32Array(41 * INNER_SEGS); for (let j = 0; j <= 40; j++) for (let i = 0; i < INNER_SEGS; i++) HG[j * INNER_SEGS + i] = mn_wallLook(CRATER_FLOOR + j, i / INNER_SEGS * 6.28318530718);
+    const hAt = (j, i) => HG[Math.min(40, j) * INNER_SEGS + (i % INNER_SEGS)];
     for (let i = first; i < n; i++) {
       const x = P.getX(i), z = P.getZ(i), r = Math.hypot(x, z), a = (Math.atan2(z, x) + Math.PI * 2) % (Math.PI * 2), t = (r - CRATER_FLOOR) / (CRATER_RIM - CRATER_FLOOR);   // 0…2π, as the mesh was built: rimHeight() does not repeat every turn
       if (t < -0.001) continue;
-      const da = 0.9 / r, dr = 0.5, hr = (mn_wallLook(Math.min(r + dr, CRATER_RIM), a) - mn_wallLook(Math.max(r - dr, CRATER_FLOOR), a)) / (2 * dr), ha = (mn_wallLook(r, a + da) - mn_wallLook(r, a - da)) / 1.8;
+      const gr = Math.max(0, Math.min(39.999, r - CRATER_FLOOR)), ga = a / 6.28318530718 * INNER_SEGS, j = Math.floor(gr), q = Math.floor(ga), f = gr - j, e = ga - q, hr = (hAt(j + 1, q) - hAt(j, q)) * (1 - e) + (hAt(j + 1, q + 1) - hAt(j, q + 1)) * e, ha = ((hAt(j, q + 1) - hAt(j, q)) * (1 - f) + (hAt(j + 1, q + 1) - hAt(j + 1, q)) * f) / (r * 6.28318530718 / INNER_SEGS);
       const c = Math.cos(a), s = Math.sin(a), nx = -hr * c + ha * s, nz = -hr * s - ha * c, l = Math.hypot(nx, 1, nz); N.setXYZ(i, nx / l, 1 / l, nz / l);
       const o = mn_outcrop(r, a), k = Math.max(0, Math.min(1, t * 4));
-      // slides: pale tongues of fresh dust running straight down, wider at the foot
-      const run = _ss(0.60, 0.86, mn_wrap(a, 210, 5) * 0.55 + mn_wrap(a, 47, 6) * 0.45) * _ss(0.02, 0.12, t) * (1 - _ss(0.62, 0.8, t));
-      const g1 = 0.5 - Math.abs(mn_wrap(a + 0.012 * Math.sin(r * 0.16), 58, 2) - 0.5), g2 = 0.5 - Math.abs(mn_wrap(a - 0.02 * t, 131, 3) - 0.5);   // 0.5 down in a gully
-      const bed = mn_h2(a * r / 11 + 40, P.getY(i) / 1.5 + 90) - 0.5;                              // ledges run level
-      const v = 0.93 + k * (-0.40 + 0.20 * run - o * (0.17 - 0.36 * bed) + 0.34 * (mn_h2(x / 37, z / 37) - 0.5) + 0.16 * (mn_h2(x / 12 + 7, z / 12) - 0.5) - 4 * t * (1 - t) * (0.36 * (g1 - 0.25) + 0.15 * (g2 - 0.25)));   // it faces the sun squarely on the west side: darker soil keeps it off the clip
-      col[i * 3] = v; col[i * 3 + 1] = v * 0.995; col[i * 3 + 2] = v * 0.99; surf[i * 2] = o * 0.75; surf[i * 2 + 1] = k * (1 - o) * 0.6;
+      const p = mn_slope(r, a), rough = Math.max(mn_rough(p, t) * 0.8, mn_field(p, a, t)), fresh = mn_wallPit(p, a)[1], bed = mn_h2(a * r / 11 + 40, P.getY(i) / 1.5 + 90) - 0.5;      // ledges run level
+      const v = 0.93 + k * (-0.33 + 0.44 * (mn_h2(p[0] / 58, p[1] / 58) - 0.5) + 0.30 * (mn_h2(p[0] / 15 + 7, p[1] / 15) - 0.5) + 0.30 * fresh - 0.24 * rough - o * (0.10 - 0.3 * bed));   // it faces the sun squarely on the west side: darker soil keeps it off the clip
+      const lum = v * (1 - 0.95 * mn_scar(r, a)); col[i * 3] = lum; col[i * 3 + 1] = lum * 0.995; col[i * 3 + 2] = lum * 0.99; surf[i * 2] = Math.max(o * 0.6, rough * 0.38); surf[i * 2 + 1] = k * (1 - o) * (1 - rough) * 0.7;
     }
     geom.setAttribute('color', new THREE.BufferAttribute(col, 3)); geom.setAttribute('surf', new THREE.BufferAttribute(surf, 2));
     return geom;
@@ -777,10 +802,10 @@
     const v = new THREE.Vector3(), nm = new THREE.Matrix3();
     for (const L of mn_bins.values()) {
       let n = 0; for (const [m] of L) n += m.geometry.attributes.position.count;
-      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), B = new Float32Array(n); let o = 0;
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), B = new Float32Array(n * 2); let o = 0;
       for (const [m, gy] of L) { const p = m.geometry.attributes.position, q = m.geometry.attributes.normal; nm.getNormalMatrix(m.matrixWorld);
-        for (let i = 0; i < p.count; i++, o++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); v.toArray(P, o * 3); B[o] = v.y - gy; v.fromBufferAttribute(q, i).applyNormalMatrix(nm); v.toArray(N, o * 3); } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aBaseH', new THREE.BufferAttribute(B, 1));
+        for (let i = 0; i < p.count; i++, o++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); v.toArray(P, o * 3); B[o * 2] = v.y - gy; B[o * 2 + 1] = Math.min(m.scale.y, m.scale.x) * 2; v.fromBufferAttribute(q, i).applyNormalMatrix(nm); v.toArray(N, o * 3); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aBaseH', new THREE.BufferAttribute(B, 2));
       const me = new THREE.Mesh(g, boulderFloorMat); me.castShadow = me.receiveShadow = true; me.name = 'boulders'; root.add(me);
     }
     mn_bins.clear();
@@ -815,30 +840,43 @@
     im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.renderOrder = 1; im.name = 'boulderContacts';
     root.add(im);
   }
+  // v0.27.0: dust that has crept up the foot of a rock. foot = height above the soil / bank height.
+  const mn_bank = (foot) => `{ float f = ${foot}; rkBank = (1.0 - smoothstep(0.2, 1.0, f + (rkB.b - 0.5) * 1.4 + (rkA.b - 0.5) * 2.2)) * smoothstep(0.0, 0.3, dot(wn, vec3(0.9563, 0.2924, 0.0))) * 0.85; rkDust = max(rkDust, rkBank); }`;
   const boulderMat = rockify(new THREE.MeshPhongMaterial({
     shininess: 0,
     color: 0x2b2a29,           // v0.7.3: darker, warmer — boulders read as rock against dust
     flatShading: true
   }));
+  // The rescue stack is the only thing that wears boulderMat. Its tops are
+  // landings, so they carry the palest dust; its feet are banked with soil
+  // (ground there is a gentle plane, fitted once).
+  { const rk = boulderMat.onBeforeCompile, h = (x, z) => -CRATER_DEPTH + floorHeight(x, z), g = h(-35, 5), gx = (h(-26, 5) - h(-44, 5)) / 18, gz = (h(-35, 14) - h(-35, -4)) / 18, F = v => v.toFixed(4);
+    boulderMat.defines = { RK_TOP: '1.22' }; boulderMat.customProgramCacheKey = () => 'lunar-rock-stack-v1';
+    boulderMat.onBeforeCompile = (sh) => { rk(sh); sh.fragmentShader = sh.fragmentShader.replace('/*foot*/', mn_bank(`(rkB.b - 0.5) * 3.5 + 0.25 + (vRockPos.y - (${F(g)} + ${F(gx)} * (vRockPos.x + 35.0) + ${F(gz)} * (vRockPos.z - 5.0))) / 0.22`)); }; }
   // v0.23.4: floor boulders get a base-occlusion band. The pale sliver at a
   // boulder's foot is on the ROCK: the bottom few cm of a sunlit face sit
   // inside the shadow bias, so they read lit right where they meet the
   // ground. Darken the rock as it nears the ground line (aBaseH: height
   // above the ground at that boulder, stored when they are merged).
   const boulderFloorMat = rockify(new THREE.MeshPhongMaterial({ shininess: 0, color: 0x2b2a29, flatShading: true }));
-  boulderFloorMat.customProgramCacheKey = () => 'lunar-rock-floor-v2';   // own key: sharing one gave plain rocks this shader, and no aBaseH
+  boulderFloorMat.customProgramCacheKey = () => 'lunar-rock-floor-v3';   // own key: sharing one gave plain rocks this shader, and no aBaseH
   { const rk = boulderFloorMat.onBeforeCompile;
     boulderFloorMat.onBeforeCompile = (sh) => { rk(sh);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBaseH;\nvarying float vBaseH;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aBaseH;\nvarying vec2 vBaseH;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBaseH = aBaseH;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBaseH;')
-        .replace('#include <opaque_fragment>', 'outgoingLight *= mix(0.32, 1.0, smoothstep(-0.08, 0.24, vBaseH));\n#include <opaque_fragment>');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBaseH;')
+        .replace('/*foot*/', mn_bank('vBaseH.x / clamp(vBaseH.y * 0.17, 0.03, 0.38)'))
+        .replace('#include <opaque_fragment>', 'outgoingLight *= mix(mix(0.32, 0.75, rkBank), 1.0, smoothstep(-0.08, 0.24, vBaseH.x));\n#include <opaque_fragment>');
     }; }
 
   // Place a boulder at world (x, surfaceY, z) with the given
   // diameter. Diameter ~= the boulder's largest dimension; we
   // jitter (sx, sy, sz) around it for irregular shapes.
+  // To take a boulder out of the world (picture, contact shadow, collision and
+  // camera block together), put its seed here. Seeds are the mesh names: 'boulder <seed>'.
+  const MN_CLEARED = [];
   function placeBoulder(x, surfaceY, z, diameter, seed, collide) {
+    if (MN_CLEARED.includes(+seed.toFixed(1))) return null;
     const sx = diameter * (0.5 + rng(seed + 0.1) * 0.5);
     const sy = diameter * (0.4 + rng(seed + 0.2) * 0.5);
     const sz = diameter * (0.5 + rng(seed + 0.3) * 0.5);
@@ -849,6 +887,7 @@
       rng(seed + 0.5) * Math.PI * 2,
       rng(seed + 0.6) * Math.PI * 2
     );
+    m.name = 'boulder ' + seed.toFixed(1);
     // Sit the boulder so most of its mass is above the surface,
     // with the bottom 20–30% buried. Looks settled, not floating.
     m.position.set(x, surfaceY + sy * 0.3, z);
@@ -1029,6 +1068,14 @@
     if (mn_outcrop(r, a) + mn_outcrop(r + 4, a) + mn_outcrop(r + 8, a) < 0.25) continue;
     placeBoulder(Math.cos(a) * r, wallY(r, a), Math.sin(a) * r, 1.4 + 2.6 * Math.pow(rng(i + 26200), 2), i + 0.3, false);
   }
+  // Scattered dots (v0.27.0): small stones in loose families down the slopes and
+  // along the crest, so the wall has scale. High ground only, dressing only.
+  { const R = mn_dice(5150); for (let f = 0; f < 26; f++) { const a = R() * 6.28318, t = 0.45 + 0.5 * R(), n = 3 + (R() * 9 | 0);
+      for (let i = 0; i < n; i++) { const b = a + (R() + R() - 1) * 0.09, u = Math.max(0.42, Math.min(0.985, t + (R() - 0.7) * 0.4)), r = CRATER_FLOOR + (CRATER_RIM - CRATER_FLOOR) * u, d = 0.45 + 1.5 * Math.pow(R(), 3), m = new THREE.Mesh(mn_pebbleGeo, boulderFloorMat), y = wallY(r, b);
+        m.scale.set(d * (0.6 + 0.4 * R()), d * (0.5 + 0.3 * R()), d * (0.6 + 0.4 * R())); m.rotation.set(R() * 6, R() * 6, R() * 6); m.position.set(Math.cos(b) * r, y + d * 0.15, Math.sin(b) * r); mn_merge(m, y); } } }
+  // blocks along the crest, in twos and threes, standing against the sky
+  { const R = mn_dice(6161); for (let f = 0; f < 24; f++) { const a = (f + R()) / 24 * 6.28318, n = 1 + (R() * 3.4 | 0); for (let i = 0; i < n; i++) { const b = a + (R() - 0.5) * 0.045, r = CRATER_RIM - 0.4 - 2.2 * R(), d = 0.7 + 1.9 * Math.pow(R(), 2), y = wallY(r, b), m = new THREE.Mesh(mn_stoneGeo, boulderFloorMat);
+        m.scale.set(d * (0.7 + 0.5 * R()), d * (0.5 + 0.35 * R()), d * (0.7 + 0.5 * R())); m.rotation.set((R() - 0.5) * 0.7, R() * 6, (R() - 0.5) * 0.7); m.position.set(Math.cos(b) * r, y + d * 0.2, Math.sin(b) * r); mn_merge(m, y); } } }
   buildBoulderContacts();   // v0.23.4
   mn_buildBoulders();
 
@@ -1054,7 +1101,9 @@
         // a third of them are dealt straight to the work sites
         let x, z; if (k % 3 === 0) { const s = SITES[Math.floor(R() * SITES.length)], a = R() * 6.2832, q = Math.sqrt(R()) * s[2]; x = s[0] + Math.cos(a) * q; z = s[1] + Math.sin(a) * q; }
         else { const a = R() * 6.2832, q = Math.sqrt(R()) * (CRATER_FLOOR - 3); x = Math.cos(a) * q; z = Math.sin(a) * q; }
-        const roll = R(), rs = R();
+        if (far > 50 && k % 11 === 1) { const u = Math.sqrt(R()), s = R() < 0.5 ? -1 : 1; x = -44 + 50 * u; z = -2 - 0.0085 * (x - 8) * (x - 8) + s * (2.6 + 3.2 * R() * R() + u); }                 // turned out by the scar
+        else if (far > 50 && k % 29 === 2) { const a = R() * 6.2832, q = 2.3 + 5 * R() * R(); x = -17.5 + Math.cos(a) * q; z = -21 + Math.sin(a) * q; }            // thrown from the fresh crater
+        const roll = far > 50 && (k % 11 === 1 || k % 29 === 2) ? R() * 0.15 : R(), rs = R();
         if (clear(x, z)) continue;
         const need = roll - 0.16 - 0.35 * near(x, z) - 0.5 * Math.pow(mn_h2(x / 9, z / 9), 3);
         if (need > 0.7 || (need > 0 && need > 0.7 * lunarFloor.rockAt(x, z))) continue;
@@ -1066,7 +1115,7 @@
       for (const L of bins.values()) { const im = new THREE.InstancedMesh(geo, mn_stoneMat, L.length / 16); im.instanceMatrix.array.set(L); im.computeBoundingSphere();
         im.castShadow = im.receiveShadow = true; im.name = 'stones'; root.add(im); mn_chunks.push([im, far + im.boundingSphere.radius]); }
     };
-    scatter(40, 75, mn_stoneGeo, 5000, u => 0.07 + 0.15 * u * u * u);
+    scatter(42, 54, mn_stoneGeo, 4300, u => 0.07 + 0.15 * u * u * u);
     scatter(16, 22, mn_pebbleGeo, 15000, u => 0.022 + 0.05 * u * u);
   })();
   let mn_oldLitter = true;
@@ -1074,6 +1123,82 @@
     const p = cam.position; for (const c of mn_chunks) c[0].visible = c[0].boundingSphere.center.distanceTo(p) < c[1];
     if (mn_oldLitter) { mn_oldLitter = false; const o = scene.getObjectByName('surface-litter'); if (o) { o.visible = false; o.count = 0; } }   // superseded by the chunks above
   };
+
+  // ============================================================
+  // MARKS (v0.27.0) — what happened here, written on the ground: the
+  // wreck's skid scar and thrown soil, swept ground under the Flyer, the
+  // paths the robots have worn, one fresh crater with bright rays.
+  // The sun never moves, so the light on every groove is baked: the texture
+  // holds "how much brighter or darker than flat ground" (0.5 = no change)
+  // and is multiplied onto the soil. In shadow it all but vanishes, as real
+  // prints do. The mesh borrows the floor grid's own vertices, so it lies
+  // exactly on the ground. Two draw calls: the marks, and the old prints.
+  // ============================================================
+  const mn_CR = { x: -17.5, z: -21, r: 2.3 };                                    // the fresh crater
+  const mn_PATHS = [ [[3.2, 5.0], [5.0, 8.6], [10, 9.6], [16, 9.2], [21.5, 8.2], [22, 5.2]],          // tanks to the hatch
+                     [[2.6, 5.2], [1.6, 9.0], [1.2, 12.4]],                                          // tanks to the Flyer
+                     [[20.6, 8.8], [14, 11.4], [7, 12.6], [2.2, 12.8]] ];                            // hatch to the Flyer
+  (function () {
+    const N = 1024, SPAN = 96, X0 = -58, Z0 = -46, T = N / SPAN, R = mn_dice(727), H = new Float32Array(N * N), K = new Float32Array(N * N);
+    const each = (x0, z0, x1, z1, f) => { const i0 = Math.max(0, Math.floor((x0 - X0) * T)), i1 = Math.min(N - 1, Math.ceil((x1 - X0) * T)), j0 = Math.max(0, Math.floor((z0 - Z0) * T)), j1 = Math.min(N - 1, Math.ceil((z1 - Z0) * T));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(X0 + (i + 0.5) / T, Z0 + (j + 0.5) / T, j * N + i); };
+    const n1 = (v, s) => { const i = Math.floor(v), f = v - i, h = lunarFloor.hash; return h(i + 400, s + 300) * (1 - f) + h(i + 401, s + 300) * f; }, n2 = mn_h2;
+    // the scar: she came in from -x, touched, bounced, and ploughed to a stop
+    const cz = (x) => -2 - 0.0085 * (x - 8) * (x - 8);
+    each(-56, -42, 9, 8, (x, z, o) => { const u = _ss(-56, -22, x), d = (z - cz(x)) / Math.sqrt(1 + Math.pow(0.017 * (x - 8), 2)), hit = 0.35 + 0.65 * _ss(0.30, 0.55, n1(x / 6.5 + 3, 1) + u * 0.35), w = (2.0 + 1.9 * u) * (0.85 + 0.3 * n1(x / 3, 2)), k = Math.abs(d) / w;
+      if (k > 2.6) return; const a = u * hit;
+      if (k < 1.15) { const b = 1 - _ss(0.8, 1.15, k); K[o] -= a * b * (0.30 + 0.34 * (n1(d / 0.33 + n1(x / 9, 4) * 2, 3) - 0.35)); H[o] += a * b * (0.10 * (n1(x / 0.9 + d * 0.25, 5) - 0.5) + 0.16 * (n2(x / 1.9, z / 1.1) - 0.5)); }      // grooves run with her, chatter runs across
+      const e = Math.exp(-Math.pow((k - 1.28) / 0.22, 2)); H[o] += a * e * (0.10 + 0.36 * n2(x / 1.3 + 30, z / 1.3) + 0.14 * n2(x / 0.45, z / 0.45 + 9)); K[o] += a * e * 0.06; });                                          // lumpy berms
+    const ray = (x, z, ang, len, wid, amt, r0) => { const c = Math.cos(ang), s = Math.sin(ang), L = len + 1; each(Math.min(x, x + c * L) - 1, Math.min(z, z + s * L) - 1, Math.max(x, x + c * L) + 1, Math.max(z, z + s * L) + 1, (px, pz, o) => {
+      const l = (px - x) * c + (pz - z) * s, q = (pz - z) * c - (px - x) * s, f = l / len; if (f < 0 || f > 1) return; const w = wid * (0.5 + 0.9 * f), k = Math.exp(-q * q / (w * w)) * (1 - f) * _ss(0, r0 / len, l / len) * (0.35 + 0.9 * n2(px / 0.8 + x, pz / 0.8)); K[o] += amt * k; }); };
+    for (let i = 0; i < 38; i++) { const x = -42 + 48 * Math.sqrt(R()), s = R() < 0.5 ? -1 : 1, z = cz(x) + s * 3.6; ray(x, z, s * (0.45 + 0.8 * R()), 3 + 8 * R() * R(), 0.22 + 0.4 * R(), (R() < 0.75 ? 0.34 : -0.26), 0.4); }
+    // under the Flyer: dust blown off in streaks, packed soil left behind
+    each(-13, 7, 7, 27, (x, z, o) => { const dx = x + 3, dz = z - 17, d = Math.hypot(dx, dz), g = Math.atan2(dz, dx) / 6.28318 * 72 + 72; if (d > 9.5) return;
+      const st = n1(g, 11) * 0.65 + n1(g * 3.1, 12) * 0.35, f = _ss(1.2, 3, d) * (1 - _ss(4.2 + 4.5 * n1(g * 0.5, 13), 9.5, d)); K[o] += f * (st - 0.45) * 0.75 + 0.14 * (1 - _ss(1.5, 3.4, d)); H[o] += f * (st - 0.5) * 0.10; });
+    // trodden paths: darker, dished, scuffed
+    for (const P of mn_PATHS) for (let k = 0; k < P.length - 1; k++) { const [ax, az] = P[k], [bx, bz] = P[k + 1], l = Math.hypot(bx - ax, bz - az), c = (bx - ax) / l, s = (bz - az) / l;
+      each(Math.min(ax, bx) - 1.6, Math.min(az, bz) - 1.6, Math.max(ax, bx) + 1.6, Math.max(az, bz) + 1.6, (x, z, o) => { const t = Math.max(0, Math.min(l, (x - ax) * c + (z - az) * s)), d = Math.hypot(x - ax - c * t, z - az - s * t) + (n2(x / 1.4, z / 1.4) - 0.5) * 0.7;
+        const f = 1 - _ss(0.25, 1.15, d); if (f > 0) K[o] = Math.min(K[o], -f * (0.20 + 0.30 * n2(x / 0.6, z / 0.6))); }); }
+    // the fresh crater: sharp bowl, blocky lip, uneven rays
+    const C = mn_CR; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283 + (R() - 0.5) * 0.35; ray(C.x + Math.cos(a) * C.r * 0.9, C.z + Math.sin(a) * C.r * 0.9, a + (R() - 0.5) * 0.12, C.r * (2 + 6 * Math.pow(R(), 1.6)), 0.14 + 0.30 * R(), 0.70, 1.6); }
+    each(C.x - 8, C.z - 8, C.x + 8, C.z + 8, (x, z, o) => { const a = Math.atan2(z - C.z, x - C.x), d = Math.hypot(x - C.x, z - C.z) / C.r / (1 + 0.07 * Math.sin(3 * a + 1) + 0.04 * Math.sin(7 * a)); if (d > 3) return;
+      if (d < 1) H[o] += C.r * 0.24 * (d * d * 1.3 - 1) + (n2(x / 0.5, z / 0.5) - 0.5) * 0.12; else { const k = Math.max(0, 1 - (d - 1) / 0.9); H[o] += C.r * 0.24 * 0.3 * k * k + k * (n2(x / 0.4, z / 0.4) - 0.5) * 0.16; }
+      K[o] += 0.20 * Math.exp(-Math.pow(d / 1.35, 4)); });
+    // bake: slope toward the sun, own shadow, tone
+    const D = new Uint8Array(N * N), used = new Uint8Array(N * N >> 6), M = N >> 3, tan = Math.tan(17 * Math.PI / 180) / T;
+    for (let j = 0, o = 0; j < N; j++) { let sh = -9; for (let i = N - 1; i >= 0; i--) { o = j * N + i; const h = H[o]; sh -= tan; let lit = 1; if (h >= sh) sh = h; else lit = Math.max(0, 1 - (sh - h) * 14);
+        const sx = (H[Math.min(N - 1, i + 1) + j * N] - H[Math.max(0, i - 1) + j * N]) * T / 2, k = K[o]; let v = 0.5;
+        if (sx || k || lit < 1) v = 0.5 * Math.pow(Math.max(0.03, (1 - 3.27 * sx) / Math.sqrt(1 + sx * sx)) * (0.12 + 0.88 * lit), 0.42) * (1 + k * 0.55);
+        const q = Math.max(22, Math.min(164, Math.round(v * 255))); D[o] = q; if (q < 124 || q > 131) used[(j >> 3) * M + (i >> 3)] = 1; } }
+    const tex = new THREE.DataTexture(D, N, N, THREE.RedFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+    // only the ground triangles that carry a mark
+    const g = new THREE.BufferGeometry(), P = floorGrid.geometry.attributes.position, src = floorGrid.geometry.index.array, I = [], near = new Map(); g.setAttribute('position', P); g.setAttribute('normal', floorGrid.geometry.attributes.normal);      // borrowed, not copied
+    const hit = (x0, z0, x1, z1) => { const a = Math.floor((x0 - X0) * T) >> 3, b = Math.floor((x1 - X0) * T) >> 3, c = Math.floor((z0 - Z0) * T) >> 3, d = Math.floor((z1 - Z0) * T) >> 3; if (a < 0 || c < 0 || b >= M || d >= M) return false; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) if (used[j * M + i]) return true; return false; };
+    for (let t = 0; t < src.length; t += 3) { const a = src[t], b = src[t + 1], c = src[t + 2], x = P.getX(a), z = P.getZ(a); if (x < X0 || x > X0 + SPAN || z < Z0 || z > Z0 + SPAN) continue;
+      const x1 = P.getX(b), x2 = P.getX(c), z1 = P.getZ(b), z2 = P.getZ(c); if (hit(Math.min(x, x1, x2), Math.min(z, z1, z2), Math.max(x, x1, x2), Math.max(z, z1, z2))) { I.push(a, b, c); const k = Math.floor((x + x1 + x2) / 4.5) + ',' + Math.floor((z + z1 + z2) / 4.5); if (!near.has(k)) near.set(k, []); near.get(k).push([a, b, c]); } }
+    g.setIndex(I); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(X0 + SPAN / 2, -CRATER_DEPTH, Z0 + SPAN / 2), SPAN * 0.71);
+    const stamp = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+    const marks = new THREE.Mesh(g, new THREE.ShaderMaterial(Object.assign({ uniforms: { t: { value: tex } }, vertexShader: `varying vec2 q; void main(){ q = (position.xz - vec2(${X0}.0, ${Z0}.0)) / ${SPAN}.0; vec4 mvPosition = vec4(position, 1.0); mvPosition = modelViewMatrix * mvPosition; gl_Position = projectionMatrix * mvPosition; }`,
+      fragmentShader: `uniform sampler2D t; varying vec2 q; void main(){ gl_FragColor = vec4(vec3(texture2D(t, q).r), 1.0); }` }, stamp)));
+    marks.name = 'ground-marks'; marks.renderOrder = -0.6; root.add(marks);
+    // old robot prints, worn soft: a pressed cross with its sun side dark and its far lip bright
+    const n = 32, pd = new Uint8Array(n * n), hp = new Float32Array(n * n), arm = (a, b) => _ss(0.80, 0.62, Math.abs(a)) * _ss(0.36, 0.20, Math.abs(b));
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = (i + 0.5) / n * 2 - 1, v = (j + 0.5) / n * 2 - 1; hp[j * n + i] = -Math.max(arm(u, v), arm(v, u)); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * n + i, sx = (i > 0 && i < n - 1) ? hp[o + 1] - hp[o - 1] : 0; pd[o] = Math.max(34, Math.min(178, 127.5 - sx * 230 + hp[o] * 44)); }
+    const pt = new THREE.DataTexture(pd, n, n, THREE.RedFormat); pt.magFilter = THREE.LinearFilter; pt.minFilter = THREE.LinearMipmapLinearFilter; pt.generateMipmaps = true; pt.needsUpdate = true;
+    const A = [], pg = new THREE.PlaneGeometry(0.29, 0.29); pg.rotateX(-Math.PI / 2);
+    for (const Q of mn_PATHS) for (let pass = 0; pass < 7; pass++) { const side = (R() - 0.5) * 0.9; let foot = 1, carry = R() * 0.4;
+      for (let k = 0; k < Q.length - 1; k++) { const [ax, az] = Q[k], [bx, bz] = Q[k + 1], l = Math.hypot(bx - ax, bz - az), c = (bx - ax) / l, s = (bz - az) / l; let t = carry;
+        for (; t < l; t += 0.42 + R() * 0.05) { foot = -foot; const w = side + 0.28 * Math.sin(t * 0.5 + pass * 2) + foot * 0.16; if (R() < 0.28) continue; A.push(ax + c * t - s * w, az + s * t + c * w); } carry = t - l; } }
+    const im = new THREE.InstancedMesh(pg, new THREE.ShaderMaterial(Object.assign({ uniforms: { t: { value: pt } }, vertexShader: 'varying vec2 q; void main(){ q = uv; vec4 w = instanceMatrix * vec4(position, 1.0); q.y = 1.0 - q.y; gl_Position = projectionMatrix * modelViewMatrix * w; }',
+      fragmentShader: 'uniform sampler2D t; varying vec2 q; void main(){ gl_FragColor = vec4(vec3(texture2D(t, q).r), 1.0); }' }, stamp, { polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), A.length / 2), m4 = new THREE.Matrix4();
+    // each print lies in the plane of the very triangle under it, and is never turned: its light is baked
+    let live = 0; const lay = (x, z) => { const i0 = Math.floor(x / 1.5), j0 = Math.floor(z / 1.5); for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) for (const [a, b, c] of near.get(i + ',' + j) || []) {
+        const ax = P.getX(a), az = P.getZ(a), ux = P.getX(b) - ax, uz = P.getZ(b) - az, vx = P.getX(c) - ax, vz = P.getZ(c) - az, D = ux * vz - vx * uz, s = ((x - ax) * vz - vx * (z - az)) / D, t = (ux * (z - az) - (x - ax) * uz) / D; if (s < 0 || t < 0 || s + t > 1) continue;
+        const y0 = P.getY(a), uy = P.getY(b) - y0, vy = P.getY(c) - y0, gx = (uy * vz - vy * uz) / D, gz = (ux * vy - vx * uy) / D; m4.set(1, 0, 0, x, gx, 1, gz, y0 + s * uy + t * vy + 0.004, 0, 0, 1, z, 0, 0, 0, 1); im.setMatrixAt(live++, m4); return; } };
+    for (let i = 0; i < A.length; i += 2) lay(A[i], A[i + 1]); im.count = live;
+    im.computeBoundingSphere(); im.name = 'old-robot-prints'; im.renderOrder = -0.5; root.add(im);
+  })();
 
   // Outer-zone boulder helper retained for the outer plain.
   function bigRock(x, z, sx, sy, sz, ry, mat, shadow) {

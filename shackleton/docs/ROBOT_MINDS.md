@@ -160,7 +160,7 @@ At most one robot line every 12 s, the same line not repeated within 2 min, and 
    - line of sight
    - remembered places
    - affinity from helping
-3. **Stage 3:**
+3. **Stage 3 (built in v0.27.0, see `BOND.md`; job sites with props are not built):**
    - robot-to-robot moments
    - personal job sites with props
 4. **Stage 4:** story.

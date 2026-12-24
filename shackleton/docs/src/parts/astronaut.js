@@ -69,8 +69,11 @@
           float aR = 1. - abs(sin(aW)); aR = aR * aR * (.35 + .65 * astN(vAst * 6. + 31.));       // sharp creases, soft billows
           float aR2 = .5 + .5 * sin(aS * 13. - aN * 6. + vAst.x * 5.);
           float aFade = 1. - smoothstep(.35, 1.3, fwidth(aW));                        // gone before it can shimmer
-          aHgt = -(aR * .0062 * aAmp * aFade + aR2 * .0095);
-          diffuseColor.rgb *= 1. - .30 * aR * min(aAmp, 1.) * aFade - .10 * aR2;` : ''}
+          // none where the sleeve meets the body: the fold direction turns there, which packed dozens of fine ridges above the shoulder cap
+          float aM = 1. - smoothstep(1.85, 2.0, vAst.y) * smoothstep(.36, .50, abs(vAst.z)) * (1. - smoothstep(.72, .90, abs(vAst.z)));
+          aFade *= aM; aR2 = mix(.5, aR2, aM);
+          aHgt = -(aR * .0074 * aAmp * aFade + aR2 * .0100);
+          diffuseColor.rgb *= 1. - .40 * aR * min(aAmp, 1.) * aFade - .13 * aR2;` : ''}
           // grey dust: thick on the boots, thinning up the shins, a little on the gloves
           float aD = (1. - smoothstep(.10, 1.05, vAst.y + (aN - .5) * .75)) * .82 + .10 * aN;
           aD = max(aD, aA * smoothstep(1.62, 1.95, aS) * (.15 + .5 * aN));
@@ -78,11 +81,14 @@
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.255,.245,.228) * (.8 + .4 * aN), aD);`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           // the chest lamp starts inside his own suit: never let it burn him out beyond full sun
-          reflectedLight.directDiffuse = min(reflectedLight.directDiffuse, diffuseColor.rgb * .70);
+          // v0.27.0: full sun is .67; bend the curve so a turned face or a fold drops away from it and whites stay under clipping
+          vec3 aDc = max(diffuseColor.rgb, vec3(.004)), aDl = reflectedLight.directDiffuse / aDc;
+          float aL0 = max(aDl.r, max(aDl.g, aDl.b)), aL1 = min(aL0, .67) / .67;
+          reflectedLight.directDiffuse *= (aL0 > .001 ? min(1., .67 / aL0) : 1.) * (.50 + .50 * aL1) * .80;
           #if NUM_DIR_LIGHTS > 0
             // where the sun only grazes him the shadow map breaks into dots: fade it out just before that
             float aT = dot(normalize(vNormal), directionalLights[0].direction);
-            reflectedLight.directDiffuse *= 1. - (1. - smoothstep(.02, .24, aT)) * smoothstep(-.20, -.04, aT);
+            reflectedLight.directDiffuse *= 1. - (1. - smoothstep(.05, .36, aT)) * smoothstep(-.20, -.04, aT);
           #endif
           reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(.35));`)
         .replace('#include <opaque_fragment>', `
@@ -145,10 +151,10 @@
       id[i] = key[k];
     }
     const dom = v => { let b = 0, m = -1; for (const k in v.w) if (v.w[k] > m) { m = v.w[k]; b = +k; } return names[b]; };
-    const isHead = V.map(v => /Head$/.test(dom(v)));
+    const isHead = V.map(v => /Head$/.test(dom(v))), isGlove = V.map(v => /Hand/.test(dom(v)));      // v0.27.0: the gloves are rebuilt too
     const cls = i => { const u = U.getX(i), v = U.getY(i); return u > 0.6 ? (v < 0.3 ? 'dark' : v < 0.7 ? 'orange' : 'cloth') : v > 0.39 && v < 0.6 && u > 0.16 ? 'mid' : u > 0.16 && v > 0.71 && v < 0.93 ? 'cloth' : 'rubber'; };
     const F = [];
-    for (let i = 0; i < ix.length; i += 3) { const a = id[ix[i]], b = id[ix[i + 1]], d = id[ix[i + 2]]; if (a === b || b === d || a === d || (isHead[a] && isHead[b] && isHead[d])) continue; F.push([a, b, d, cls(ix[i])]); }
+    for (let i = 0; i < ix.length; i += 3) { const a = id[ix[i]], b = id[ix[i + 1]], d = id[ix[i + 2]]; if (a === b || b === d || a === d || (isHead[a] && isHead[b] && isHead[d]) || (isGlove[a] && isGlove[b] && isGlove[d])) continue; F.push([a, b, d, cls(ix[i])]); }
     const E = {}, nb = V.map(() => new Set()), edge = V.map(() => false);
     const ek = (a, b) => a < b ? a + '_' + b : b + '_' + a;
     for (const f of F) for (let k = 0; k < 3; k++) { const a = f[k], b = f[(k + 1) % 3], e = E[ek(a, b)] = E[ek(a, b)] || { a, b, o: [] }; e.o.push(f[(k + 2) % 3]); nb[a].add(b); nb[b].add(a); }
@@ -370,6 +376,7 @@
     bolt(K.cap(0.055, 0.055, 0.22, 8, 0.015), C.steel, 'metal', torso, 1.56, Math.PI, 0.06); bolt(K.cap(0.06, 0.06, 0.05, 8, 0.01), C.orange, 'paint', torso, 1.60, Math.PI, 0.06);
 
     // ── ARMS ── (modelled on his right, mirrored)
+    const GL = 0x54524d;
     both(m => {
       at = 'RightArm';
       put(ast_plate(arm, 0.585, 0.93, -88 * D, 88 * D, 0.060, { r: 0.25, nt: 3, na: 6, bv: 0.022, wide: u => 1 - 0.18 * u * u }), C.shell, 'paint');
@@ -380,7 +387,27 @@
       put(ast_band(arm, 1.63, [[-0.05, -0.01], [-0.04, 0.040], [0.0, 0.048], [0.035, 0.030], [0.05, -0.01]]), C.steel, 'metal');
       put(ast_band(arm, 1.565, [[-0.018, -0.01], [-0.012, 0.020], [0.012, 0.020], [0.018, -0.01]]), C.orange, 'paint');
       if (!m) put(ast_plate(arm, 1.29, 1.53, -52 * D, 52 * D, 0.040, { r: 0.2, nt: 2, na: 4, bv: 0.015 }), C.shell, 'paint');
-      at = 'RightHand'; put(box(0.17, 0.035, 0.12, 0.014), C.mid, 'paint', [0.11, 2.452, 1.80]);    // knuckle plate
+      // the glove (v0.27.0): gauntlet cuff, soft palm, four jointed fingers with knuckle pads and rubber tips, a two-part thumb
+      at = 'RightHand'; const gx = 0.112, gy = 2.352;
+      put(K.lathe([[0.105, -0.055], [0.150, -0.045], [0.158, -0.012], [0.142, 0.010], [0.130, 0.050], [0.105, 0.060]], 12), C.bone, 'paint', [gx, gy - 0.004, 1.695], [H, 0, 0]);
+      put(K.lathe([[0.146, -0.012], [0.153, -0.006], [0.153, 0.008], [0.146, 0.014]], 12), C.orange, 'paint', [gx, gy - 0.004, 1.715], [H, 0, 0]);
+      put(box(0.270, 0.150, 0.215, 0.045), GL, 'paint', [gx, gy, 1.810]);
+      put(box(0.235, 0.050, 0.120, 0.022), GL, 'paint', [gx + 0.004, gy + 0.040, 1.905], [0.12, 0, 0]);      // knuckle bar
+      put(box(0.190, 0.034, 0.120, 0.014), C.bone, 'paint', [gx, gy + 0.082, 1.800]);                        // plate on the back of the hand
+      put(box(0.110, 0.012, 0.030, 0.004), C.orange, 'paint', [gx, gy + 0.100, 1.800]);
+      put(box(0.200, 0.026, 0.150, 0.012), C.rubber, 'rubber', [gx, gy - 0.074, 1.815]);                     // grip on the palm
+      const FING = [[0.107, 0.043, 0.162, 0.140], [0.036, 0.046, 0.176, 0.155], [-0.035, 0.044, 0.166, 0.145], [-0.102, 0.038, 0.140, 0.120]];   // sideways, radius, first and second length
+      for (const [fx, fr, l1, l2] of FING) {
+        const fz = 1.905, fy = gy + 0.018, k1 = fz + l1;
+        at = 'RightHandIndex1'; put(K.cap(fr, fr * 0.98, l1 + 0.03, 7, 0.014), GL, 'paint', [gx + fx, fy, fz + l1 / 2], [H, 0, 0]);
+        put(box(fr * 1.5, 0.026, l1 * 0.52, 0.009), C.mid, 'paint', [gx + fx, fy + fr * 0.94, fz + l1 * 0.50]);
+        at = 'RightHandIndex2'; put(K.cap(fr * 0.94, fr * 0.72, l2, 7, 0.018), GL, 'paint', [gx + fx, fy, k1 + l2 / 2 + 0.006], [H, 0, 0]);
+        put(box(fr * 1.25, 0.022, l2 * 0.42, 0.007), C.mid, 'paint', [gx + fx, fy + fr * 0.84, k1 + l2 * 0.42]);
+        put(box(fr * 1.25, 0.020, l2 * 0.55, 0.006), C.rubber, 'rubber', [gx + fx, fy - fr * 0.80, k1 + l2 * 0.55]);
+      }
+      { const seg = (p0, p1, r0, r1, fin, hex) => { const v = new THREE.Vector3(...p1).sub(new THREE.Vector3(...p0)), l = v.length(), g = K.cap(r0, r1, l, 7, 0.014); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())); put(g, hex, fin, p0.map((q0, i) => (q0 + p1[i]) / 2)); };
+        at = 'RightHandThumb1'; seg([0.180, 2.300, 1.735], [0.292, 2.226, 1.905], 0.060, 0.050, 'paint', GL);
+        at = 'RightHandThumb2'; seg([0.280, 2.232, 1.885], [0.300, 2.215, 2.035], 0.049, 0.036, 'paint', GL); seg([0.300, 2.200, 1.950], [0.312, 2.196, 2.028], 0.038, 0.032, 'rubber', C.rubber); }
     });
     // wrist pad, left forearm: this is what he types on
     at = 'LeftForeArm';

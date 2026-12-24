@@ -59,7 +59,7 @@
     }
   }
   // Heightfield → RGBA. m = metres across. sun: bake self-shadow; otherwise cavity.
-  function mn_pack(H, N, m, tone, sun) {
+  function mn_pack(H, N, m, tone, sun, hollow) {     // hollow: how fast low ground darkens
     const out = new Uint8Array(N * N * 4), px = m / N, M = N - 1, k = 0.5 / px / MN_SLOPE * 127.5, tan = Math.tan(17 * Math.PI / 180) * px, soft = 1 / (px * 0.55);
     const S = new Float32Array(N);
     for (let y = 0; y < N; y++) {
@@ -71,7 +71,7 @@
         let sx = (r - l) * k, sz = (d - u) * k; sx = sx > 127 ? 127 : sx < -127 ? -127 : sx; sz = sz > 127 ? 127 : sz < -127 ? -127 : sz;
         out[i] = 127.5 + sx; out[i + 1] = 127.5 + sz;
         let t = 127.5 + tone[o + x] * 127.5; out[i + 2] = t > 255 ? 255 : t < 0 ? 0 : t;
-        if (sun) out[i + 3] = S[x] * 255; else { let c = 1 + (H[o + x] - (l + r + u + d) * 0.25) * 60 + Math.min(0, H[o + x]) * 22; out[i + 3] = (c > 1 ? 1 : c < 0.2 ? 0.2 : c) * 255; }
+        if (sun) out[i + 3] = S[x] * 255; else { let c = 1 + (H[o + x] - (l + r + u + d) * 0.25) * (hollow ? 17 : 60) + Math.min(0, H[o + x]) * (hollow || 22); out[i + 3] = (c > 1 ? 1 : c < 0.2 ? 0.2 : c) * 255; }
       }
     }
     return out;
@@ -111,11 +111,32 @@
     [[4, 0.10], [9, 0.12], [31, 0.10], [97, 0.10], [251, 0.12]].forEach(o => mn_octave(tone, N, o[0], o[1], rnd));
     return [mn_pack(H, N, m, tone, false), N];
   }
+  function mn_cragTex() {                             // 8 m of broken rock (v0.27.0): chipped planes, a few long cracks, ledges that catch dust
+    const N = 256, m = 8, T = N / m, rnd = mn_dice(211), H = new Float32Array(N * N), tone = new Float32Array(N * N), W = new Float32Array(N * N), Z = new Float32Array(N * N);
+    mn_octave(W, N, 4, 0.5, rnd); mn_octave(W, N, 13, 0.16, rnd); mn_octave(W, N, 47, 0.045, rnd);      // metres of wander
+    mn_octave(Z, N, 5, 1, rnd);                                                                       // where it is layered, where it is whole
+    // upper envelope of tilted caps: continuous, with straight creases, the way stone chips
+    const caps = (C, tilt, curve, step, amp, tn) => { const S = m / C, cell = []; for (let i = 0; i < C * C; i++) cell.push([rnd(), rnd(), (rnd() - 0.5) * tilt, (rnd() - 0.5) * tilt, rnd() * step, rnd() - 0.5]);
+      for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o++) { const w = W[o] * 0.35, px = x / T + w, py = y / T - w, ci = Math.floor(px / S), cj = Math.floor(py / S); let hi = -9, k = 0;
+        for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) { const c = cell[((j + C) % C) * C + (i + C) % C], dx = px - (i + c[0]) * S, dy = py - (j + c[1]) * S, h = c[4] + c[2] * dx + c[3] * dy - curve * (dx * dx + dy * dy); if (h > hi) { hi = h; k = c[5]; } }
+        H[o] += hi * amp; tone[o] += k * tn; } };
+    caps(5, 0.9, 0.30, 0.25, 0.62, 0.10); caps(13, 0.9, 0.9, 0.09, 0.42, 0.07);
+    for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+      const k = Math.max(0, Math.min(1, Z[o] * 1.6 + 0.15)); if (!k) continue;
+      const v = (y / T + W[o] * 0.9) * 1.25, f = v - Math.floor(v), n = ((Math.floor(v) % 10) + 10) % 10, big = [0.9, 0.3, 0.7, 1, 0.2, 0.8, 0.4, 1, 0.55, 0.25][n];      // 10 beds in 8 m, uneven
+      H[o] += 0.13 * k * big * (f < 0.86 ? f / 0.86 : (1 - f) / 0.14); tone[o] += k * (big - 0.55) * 0.10 - (f < 0.07 ? 0.20 * k * big : 0); }     // each bed leans out, then steps back: a shelf
+    for (let q = 0; q < 4; q++) { let x = rnd() * N, y = rnd() * N, a = rnd() * 6.283, L = (1.2 + 3 * rnd()) * T, w = 0.1 + rnd() * 0.5;            // cracks: long, bent, tapering
+      for (let i = 0; i < L; i++) { a += (rnd() - 0.5) * 0.5; x += Math.cos(a); y += Math.sin(a); const r = w * (1 - i / L) + 0.5, R = Math.ceil(r + 1);
+        for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) { const d = Math.hypot(u, v); if (d > r + 1) continue; const o = ((Math.round(y) + v) & (N - 1)) * N + ((Math.round(x) + u) & (N - 1)); H[o] = Math.min(H[o], H[o] - 0.02); tone[o] = Math.max(-0.45, tone[o] - 0.045); } } }
+    mn_octave(H, N, 29, 0.014, rnd); mn_octave(tone, N, 6, 0.20, rnd); mn_octave(tone, N, 19, 0.13, rnd);
+    let mean = 0; for (let i = 0; i < H.length; i++) mean += H[i]; mean /= H.length; for (let i = 0; i < H.length; i++) H[i] -= mean;
+    return [mn_pack(H, N, m, tone, false, 1.6), N];
+  }
   const mn_maps = (() => {
     const t0 = performance.now(), mk = ([d, N]) => {
       const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; };
-    const o = { near: mk(mn_near()), mid: mk(mn_mid()), rock: mk(mn_rockTex()) };
+    const o = { near: mk(mn_near()), mid: mk(mn_mid()), rock: mk(mn_rockTex()), crag: mk(mn_cragTex()) };
     o.ms = Math.round(performance.now() - t0); return o;
   })();
 
@@ -132,7 +153,7 @@
     const K = (strength == null ? 1 : strength).toFixed(2);
     if (smooth) mat.flatShading = false;
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.mnRock = { value: mn_maps.rock };
+      shader.uniforms.mnRock = { value: mn_maps.rock }; shader.uniforms.mnCrag = { value: mn_maps.crag };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;')
         .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
@@ -142,7 +163,7 @@
             #endif
             vRockPos = (modelMatrix * mnW).xyz; }`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;\nuniform sampler2D mnRock;\nfloat rkDust; vec4 rkA; vec4 rkB;')
+        .replace('#include <common>', '#include <common>\n#ifndef RK_TOP\n#define RK_TOP 1.0\n#endif\nvarying vec3 vRockPos;\nuniform sampler2D mnRock, mnCrag;\nfloat rkDust, rkBank = 0.0; vec4 rkA; vec4 rkB; vec3 rkWn;')
         .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
           {
             vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
@@ -152,28 +173,35 @@
             vec3 tu = abs(ax.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), ax));
             vec3 tv = cross(ax, tu);
             vec2 uvR = vec2(dot(vRockPos, tu), dot(vRockPos, tv)) + ax.xz * 0.37 + ax.y * 0.19;
-            rkA = texture2D(mnRock, uvR * 0.5);
-            rkB = texture2D(mnRock, uvR.yx * 1.37 + 0.31);
-            ${smooth ? 'float upness = (vec4(softN, 0.0) * viewMatrix).y;' : 'float upness = wn.y;'}
-            rkDust = smoothstep(${smooth ? '0.62, 0.94' : '0.50, 0.90'}, upness + (rkA.b - 0.5) * 0.6) * 0.9;
+            rkA = texture2D(mnRock, uvR * 0.5);                          // 2 m: pits and grain
+            rkB = texture2D(mnCrag, uvR * 0.125 + ax.zx * 0.23);         // 8 m: planes, joints, ledges
+            rkWn = wn;
+            vec2 sB = (rkB.rg - 0.5) * 3.2;
+            float shelf = -tv.y * sB.y - tu.y * sB.x;                    // ledges tip up and catch dust
+            ${smooth ? 'float upness = (vec4(softN, 0.0) * viewMatrix).y + min(shelf * 0.40, 0.30);' : 'float upness = wn.y + min(shelf * 0.42, 0.40);'}
+            rkDust = smoothstep(${smooth ? '0.58, 0.94' : '0.50, 0.88'}, upness + (rkA.b - 0.5) * 0.5) * 0.92;
+            /*foot*/
             ${smooth ? 'normal = normalize(mix(faceN, softN, rkDust));' : 'normal = faceN;'}
-            vec2 sA = (rkA.rg - 0.5) * 2.0, sB = (rkB.gr - 0.5) * 2.0;
-            vec2 sl = (sA * 1.5 + sB * 0.85) * (1.0 - 0.75 * rkDust) * ${K};
+            vec2 sA = (rkA.rg - 0.5) * 2.0;
+            float worn = smoothstep(0.34, 0.66, rkB.b);                  // some planes fresh and clean, some old and pocked
+            vec2 sl = (sA * (0.8 + 1.4 * worn) * (1.0 - 0.75 * rkDust * (1.0 - rkBank)) + sB * ${smooth ? '0.75' : '0.62'} * (1.0 - 0.6 * rkDust)) * ${K};
             sl *= mix(0.15, 1.0, smoothstep(-0.30, 0.12, dot(wn, vec3(0.9563, 0.2924, 0.0))));   // no lit crumbs glittering on faces turned from the sun
             normal = normalize(normal - (viewMatrix * vec4(tu * sl.x + tv * sl.y, 0.0)).xyz);
+            if (rkBank > 0.0) normal = normalize(mix(normal, (viewMatrix * vec4(wn.x * 0.12, 1.0, wn.z * 0.12, 0.0)).xyz, rkBank * 0.8));
           }`)
         .replace('#include <lights_fragment_begin>', `
           {
-            float tone = 1.0 + ((rkA.b - 0.5) * 1.3 + (rkB.b - 0.5) * 0.7) * ${K};
-            vec3 bare = diffuseColor.rgb * tone * mix(1.0, rkA.a * rkA.a * rkB.a, ${K});
-            vec3 dust = vec3(0.222, 0.217, 0.213) * (0.82 + 0.36 * rkB.b);
+            float tone = 1.0 + ((rkA.b - 0.5) * 0.9 + (rkB.b - 0.5) * 1.5) * ${K};
+            vec3 bare = diffuseColor.rgb * tone * mix(1.0, rkA.a * rkB.a, ${K});
+            bare *= 1.0 - 0.45 * smoothstep(0.05, 0.75, -rkWn.y);        // undersides see no sky and little ground
+            vec3 dust = vec3(0.222, 0.217, 0.213) * (0.82 + 0.36 * rkA.b) * mix(RK_TOP, 0.92, rkBank);
             diffuseColor.rgb = mix(bare, dust, rkDust * ${K});
             diffuseColor.rgb *= 1.0 - 0.24 * smoothstep(0.38, 0.95, dot(normal, (viewMatrix * vec4(0.9563, 0.2924, 0.0, 0.0)).xyz));   // same shoulder as the soil on faces square to the sun
             material.diffuseColor = diffuseColor.rgb;
           }
           #include <lights_fragment_begin>`);
     };
-    mat.customProgramCacheKey = () => 'lunar-rock-v2-' + K + (smooth ? 's' : '');
+    mat.customProgramCacheKey = () => 'lunar-rock-v3-' + K + (smooth ? 's' : '');
     mat.needsUpdate = true;
     return mat;
   }
@@ -251,10 +279,12 @@
             w1 *= 0.6; w2 *= 0.8; wM = 0.7;                               // clean, bright slopes
           #endif
           vec2 flip = vec2(1.0, -1.0);
-          float dV = length(vViewPosition), wc = 1.0 - smoothstep(2.5, 9.0, dV);
-          vec2 u0 = wp * 0.93, ux = dFdx(u0), uy = dFdy(u0);
-          vec4 n0 = vec4(0.5, 0.5, 0.5, 1.0);
-          if (wc > 0.0) n0 = textureGrad(mnNear, u0 + vec2(0.21, 0.77), ux, uy);   // grit, read only right by the lens
+          vec4 n0 = vec4(0.5, 0.5, 0.5, 1.0); float wc = 0.0;
+          #ifndef MN_WALL
+            wc = 1.0 - smoothstep(1.6, 6.0, length(vViewPosition));
+            vec2 u0 = wp * 1.83, ux = dFdx(u0), uy = dFdy(u0);
+            if (wc > 0.0) n0 = textureGrad(mnNear, u0 + vec2(0.21, 0.77), ux, uy);   // half-millimetre grit, read only right by the lens
+          #endif
           mnSlope = ((n0.rg - 0.5) * wc * 0.8 + (n1.rg - 0.5) * w1 + (n2.rg - 0.5) * flip * w2 + (m1.rg - 0.5) * wM + (m2.rg - 0.5) * flip * 0.8) * ${(2 * MN_SLOPE).toFixed(2)};
           mnLit = mix(1.0, n0.a, wc * 0.7) * mix(1.0, n1.a, w1) * mix(1.0, n2.a, w2) * mix(1.0, m1.a, wM);
           diffuseColor.rgb *= 1.0 + (n0.b - 0.5) * 0.7 * wc + (n1.b - 0.5) * 0.9 * w1 + (n2.b - 0.5) * 0.5 * w2 + (m1.b - 0.5) * 0.42 + (m2.b - 0.5) * 0.5;
@@ -295,9 +325,9 @@
           reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.020, 0.0205, 0.022);   // light thrown back off the sunlit floor
         #endif`);
   };
-  regolith.customProgramCacheKey = () => 'regolith-lunar-v3';
+  regolith.customProgramCacheKey = () => 'regolith-lunar-v4';
   // clone() drops onBeforeCompile and the cache key: always clone through this.
   function mn_dustMat(key, defines) {
     const m = regolith.clone(); m.vertexColors = true; m.defines = Object.assign({}, m.defines, { USE_LUNAR_SURF: '' }, defines);
-    m.onBeforeCompile = regolith.onBeforeCompile; m.customProgramCacheKey = () => 'regolith-lunar-v3-' + key; return m;
+    m.onBeforeCompile = regolith.onBeforeCompile; m.customProgramCacheKey = () => 'regolith-lunar-v4-' + key; return m;
   }

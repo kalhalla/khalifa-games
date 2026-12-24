@@ -27,6 +27,9 @@
       if (inv) { mesh.updateMatrix(); g.applyMatrix4(mesh.matrix.clone().invert()); }
       g.parameters = mesh.geometry.parameters; mesh.geometry = g; mesh.material = m || mat(); mesh.castShadow = mesh.receiveShadow = true; return mesh;
     }
+    // v0.27.0: shadow stand-ins. cast(mesh): one plain box a little smaller than the shape; cast(mesh, false): too small to matter
+    const cast = (m, on) => { if (!m) return; m.castShadow = on !== false; if (on === false) return; const g = m.geometry; g.computeBoundingBox(); const z = g.boundingBox.getSize(new THREE.Vector3()), c = g.boundingBox.getCenter(new THREE.Vector3()), k = (v) => Math.max(v * 0.613, v - 0.0337);
+      ext_castWith(m, new THREE.BoxGeometry(k(z.x), k(z.y), k(z.z)).translate(c.x, c.y, c.z).toNonIndexed().attributes.position.array); };
     const safe = (name, fn) => { try { fn(); } catch (e) { console.warn('[props] ' + name, e); } };   // a prop that fails keeps its old look
 
     // ── torn hull plate, w × h × d, skin on top, ribs below ──
@@ -121,7 +124,7 @@
       b = AK.batch(); const Rk = (g, hex, p, r) => b.add(g, hex, 'paint', p, r);
       Rk(new THREE.BoxGeometry(0.44, 0.34, 0.02), COL.black, [0, 0, -0.052]);
       for (const s of [-1, 1]) { Rk(rb(0.035, 0.34, 0.24), COL.mid, [s * 0.205, 0, 0.065]); Rk(rb(0.44, 0.035, 0.24), COL.mid, [0, s * 0.155, 0.065]);
-        Rk(new THREE.BoxGeometry(0.03, 0.36, 0.02), COL.orange, [s * 0.207, 0, 0.192]); Rk(new THREE.BoxGeometry(0.386, 0.03, 0.02), COL.orange, [0, s * 0.166, 0.192]);
+        Rk(new THREE.BoxGeometry(0.03, 0.36, 0.02), COL.orange, [s * 0.213, 0, 0.192]); Rk(new THREE.BoxGeometry(0.396, 0.03, 0.02), COL.orange, [0, s * 0.166, 0.192]);
         Rk(new THREE.BoxGeometry(0.05, 0.12, 0.02), 0xb07a3a, [s * 0.1, 0, -0.038]); }
       swap(rack, b, mat());
       b = AK.batch();                                                                                  // cable socket, axis Y (turned to face the room by the mesh)
@@ -129,11 +132,28 @@
       for (const k of [0, 1, 2]) b.add(cyl(0.009, 0.009, 0.03, 5), 0xc89a50, 'paint', [Math.cos(k * 2.1) * 0.024, 0.002, Math.sin(k * 2.1) * 0.024]);
       for (const x of [-1, 1]) for (const z of [-1, 1]) ext_bolt(b, [x * 0.08, -0.03, z * 0.08], null, 0.013, COL.grey);
       swap(socket, b, mat());
+      cast(housing); for (const m of [p0, rack, socket]) cast(m, false);
       // lettering reads the right way up for him: the cabinet hangs on its side, so turn each sign a quarter
       const T = [0, 0, H];
       d.add(AK.stencil('O2 STABILISER', { h: 0.044 }), [0.49, 0.43, 0.187], T); d.add(AK.stencil('BATTERY', { h: 0.055 }), [-0.02, 0.43, 0.187], T);
       d.add(AK.stencil('CABLE', { h: 0.05 }), [0.2, 0.5, 0.187], T); d.add(AK.stencil('', { h: 0.06, kind: 'stripes', ratio: 7, color: '#d9a21e', bg: '#1b1b1d' }), [0.0, 0.17, 0.2165], [0, 0, 0]);
       d.add(AK.stencil('O2', { h: 0.1, color: '#d9d6cf' }), [-0.375, 1.0, 0.232], T);
+      // v0.27.0: the side the camera sees. The room's set camera looks at the cabinet end-on, so the
+      // status head stands on top of it and faces the room: a big dial in the red, and one set of lamps
+      // (head, cabinet edge, marks on the deck) that is amber while it needs him and green once it runs.
+      b = AK.batch(); const E = (g, hex, p, r) => b.add(g, hex, 'paint', p, r), y0 = 1.36, zz = 0.02;                 // −x is up, +y faces the room
+      E(AK.rbox(0.5, 0.2, 0.66, 0.03), COL.white, [-0.86, y0, zz]); E(rb(0.4, 0.03, 0.56, 0.01), COL.dark, [-0.86, y0 + 0.102, zz]);
+      for (const z of [-0.18, 0.22]) E(rb(0.12, 0.09, 0.07, 0.01), COL.dark, [-0.58, y0, z]);                       // legs of the head
+      const FC = [0, 0, 0]; E(cyl(0.165, 0.175, 0.035, 14), COL.grey, [-0.86, y0 + 0.13, zz + 0.11], FC); E(cyl(0.145, 0.145, 0.01, 14), 0xd9d2bf, [-0.86, y0 + 0.152, zz + 0.11], FC);
+      for (let k = 0; k < 9; k++) { const a = -2.2 + k * 0.55; E(new THREE.BoxGeometry(0.034, 0.008, 0.013), k < 3 ? COL.red : COL.black, [-0.86 - Math.cos(a) * 0.115, y0 + 0.16, zz + 0.11 - Math.sin(a) * 0.115], [0, a, 0]); }
+      { const a = -1.75; E(new THREE.BoxGeometry(0.11, 0.008, 0.016), COL.red, [-0.86 - Math.cos(a) * 0.05, y0 + 0.166, zz + 0.11 - Math.sin(a) * 0.05], [0, a, 0]); E(cyl(0.02, 0.02, 0.02, 8), COL.black, [-0.86, y0 + 0.166, zz + 0.11]); }
+      // an orange edge and corner straps outline the near end of the cabinet
+      for (const x of [-0.535, 0.535]) E(rb(0.05, 0.05, 0.5, 0.01), COL.orange, [x, 1.5, 0]); for (const z of [-0.235, 0.235]) E(rb(1.1, 0.05, 0.04, 0.01), COL.orange, [0, 1.502, z]);
+      const head = new THREE.Mesh(geoOf(b), mat()); head.receiveShadow = true; head.name = 'prp_stabHead'; unit.add(head);
+      b = AK.batch(); b.add(AK.cap(0.075, 0.085, 0.07, 10, 0.02), 0xffffff, 'glow', [-0.86, y0 + 0.14, zz - 0.2]); b.add(new THREE.BoxGeometry(0.025, 0.012, 0.6), 0xffffff, 'glow', [-1.085, y0 + 0.108, zz]); b.add(new THREE.BoxGeometry(0.9, 0.012, 0.022), 0xffffff, 'glow', [0, 1.532, 0.235]);
+      for (const [u, w, su, sw] of [[0.3, -1.15, 1, 1], [2.1, -1.15, -1, 1], [0.3, 1.25, 1, -1], [2.1, 1.25, -1, -1]]) { b.add(new THREE.BoxGeometry(0.008, 0.42, 0.055), 0xffffff, 'glow', [1.44, u + su * 0.21, w]); b.add(new THREE.BoxGeometry(0.008, 0.055, 0.36), 0xffffff, 'glow', [1.44, u + su * 0.028, w + sw * 0.21]); }
+      const lit = b.build(unit).glow; lit.material = new THREE.MeshBasicMaterial({ color: 0xf09a28, toneMapped: false }); prp_T.stabLit = lit; lit.geometry.deleteAttribute('color'); lit.name = 'prp_stabLamps';
+      d.add(AK.stencil('O2 STAB', { h: 0.052, color: '#e8e2d0' }), [-0.705, y0 + 0.12, zz - 0.175], [-H, 0, H]);
       d.build(unit);
     });
     safe('stab parts', () => {
@@ -143,11 +163,11 @@
       const b = AK.batch();                                                                             // plug: prongs at −Y, ribbed grip, pull ring
       b.add(cyl(0.048, 0.048, 0.05, 8), COL.grey, 'paint', [0, -0.055, 0]); b.add(AK.cap(0.056, 0.062, 0.1, 8, 0.012), COL.orange, 'paint', [0, 0.015, 0]);
       for (const y of [-0.01, 0.03]) b.add(cyl(0.067, 0.067, 0.016, 8), COL.dark, 'paint', [0, y, 0]); b.add(tor(0.035, 0.01, 4, 8), COL.yellow, 'paint', [0, 0.085, 0]);
-      swap(p.plug, b); p.cable.material = new THREE.MeshPhongMaterial({ color: 0x7a3a10, shininess: 10, side: THREE.DoubleSide });
+      swap(p.plug, b); cast(p.battery); for (const m of [p.plateA, p.plateB]) cast(m); cast(p.plug, false); p.cable.material = new THREE.MeshPhongMaterial({ color: 0x7a3a10, shininess: 10, side: THREE.DoubleSide });
       const bl = wreckInterior.beaconLamp, k = AK.batch();                                              // the emergency beacon gets a base and a cage, off the bulkhead
       k.add(cyl(0.12, 0.14, 0.1, 10), COL.dark, 'paint', [-0.1, 0, 0], [0, 0, H]); k.add(cyl(0.085, 0.085, 0.05, 10), COL.yellow, 'paint', [-0.045, 0, 0], [0, 0, H]);
       for (const a of [0, H]) k.add(tor(0.105, 0.009, 4, 8, PI), COL.grey, 'paint', [-0.03, 0, 0], [a, 0, -H]);
-      k.build(bl);
+      k.build(bl, { cast: false });
     });
 
     // ============================================================
@@ -164,12 +184,17 @@
         A(AK.rbox(0.226, 0.226, 0.05, 0.01), COL.white, [0, 0, s * 0.58]);
         for (const y of [-1, 1]) for (const x of [-1, 1]) ext_bolt(b, [x * 0.075, y * 0.11, s * 0.93], [y < 0 ? PI : 0, 0, 0], 0.016, COL.grey);
       }
-      swap(s4.brace, b, mat({ shininess: 20 }));
+      swap(s4.brace, b, mat({ shininess: 20 })); cast(s4.brace);
       const d = AK.decals(); for (const s of [-1, 1]) { d.add(AK.stencil('BRACE', { h: 0.08, color: '#f0ece0' }), [0, s * 0.1115, s * 0.1], [-s * H, 0, -H]); d.add(AK.stencil('', { h: 0.09, kind: 'stripes', ratio: 2 }), [0, s * 0.1115, -0.33], [-s * H, 0, H]); }
       d.build(s4.brace);
+      // v0.27.0: once it is welded into the Flyer two pale clamp rings and three green tell-tales show where it went
+      const k = AK.batch(); for (const s of [-1, 1]) { k.add(AK.rbox(0.27, 0.27, 0.07, 0.02), 0xb9ae98, 'glow', [0, 0, s * 0.42]); k.add(AK.rbox(0.285, 0.285, 0.03, 0.008), 0x3a3c40, 'glow', [0, 0, s * 0.42]); }
+      for (const z of [-0.62, 0, 0.62]) for (const [x, y] of [[0.125, 0], [-0.125, 0], [0, 0.125], [0, -0.125]]) k.add(new THREE.BoxGeometry(x ? 0.03 : 0.05, y ? 0.03 : 0.05, 0.05), 0x5fe08a, 'glow', [x, y, z]);
+      const mark = k.build(s4.brace).glow; mark.visible = false; mark.name = 'prp_braceMark'; prp_T.braceMark = mark;
+      const prev = scene.onBeforeRender; scene.onBeforeRender = function (...a) { if (prev) prev.apply(this, a); if (prp_T.stabLit) prp_T.stabLit.material.color.setHex(wreckInterior.solved ? 0x4ff08a : 0xf09a28); if (mark.visible !== flyerRepair.installed) { mark.visible = flyerRepair.installed; s4.brace.material.emissive.setHex(mark.visible ? 0x2c1204 : 0); } };
       const g = plateGeo(0.85, 0.06, 1.05, { seed: 23, color: COL.bone, tear: 0, curl: 0, stripe: COL.red }), f = AK.batch();
       for (const z of [-0.36, 0.36]) { f.add(rb(0.15, 0.036, 0.09), COL.dark, 'paint', [-0.455, -0.012, z]); f.add(rb(0.03, 0.05, 0.13), COL.grey, 'paint', [-0.522, -0.006, z]); }   // two feet: it stands on these as the prop
-      swap(s4.panel, prp_merge([[g, null], [geoOf(f), null]])); s4.panel.material.side = THREE.DoubleSide;
+      swap(s4.panel, prp_merge([[g, null], [geoOf(f), null]])); s4.panel.material.side = THREE.DoubleSide; cast(s4.panel);
     });
     safe('ram and plate', () => {
       const [pivot, hinge, outer, rod, foot, collar, pin, valve, stem] = braceV2.group.children, [plate, edge, r0, r1, r2] = pivot.children;
@@ -196,7 +221,7 @@
       swap(bent, b, mat({ emissive: 0x181000 }), true);
       // ram: tube (stretched ~0.7 along Y in use), rod with an eye that meets the plate, base, collar
       b = AK.batch(); A(AK.cap(0.105, 0.11, 1.0, 14, 0.02), COL.red, [0, 0, 0]); for (const [y, h] of [[-0.42, 0.1], [0.44, 0.1], [0.1, 0.035]]) A(cyl(0.123, 0.123, h, 14), y === 0.1 ? COL.white : COL.dark, [0, y, 0]);
-      A(rb(0.05, 0.62, 0.05), COL.grey, [0, 0, 0.125]); for (const y of [-0.28, 0.28]) A(rb(0.08, 0.06, 0.07), COL.dark, [0, y, 0.115]); swap(outer, b, mat({ shininess: 30, specular: 0x333333 }));
+      A(rb(0.05, 0.62, 0.05), COL.grey, [0, 0, 0.119]); for (const y of [-0.28, 0.28]) A(rb(0.08, 0.06, 0.05), COL.dark, [0, y, 0.115]); swap(outer, b, mat({ shininess: 30, specular: 0x333333 }));
       b = AK.batch(); A(cyl(0.05, 0.05, 1.0, 10), 0xb4b9c0, [0, 0, 0]); A(AK.cap(0.085, 0.07, 0.13, 10, 0.015), COL.dark, [0, 0.44, 0]); swap(rod, b, mat({ shininess: 70, specular: 0x888888 }));
       b = AK.batch(); A(AK.rbox(0.42, 0.06, 0.42, 0.012), COL.dark, [0, -0.03, 0]); A(AK.rbox(0.3, 0.05, 0.3, 0.012), COL.mid, [0, 0.02, 0]); for (const s of [-1, 1]) { A(rb(0.04, 0.16, 0.2, 0.01), COL.mid, [s * 0.145, 0.1, 0]); for (const t of [-1, 1]) ext_bolt(b, [s * 0.175, 0, t * 0.175], null, 0.024, COL.grey); }
       A(cyl(0.03, 0.03, 0.36, 7), COL.grey, [0, 0.12, 0], [0, 0, H]); swap(foot, b, mat());
@@ -206,6 +231,7 @@
       // hand wheel, axis Z, and its stem with the valve body
       b = AK.batch(); A(tor(0.11, 0.024, 6, 16), COL.blue, [0, 0, 0]); for (const a of [0, H]) A(rb(0.2, 0.028, 0.022), COL.blue, [0, 0, 0], [0, 0, a]); A(cyl(0.035, 0.04, 0.05, 8), COL.grey, [0, 0, 0], [H, 0, 0]); swap(valve, b, mat({ emissive: 0x020a14 }));
       b = AK.batch(); A(cyl(0.022, 0.022, 0.28, 7), COL.grey, [0, 0, 0]); A(rb(0.1, 0.1, 0.1, 0.015), COL.mid, [0, -0.07, 0]); A(cyl(0.05, 0.05, 0.03, 8), COL.dark, [0, 0.0, 0]); swap(stem, b, mat());
+      cast(plate); cast(outer); for (const m of [edge, r0, r1, r2, hinge, good, bent, rod, foot, collar, pin, valve, stem]) cast(m, false);
     });
 
     // ============================================================
@@ -234,13 +260,17 @@
       const grit = new THREE.Color(0x3d3934), hN = (u, w, f, s) => { const x = u * f, z = w * f, i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, h = (p, q) => hash(p, q, 1, s); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
       crystals.forEach((m, i) => {
         const R = ext_dice(400 + i * 31), r = m.geometry.parameters.radius, L = [], S = AK.batch();
-        const core = mn_rocks[(i * 5 + 1) % 12].clone(); core.computeBoundingSphere(); { const o = core.boundingSphere; core.translate(-o.center.x, -o.center.y, -o.center.z); core.scale(r * 1.05 / o.radius, r * 0.95 / o.radius, r * 1.05 / o.radius); }
-        S.add(core, 0xffffff, 'paint');
-        const nq = new THREE.Quaternion(); m.getWorldQuaternion(nq); nq.invert(); const eu = new THREE.Euler(), q2 = new THREE.Quaternion();
-        for (let k = 0; k < 4; k++) { const h = r * (0.9 + R() * 0.75), w = r * (0.17 + R() * 0.17), ta = R() * 6.28, tilt = 0.15 + R() * 0.75;      // blunt six-sided spars, leaning out of the lump, world-up
-          const sg = AK.lathe([[w * 0.75, -h * 0.3], [w, h * 0.1], [w * 0.8, h * 0.66], [w * 0.1, h * (0.8 + R() * 0.2)]], 5 + k % 2);
-          q2.setFromEuler(eu.set(Math.cos(ta) * tilt, R() * 6, Math.sin(ta) * tilt)).premultiply(nq); eu.setFromQuaternion(q2); v.set((R() - 0.5) * r, 0, (R() - 0.5) * r).applyQuaternion(nq); S.add(sg, 0xffffff, 'paint', [v.x, v.y, v.z], [eu.x, eu.y, eu.z]); }
-        const g = geoOf(S), PP = g.attributes.position; for (let k = 0; k < PP.count; k++) { v.fromBufferAttribute(PP, k); const l = v.length(), mx = r * 1.3; if (l > mx) PP.setXYZ(k, v.x * mx / l, v.y * mx / l, v.z * mx / l); }
+        // v0.27.0: no round core. A lump is a sheaf of broken six-sided columns that all lean much the same way, with two flat slabs at the foot
+        const nq = new THREE.Quaternion(); m.getWorldQuaternion(nq); nq.invert(); const eu = new THREE.Euler(), q2 = new THREE.Quaternion(), dir = R() * 6.28, lean = 0.25 + R() * 0.35;
+        const put = (g0, x, y, z, a, b0, c0) => { q2.setFromEuler(eu.set(a, b0, c0, 'YXZ')).premultiply(nq); eu.setFromQuaternion(q2, 'XYZ'); v.set(x, y, z).applyQuaternion(nq); S.add(g0, 0xffffff, 'paint', [v.x, v.y, v.z], [eu.x, eu.y, eu.z]); eu.order = 'XYZ'; };
+        // column: uneven hexagon, sheared top (one cleavage plane), foot buried
+        const col = (w, h) => { const n = 6, P = [], sx = (R() - 0.5) * 1.1, sz = (R() - 0.5) * 1.1, rr = Array.from({ length: n }, () => w * (0.72 + R() * 0.5)), at = (j, y, k) => { const t = j / n * 6.283, x = Math.cos(t) * rr[j % n] * k, z = Math.sin(t) * rr[j % n] * k * 0.8; return [x, y == null ? h * 0.5 + x * sx + z * sz : y, z]; };
+          for (let j = 0; j < n; j++) { const A = at(j, -h * 0.5, 1.12), B = at(j + 1, -h * 0.5, 1.12), D = at(j, null, 0.86), E = at(j + 1, null, 0.86); P.push(...A, ...E, ...B, ...A, ...D, ...E); if (j > 0 && j < n - 1) P.push(...at(0, null, 0.86), ...E, ...D); }
+          const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g0.computeVertexNormals(); return g0; };
+        const n = 7; for (let k = 0; k < n; k++) { const c0 = k === 0, t = dir + k * 2.4, d2 = c0 ? 0 : r * (0.34 + 0.2 * R()), h = r * (c0 ? 2.0 : 1.7 - k * 0.13), w = r * (c0 ? 0.42 : 0.2 + R() * 0.16);
+          put(col(w, h), Math.cos(t) * d2 + Math.cos(dir) * lean * r * 0.2, h * 0.5 - r * 0.92, Math.sin(t) * d2 + Math.sin(dir) * lean * r * 0.2, Math.sin(dir) * lean + (R() - 0.5) * 0.3, R() * 6, -Math.cos(dir) * lean + (R() - 0.5) * 0.3); }
+        for (let k = 0; k < 2; k++) put(col(r * 0.62, r * 0.42), Math.cos(dir + 2 + k * 2) * r * 0.45, -r * 0.62, Math.sin(dir + 2 + k * 2) * r * 0.45, 0.2 + R() * 0.3, R() * 6, 0.2);
+        const g = geoOf(S), PP = g.attributes.position; { let mx = 0; for (let k = 0; k < PP.count; k++) mx = Math.max(mx, v.fromBufferAttribute(PP, k).length()); const q = Math.min(1, r * 1.42 / mx); g.scale(q, q, q); }
         m.updateMatrixWorld(true); g.parameters = m.geometry.parameters; m.geometry = paint(g, m.matrixWorld, i); m.receiveShadow = true; void L;
       });
       // the deposit they stand in: a low bank of frozen dirt whose ragged edge dives under the dust
@@ -321,13 +351,13 @@
     // LOOSE HULL PLATES round the wreck and the Flyer: one mesh, same places
     // ============================================================
     safe('loose plates', () => {
-      const L = [], old = [], up = new THREE.Matrix4(), fl = new THREE.Matrix4().makeRotationX(PI);
+      const L = [], sh = [], old = [], up = new THREE.Matrix4(), fl = new THREE.Matrix4().makeRotationX(PI);
       for (const m of scene.children) { const q = m.isMesh && m.geometry.type === 'BoxGeometry' && m.geometry.parameters, hx = q && m.material.color && m.material.color.getHex();
         if (q && (hx === 0xc8c8cc && q.height >= 0.05 && q.height <= 0.12 || hx === 0x9a9aa0 && q.height === 0.05 && q.width === 0.9)) old.push(m); }
       old.forEach((m, i) => { const q = m.geometry.parameters, R = ext_dice(900 + i * 53), flip = R() < 0.4, w = Math.max(q.width, q.depth), d = Math.min(q.width, q.depth);
         const g = plateGeo(w, Math.max(0.075, q.height), d, { lite: true, seed: 40 + i * 7, tear: w * (0.1 + R() * 0.13), curl: (flip ? -1 : 1) * (0.05 + R() * 0.16), dent: (R() - 0.6) * 0.05, color: [COL.white, COL.bone, 0x8b8880, COL.grey][i % 4], stripe: i % 5 === 2 ? COL.orange : i % 7 === 3 ? 0x26272b : null });
-        m.updateMatrixWorld(true); const M4 = m.matrixWorld.clone(); if (q.depth > q.width) M4.multiply(up.makeRotationY(H)); if (flip) M4.multiply(fl); L.push([g, M4]); });
-      const me = new THREE.Mesh(prp_merge(L), mat({ side: THREE.DoubleSide, shininess: 8 })); me.castShadow = me.receiveShadow = true; me.name = 'prp_loosePlates'; scene.add(me);
+        m.updateMatrixWorld(true); const M4 = m.matrixWorld.clone(); if (q.depth > q.width) M4.multiply(up.makeRotationY(H)); if (flip) M4.multiply(fl); L.push([g, M4]); sh.push(...new THREE.BoxGeometry(w * 0.92, 0.05, d * 0.96).translate(-w * 0.03, 0, 0).toNonIndexed().applyMatrix4(M4).attributes.position.array); });
+      const me = new THREE.Mesh(prp_merge(L), mat({ side: THREE.DoubleSide, shininess: 8 })); ext_castWith(me, sh); me.receiveShadow = true; me.name = 'prp_loosePlates'; scene.add(me);
       for (const m of old) scene.remove(m); prp_T.loose = old.length; prp_T.looseMesh = me;
     });
   })();

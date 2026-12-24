@@ -48,7 +48,7 @@
     for (let i = 0; i < n; i++) { const A = (a0 + (a1 - a0) * i / n) * Math.PI / 180, B = (a0 + (a1 - a0) * (i + 1) / n) * Math.PI / 180;
       for (let k = 0; k < 5; k++) P.push(...at(k, A), ...at(k + 1, A), ...at(k, B), ...at(k, B), ...at(k + 1, A), ...at(k + 1, B)); }
     if (!full) for (const [a, f] of [[a0, 0], [a1, 1]]) { const A = a * Math.PI / 180; for (let k = 1; k < 5; k++) P.push(...at(0, A), ...at(f ? k : k + 1, A), ...at(f ? k + 1 : k, A)); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); g.userData.noCast = a1 - a0 > 20; return g;
   }
 
   // ── plate layout ── shared by the geometry and the paint
@@ -238,6 +238,7 @@
   }
 
   function buildStarshipWreck() {
+    const EXT = Object.assign({}, EXT_SUN, { white: 0x66645d, bone: 0x5a5852, grey: 0x4e5157 });   // bolted-on parts in full sun: down from the shared white, which clipped
     const g = new THREE.Group(), HULL_R = EXT_HR, plates = ext_hullPlates();
     const skin = new THREE.Mesh(ext_buildSkin(plates), new THREE.MeshPhongMaterial({ map: ext_paintHull(plates), vertexColors: true, shininess: 10, specular: 0x141414 }));
     skin.receiveShadow = true; skin.name = 'ext_skin'; g.add(skin);
@@ -253,7 +254,7 @@
       g.add(cast);
     }
 
-    const b = AK.batch(), d = AK.decals(), RAD = Math.PI / 180;
+    const b = ext_batch(2), d = AK.decals(), RAD = Math.PI / 180;
     // ── ring flanges with bolts (y 3.5 and 9.5), nose joint, skirt joint ──
     for (const [y, hh] of [[3.5, 0.07], [9.5, 0.07]]) { b.frame(null);
       b.add(ext_arcBox(2.18, 2.262, y - hh, y + hh, 0, 360, 72, 0.018), EXT.grey, 'metal');
@@ -295,6 +296,13 @@
     b.frame(null);
     ext_onDecal(d, AK.stencil('BATTERY', { h: 0.08 }), 109, 4.02, 0.017, 90); ext_onDecal(d, AK.stencil('LOX FILL', { h: 0.09, color: '#a83a18' }), 251, 6.8, 0.017, -90);
     ext_onDecal(d, AK.stencil('LIFT HERE', { h: 0.09, color: '#a83a18' }), 111, 13.25, 0.017, 90); ext_onDecal(d, AK.stencil('', { h: 0.12, kind: 'arrow', color: '#a83a18' }), 111, 13.62, 0.017, 90);
+
+    // ── the robots' patch ── at their height, beside the airlock: a plate that nearly fits, held by far too many rivets
+    { const R = ext_dice(61), pa = 71, py = 5.0; ext_on(b, pa, py, 0.045); b.add(ext_rb(0.46, 0.36, 0.022, 0.008), 0x8c4a22, 'paint', [0, 0, 0], [0, 0, 0.09]); b.add(ext_rb(0.2, 0.15, 0.022, 0.006), EXT.white, 'paint', [0.17, -0.13, 0.017], [0, 0, -0.22]);
+      const rv = (x, y, z) => ext_bolt(b, [x * 0.996 - y * 0.09, y * 0.996 + x * 0.09, z || 0.011], [Math.PI / 2, 0, 0], 0.0135, EXT.grey);
+      for (let i = 0; i < 9; i++) for (const s of [-1, 1]) rv(-0.2 + i * 0.05 + (R() - 0.5) * 0.014, s * (0.152 + (R() - 0.5) * 0.02)); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) rv(s * 0.202, -0.1 + i * 0.05 + (R() - 0.5) * 0.014);
+      for (let i = 0; i < 7; i++) rv(0.09 + (i % 4) * 0.05 + R() * 0.012, -0.17 + (i >> 2) * 0.085, 0.03);
+      for (let i = 0; i < 3; i++) b.add(new THREE.BoxGeometry(0.008, 0.11 - i * 0.015, 0.004), 0xb9b4a8, 'metal', [-0.12 + i * 0.026, 0.03 - i * 0.01, 0.013], [0, 0, 0.35]); b.frame(null); }
 
     // ── cable raceway along the spine, with clamps and one lost cover ──
     for (const [y0, y1] of [[2.55, 3.4], [3.6, 5.2], [5.24, 6.9], [7.7, 9.4], [9.6, 10.75]]) { ext_on(b, 184, (y0 + y1) / 2, 0.05); b.add(ext_rb(0.36, y1 - y0, 0.13, 0.035), EXT.white, 'paint');
@@ -372,7 +380,7 @@
       bells.push([bg, new THREE.Matrix4().compose(new THREE.Vector3(mx, -0.75, mz), new THREE.Quaternion().setFromEuler(new THREE.Euler(...tilt)), new THREE.Vector3(1, 1, 1))]);
       for (const s of [-0.7, 0.7]) ext_tube(b, [mx + Math.cos(a + s) * 0.5, -0.62, mz + Math.sin(a + s) * 0.5], [mx + Math.cos(a + s) * 0.26, -0.98, mz + Math.sin(a + s) * 0.26], 0.03, EXT.grey, 'metal', { n: 6 });   // gimbal struts
     });
-    const bm = new THREE.Mesh(ext_mergeColoured(bells), new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 30, specular: 0x2a2622, side: THREE.DoubleSide })); bm.castShadow = true; bm.name = 'ext_bells'; g.add(bm);
+    const bm = new THREE.Mesh(ext_mergeColoured(bells), new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 30, specular: 0x2a2622, side: THREE.DoubleSide })); { const L = []; for (const [, m] of bells) { const q = new THREE.CylinderGeometry(0.17, 0.46, 1.0, 9, 1, true).translate(0, -0.5, 0).toNonIndexed().applyMatrix4(m); L.push(...q.attributes.position.array); } ext_castWith(bm, L); } bm.name = 'ext_bells'; g.add(bm);
 
     // ── landing legs ── four, each folding out of a housing. The two on the upper
     // side are intact; the two it fell on are buckled and pushed into the regolith.
@@ -404,7 +412,7 @@
     // ── door leaf dressing ── the hatch is assembled later (see SIDE HATCH), so
     // its extra parts are added once the whole script has run. They ride on the leaf.
     queueMicrotask(() => { try {
-      const leaf = hatchAssembly.leaf, lb = AK.batch(), ld = AK.decals();
+      const leaf = hatchAssembly.leaf, lb = ext_batch(2), ld = AK.decals();
       for (const [y0, y1] of [[6.345, 6.45], [7.65, 7.755]]) lb.add(ext_arcBox(2.255, 2.305, y0, y1, 54, 109.5, 10, 0.015), EXT.grey, 'metal');
       for (const [a0, a1] of [[106.5, 109.5], [70.5, 73.5], [54, 57]]) lb.add(ext_arcBox(2.255, 2.3, 6.45, 7.65, a0, a1, 1, 0.015), EXT.grey, 'metal');
       for (const [y0, y1] of [[6.52, 6.82], [7.28, 7.58]]) lb.add(ext_arcBox(2.255, 2.285, y0, y1, 76, 103.5, 5, 0.014), EXT.mid, 'paint');
