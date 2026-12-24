@@ -1,0 +1,77 @@
+/* ---------- game state ---------- */
+var state='menu',t=0,TIER=0,PAUSED=false,lastR=null;
+/* every extra person adds a fixed weight to the diamond, because a person pulls far harder than the bot they replace. A fixed
+   amount, not a multiple: multiplying makes the big stones impossible before it makes the small ones interesting.
+   Set again whenever someone joins or leaves. */
+var CREWT=[0,0,3,6];
+function people(){var n=1;for(var i=1;i<players.length;i++)if(players[i].remote)n++;return n;}
+function weigh(){D.m=LV.m+CREWT[people()];}
+function setupLevel(){
+  LV=DAILY.on?DAILY.lv:LEVELS[lv];playLv=lv;TIER=LV.tier||0;applySector(LV.sec||0);
+  D.r=LV.r;weigh();D.pos=V(0,-(RR+D.r*0.3));D.vel=V(0,0);D.ang=0.4;D.av=0;D.lock=true;D.pop=false;setSeams();buildCrust();rock.rotation.set(0,rock.rotation.y%6.2832,0);D.fall=0;D.falling=false;D.cap=false;
+  var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
+  SH.hx=0;SH.hz=-LV.sd;SH.x=0;SH.z=-LV.sd;SH.vx=SH.vz=SH.ang=SH.av=0;SH.nat=0;buildShip();shipG.position.set(0,0,SH.z);
+  scatterDebris();hazSetup();
+  for(var q=0;q<inc.length;q++){inc[q].on=false;inc[q].m.visible=false;inc[q].ring.visible=false;inc[q].ln.visible=false;}
+  incT=LV.inc>0?LV.inc*0.9:1e9;
+}
+/* what the menus may call */
+function playLevel(i){DAILY.on=false;lv=int(i,0,LEVELS.length-1);reset();}
+function playDaily(){DAILY.on=true;DAILY.lv=genDaily(dayKey(0));reset();}
+function retry(){if(NET.role!=='client')reset();}
+function nextLevel(){if(NET.role==='client')return;playLevel(Math.min(lv+1,LEVELS.length-1));}
+function isOpen(i){return i<=SAVE.unlocked;}
+function goHome(){if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();}
+/* only a solo game can stop the clock */
+function setPause(on,quiet){
+  on=!!on&&state==='play'&&NET.role==='solo';if(on===PAUSED)return;PAUSED=on;K={};stickV.x=stickV.z=0;
+  if(!quiet){cgPlay(!on);uiPause(on);}
+}
+document.addEventListener('visibilitychange',function(){if(document.hidden)setPause(true);});
+window.addEventListener('blur',function(){setPause(true);});
+window.addEventListener('keydown',function(e){if(e.code==='KeyP')setPause(!PAUSED);});
+function reset(){
+  PAUSED=false;setupLevel();
+  t=0;state='play';hinted=false;swoopT=0;shake=0;slowT=0;
+  for(var i=0;i<players.length;i++){
+    var p=players[i];release(p);
+    p.pos=V(p.sp.x,p.sp.z);p.vel=V(0,0);p.respawn=0;p.g.visible=true;p.distract=0;p.fireCd=0;p.nag=0;p.drill=-1;p.sk=-1;
+  }
+  uiHide();
+  cgPlay(true);sfx('start');sndScene('play',LV.sec||0);
+  try{if(window.kgEvent)window.kgEvent('start',(DAILY.on?'D':'L'+(lv+1))+'-'+NET.role);}catch(_){}
+  coachReset();
+  camYawA=0;camYawM=0;camPitchM=0;
+  if(NET.role==='host')send(goMsg());
+}
+function celebrate(){
+  swoopT=2.8;
+  for(var cf=0;cf<70;cf++){var ca=rnd()*Math.PI*2,cs=3+rnd()*7,cc=[[1,0.84,0.29],[0.43,0.9,1],[1,0.48,0.24]][cf%3];emit(SH.x,2.5,SH.z,Math.cos(ca)*cs,2+rnd()*8,Math.sin(ca)*cs,1.6,cc[0],cc[1],cc[2]);}
+}
+/* the run is over, on the device that runs the physics: tell friends, then settle up */
+function finish(win,msg){
+  if(NET.role==='host')send(win?{t:'end',w:1,tm:Math.round(t*10)/10}:{t:'end',w:0,tm:Math.round(t*10)/10,m:msg});
+  settle(win,msg);
+}
+/* everyone settles their own stars, credits and records, then the menus show the result */
+function settle(win,msg){
+  if(state!=='play')return;
+  cgPlay(false);PAUSED=false;
+  try{if(window.kgEvent)window.kgEvent(win?'win':'lose',(DAILY.on?'D':'L'+(playLv+1))+'-'+NET.role+'-'+Math.round(t));}catch(_){}
+  var tm=Math.round(t*10)/10,n=win?(t<=LV.par?3:(t<=LV.par*1.8?2:1)):0,i=playLv,dy=DAILY.on,
+      old=dy?3:(SAVE.stars[i]|0),first=win&&(dy?!dailyBest():SAVE.unlocked<=i),R;
+  var pay=payFor(win,dy?8:i,n,old,first,!D.lock);
+  R={win:win,msg:msg||'',daily:dy,lv:i,name:LV.n,t:tm,par:LV.par,par2:Math.round(LV.par*1.8),stars:n,oldStars:dy?0:old,best:0,record:false,pay:pay,first:first,last:!dy&&i>=LEVELS.length-1,streak:0,client:NET.role==='client'};
+  SAVE.cr+=pay.total;
+  if(win&&dy){R.record=dailyRecord(LV.seed,tm);R.best=dailyBest();R.streak=dailyStreak();}
+  else if(win){
+    if(n>old)SAVE.stars[i]=n;
+    if(!SAVE.best[i]||tm<SAVE.best[i]){R.record=!!SAVE.best[i];SAVE.best[i]=tm;}
+    R.best=SAVE.best[i];if(SAVE.unlocked<i+1)SAVE.unlocked=i+1;SAVE.tut=1;
+  }
+  persist();R.credits=SAVE.cr;lastR=R;
+  state=win?'won':'lost';
+  if(win){celebrate();sfx('win');try{var S=cgS();if(S&&(n===3||first))S.game.happytime();}catch(_){}}else sfx('lose');
+  sndScene(win?'won':'lost',LV.sec||0);
+  uiResult(R);
+}

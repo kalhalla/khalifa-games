@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Belt Runners</title>
+<style>
+:root{--ink:#e8ecf4;--bg:#05060d;--accent:#ffd54a;--panel:rgba(10,12,24,.9)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+</style>
+</head>
+<body>
+<style>
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;font-size:14px;font-weight:600;pointer-events:none;text-shadow:0 1px 3px #000;z-index:3}
+#hud span{background:rgba(5,6,13,.55);padding:4px 10px;border-radius:999px}
+#toast{position:fixed;top:56px;left:58px;right:58px;text-align:center;font-size:18px;font-weight:700;color:var(--accent);text-shadow:0 2px 4px #000;pointer-events:none;opacity:0;transition:opacity .25s;z-index:3}
+#toast.on{opacity:1}
+#zone{position:fixed;left:0;right:0;top:48px;bottom:0;z-index:1}
+#stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.28);display:none;pointer-events:none;z-index:2}
+#share{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:30;min-height:40px;padding:0 16px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.3);border-radius:999px;background:rgba(5,6,13,.7);color:var(--ink);cursor:pointer}
+#hud{padding-right:92px!important}
+@media(max-height:480px){#lobby .lc{padding:12px 18px}#lobby p{margin:4px 0;font-size:13px}#lobby h1{font-size:20px}#lobby button.mode{padding:9px 12px;margin-top:6px}}
+@media(max-width:480px){#hud{font-size:12px;gap:4px;padding-left:8px!important}#hud span{padding:3px 7px;white-space:nowrap}}
+#lobby{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(5,6,13,.78);padding:16px;box-sizing:border-box;z-index:12}
+#lobby .lc{margin:auto;width:100%;max-width:430px;background:var(--panel);border:1px solid #2a3150;border-radius:16px;padding:22px 22px 18px;box-sizing:border-box}
+#lobby h1{margin:0 0 6px;font-size:26px;line-height:1.15}
+#lobby p{margin:8px 0;font-size:14px;line-height:1.5;color:#c4cbe0}
+html.cg .tag{display:none}
+#lobby .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+#lobby button.mode{display:block;width:100%;margin:10px 0 0;padding:13px 14px;text-align:left;font-size:17px;font-weight:700;border:1px solid #2a3150;border-radius:12px;background:#12172b;color:var(--ink);cursor:pointer}
+#lobby button.mode small{display:block;margin-top:2px;font-size:12.5px;font-weight:500;color:#9aa4c4}
+#lobby button.mode:hover,#lobby button.mode:active{border-color:var(--accent)}
+#lobby button.big{margin-top:12px;width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--accent);color:#1a1400;cursor:pointer}
+#lobby button.ghost{margin-top:8px;width:100%;padding:13px;font-size:14px;font-weight:600;border:1px solid #2a3150;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
+#lobby input{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;font-size:13px;border:1px solid #2a3150;border-radius:10px;background:#0b0f1f;color:var(--ink)}
+#lbSlots div{padding:5px 0;font-size:14px}
+#lbSlots i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+[hidden]{display:none!important}
+#snd{position:fixed;top:calc(54px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:30;width:40px;height:40px;padding:0;font-size:17px;line-height:38px;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:rgba(5,6,13,.7);color:var(--ink);cursor:pointer}
+#coach{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:min(88vw,400px);padding:10px 40px 10px 16px;pointer-events:none;border-radius:14px;background:rgba(5,6,13,.84);border:1px solid rgba(255,207,58,.55);color:#fff;font-size:15px;font-weight:600;text-align:center;line-height:1.35;z-index:9;display:none;animation:cpulse 1.6s ease-in-out infinite}
+#coach button{position:absolute;top:0;right:0;width:36px;height:36px;border:0;background:transparent;color:#fff;font-size:20px;line-height:36px;opacity:.8;pointer-events:auto;cursor:pointer}
+#coach.on{display:block}
+@keyframes cpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,207,58,.35)}50%{box-shadow:0 0 0 8px rgba(255,207,58,0)}}
+#go:disabled{opacity:.5}
+#knob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.38);transform:translate(-50%,-50%)}
+</style>
+<div id="zone"></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="hud"><span id="hTime">Lv 1</span><span id="hDist">To ship: --</span><span id="hRopes">On diamond 0/3</span></div>
+<div id="toast"></div>
+<button id="share" type="button">Share</button>
+<button id="snd" type="button" aria-label="Sound on or off">&#128266;</button>
+<div id="coach"><span id="coachT"></span><button id="coachX" type="button" aria-label="Hide tips">&times;</button></div>
+<div id="lobby"><div class="lc">
+<div class="tag">Prototype v5.0, co-op</div>
+<h1>Belt Runners</h1>
+<div id="lbMain">
+<p>Harpoon a giant diamond, tether it, and haul it into the ship's open port. Gravity is almost nothing, so the rope is everything.</p>
+<button class="mode" id="mSolo">Solo<small>You and two bot miners</small></button>
+<button class="mode" id="mDuo">2-player co-op<small>You, a friend and a bot</small></button>
+<button class="mode" id="mTrio">3-player co-op<small>Three real miners, no bots</small></button>
+</div>
+<div id="lbHost" hidden>
+<p>Send this link to your crew. Anyone who opens it joins your game.</p>
+<input id="lbLink" readonly>
+<button class="big" id="lbShare">Invite a friend</button>
+<div id="lbSlots"></div>
+<p id="lbStat"></p>
+<button class="big" id="lbStart">Start the shift</button>
+<button class="ghost" id="lbDaily" hidden></button>
+<button class="ghost" id="lbBack">Back</button>
+</div>
+<div id="lbJoin" hidden>
+<p>You have been invited to haul a diamond together.</p>
+<p id="lbJoinStat"></p>
+<button class="big" id="lbJoinGo">Join the crew</button>
+<button class="ghost" id="lbJoinSolo">Play solo instead</button>
+</div>
+</div></div>
+
+<style>
+#panel{position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(5,6,13,.62);padding:16px;box-sizing:border-box;z-index:10}
+#card{margin:auto;max-width:430px;background:var(--panel);border:1px solid #2a3150;border-radius:16px;padding:22px 22px 18px}
+#card h1{margin:0 0 6px;font-size:22px;line-height:1.2}
+#card p{margin:8px 0;font-size:14px;line-height:1.5;color:#c4cbe0}
+#card b{color:var(--ink)}
+#card .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+#stars{font-size:18px;letter-spacing:3px;color:var(--accent)}
+#go{margin-top:12px;width:100%;padding:13px;font-size:16px;font-weight:700;border:0;border-radius:12px;background:var(--accent);color:#1a1400}
+#alt{margin-top:8px;width:100%;padding:12px;font-size:14px;font-weight:600;border:1px solid #2a3150;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer}
+</style>
+<div id="panel"><div id="card">
+<div class="tag">Prototype v5.0, co-op</div>
+<h1 id="pTitle">Belt Runners</h1>
+<p id="pBody"></p>
+<p id="stars"></p>
+<p><b>Drag</b> anywhere to thrust (WASD or arrows). <b>Push</b> into a glowing seam to drill. <b>Tap</b> to fire your harpoon (or Space). Tap again to release or re-aim.</p>
+<button id="go">Start</button>
+<button id="alt" type="button" hidden></button>
+</div></div>
+

@@ -1,0 +1,18 @@
+<script>
+/* CrazyGames: only load their SDK when we are served from their domains (or on localhost with ?cg=1 for testing) */
+var CGHOST=/(^|\.)crazygames\.com$/.test(location.hostname)||(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/[?&]cg=1\b/.test(location.search));
+if(CGHOST){document.documentElement.className='cg';document.title='Belt Runners';}
+if(CGHOST)document.write('<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"><\/script>');
+</script>
+<script src="three.min.js"></script>
+<script src="GLTFLoader.js"></script>
+<script src="SkeletonUtils.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var V=function(x,z){return {x:x,z:z}};
+var rnd=Math.random;
+var NET={role:'solo',me:0,ws:null,code:'',max:1,tag:'',hostId:null,joined:false,tries:0,rel:{}};
+var RR=6,RANGE=20,LOST=40,GRAV=1.6,DGRAV=0.5;
+
