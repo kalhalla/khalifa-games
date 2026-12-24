@@ -1,40 +1,44 @@
   // BELT RUNNERS — three miners harpoon a giant cut diamond, heave it out of its asteroid and haul it into the ship's open port.
   // A stray rock cuts one of the ropes on the way. Nothing here weighs anything, so nothing starts or stops in a hurry.
   function buildBelt() {
-    const g = blockBase([[0.45, 0x6d688c], [0.5, 0x545072], [0.9, 0x454160], [1.1, 0x37344e]], false);
+    const g = new THREE.Group();
     const LOOP = 24, TAU = Math.PI * 2, rnd = k => fract(Math.sin(k * 91.7) * 43758.5453), mix = (a, b, u) => a + (b - a) * u, V = (x, y, z) => new THREE.Vector3(x, y, z);
     const span = (t, a, b) => smooth((t - a) / (b - a));
     const ORANGE = 0xe8622a, WHITE = 0xd4d8e4, DARK = 0x2a2d38;
     const meld = (...parts) => { const o = new THREE.Group(); o.add(...parts); bake(o); return o.children[0].geometry; };
 
-    // ---- the ground: a cratered shelf of the same belt, level under the landing pad ----
+    // ---- no ground: a handful of asteroids hanging together. Two are lived on, with their tops cut flat: the yard and the lookout ----
     const SX = 3.1, SY = 3.75, SZ = -1.0;                                    // where the ship holds station
-    const PITS = [[-3.4, 3.9, 1.7], [0.6, 5.2, 0.9], [-5.6, 0.9, 0.9], [-0.9, 1.4, 0.75], [-4.7, -4.6, 1.3], [0.2, -4.9, 1.1], [5.6, 5.6, 0.8], [-1.1, 5.9, 0.55], [-5.9, 5.9, 0.6]];
-    const land = (x, z) => {
-      const flat = Math.max(1 - smooth((Math.hypot(x - SX, z - SZ) - 2.7) / 0.9), 1 - smooth((Math.hypot(x - 4.5, z - 3.7) - 1.5) / 0.7));
-      let h = 0.32 + (noise2(x * 0.7 + 4, z * 0.7 + 9) - 0.4) * 0.5;
-      for (const [cx, cz, r] of PITS) { const u = Math.hypot(x - cx, z - cz) / r; if (u < 1.5) h += u < 1 ? (u * u - 1) * r * 0.34 + 0.12 * r * u * u : 0.12 * r * (1.5 - u) * 2; }
-      return Math.max(0.03, mix(h, 0.3, flat));
+    const boulder = (seed, detail, hex, [sx, sy, sz], flat = 9) => {          // a lumpy, cratered rock about one across; flat: the height its top is cut at
+      const geo = new THREE.IcosahedronGeometry(1, detail), p = geo.attributes.position, n = p.count, cols = new Float32Array(n * 3), c = new THREE.Color(), q = V(0, 0, 0);
+      const pits = Array.from({ length: 9 }, (_, k) => { const y = 1 - 2 * (k + 0.5) / 9, w = Math.sqrt(1 - y * y), a = k * 2.399963 + seed; return [V(Math.cos(a) * w, y, Math.sin(a) * w), 0.24 + rnd(k + seed) * 0.26]; });
+      for (let i = 0; i < n; i++) {
+        q.fromBufferAttribute(p, i).normalize();
+        let d = 1 + Math.sin(q.x * 2.4 + seed) * 0.14 + Math.sin(q.y * 3.3 + q.z * 2 + seed * 2) * 0.11 + Math.sin(q.z * 5.1 + q.x * 4 + seed) * 0.05, sh = 1;
+        for (const [o, r] of pits) { const u = q.angleTo(o) / r; if (u < 1.35) { d += (u < 1 ? (u * u - 1) * r * 0.42 : 0) + Math.max(0, 1 - Math.abs(u - 1.05) / 0.3) * r * 0.1; sh *= u < 1 ? 0.66 + 0.34 * u * u : 1.1; } }
+        q.multiplyScalar(d); q.set(q.x * sx, q.y * sy, q.z * sz);
+        if (q.y > flat) { q.y = flat + (q.y - flat) * 0.05; sh = 1.12; }
+        p.setXYZ(i, q.x, q.y, q.z);
+        c.setHex(hex).multiplyScalar(sh * (0.92 + fract(Math.sin(Math.floor(i / 3) * 12.9898) * 43758.5453) * 0.16)); cols.set([c.r, c.g, c.b], i * 3);
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
+      return geo;
     };
-    const dust = new THREE.Color(), high = new THREE.Color(0xa098b0);
-    landTop(g, { nx: 40, nz: 40, h: land, wall: 0x6d688c, colour: (h, x, z) => dust.set(0x4a4568).lerp(high, smooth((h + (noise2(x * 0.9, z * 0.9) - 0.5) * 0.16) / 0.72)) });
-    const floorAt = (x, z) => 0.7 + land(x, z);
-    scatter(g, 46, 3, (x, z) => Math.hypot(x - SX, z - SZ) > 3 && Math.hypot(x - 4.5, z - 3.7) > 1.6 ? floorAt(x, z) : null, r => { const o = pebble(r > 0.5 ? 0x8a7a68 : 0x5b5568, r * 1.6); return o; });
-    for (const [x, z, r] of [[-6.0, -1.6, 0.55], [-1.7, -5.8, 0.6], [2.3, 5.9, 0.4], [-5.9, 3.1, 0.38], [6.1, -5.7, 0.5]]) g.add(blob(r, 0x7a6c5c, x, floorAt(x, z) + r * 0.3, z, 0.2, 0.4));
+    const stand = (x, y, z, geo) => { const m = new THREE.Mesh(geo, facetMat); m.position.set(x, y, z); g.add(m); };
+    stand(4.5, -0.55, 3.8, boulder(2.2, 7, 0x8d7f93, [2.75, 2.2, 2.35], 1.5));
+    stand(-3.7, -1.6, 3.5, boulder(5.1, 6, 0x927f6a, [1.9, 1.75, 1.7], 1.2));
+    // the rest just drift: one rock, seven sizes, no two turned alike
+    const DRIFT = [[0.5, -0.7, -0.6, 1.25], [-1.2, -2.6, -3.6, 1.7], [6.6, 0.9, -4.2, 1.1], [0.7, -2.3, 3.4, 0.8], [-6.7, 0.7, 0.9, 0.85], [-5.6, 6.9, -4.6, 1.15], [7.4, 5.6, 1.0, 0.6]];
+    const drifters = flock(boulder(8.4, 4, 0x7d7488, [1.15, 0.85, 1]), DRIFT.length);
+    g.add(drifters.mesh);
 
-    // the pad under the ship, and the yard in front of it
-    const pad = grp(SX, 1.0, SZ);
-    pad.add(cyl(2.55, 2.7, 0.14, 24, 0x4a4664, 0, 0.03, 0, 0.05), cyl(2.2, 2.2, 0.03, 24, 0x393650, 0, 0.11, 0, 0.03));
-    for (let k = 0; k < 24; k++) { const a = k / 24 * TAU, m = box(0.5, 0.03, 0.2, k % 2 ? 0xffcf3a : 0x25232f, Math.cos(a) * 2.37, 0.105, Math.sin(a) * 2.37, 0.02); m.rotation.y = -a + Math.PI / 2; pad.add(m); }
-    for (const a of [0.4, 2.5, 4.6]) { const b = box(1.1, 0.03, 0.22, 0xffcf3a, Math.cos(a) * 1.1, 0.13, Math.sin(a) * 1.1, 0.03); b.rotation.y = -a; pad.add(b); }
-    g.add(pad);
     const yard = grp(4.5, 1.0, 3.7, -0.12);
     yard.add(box(2.9, 0.12, 1.9, 0x4a4664, 0, 0.03, 0, 0.05), box(2.7, 0.02, 0.1, 0xffcf3a, 0, 0.1, 0.85, 0));
     for (let k = 0; k < 3; k++) yard.add(cyl(0.3, 0.36, 0.2, 8, DARK, -0.95 + k * 0.72, 0.18, 0.2), cyl(0.2, 0.24, 0.06, 8, 0xffcf3a, -0.95 + k * 0.72, 0.3, 0.2));   // stands for the haul so far
     yard.add(box(0.5, 0.5, 0.5, ORANGE, 1.05, 0.34, -0.45), box(0.42, 0.42, 0.42, WHITE, 1.1, 0.8, -0.42), box(0.46, 0.46, 0.46, 0x5fae8a, 0.45, 0.32, -0.55), box(0.52, 0.05, 0.52, DARK, 1.05, 0.36, -0.45, 0));
     g.add(yard);
-    // a hut with a dish at the back
-    const hut = grp(5.4, floorAt(5.4, -4.9) - 0.05, -4.9, -0.5);
+    // the lookout: a hut with a dish on the lower rock
+    const hut = grp(-3.55, -0.42, 3.35, 0.55);
     hut.add(cyl(0.75, 0.8, 0.6, 8, WHITE, 0, 0.3, 0), cyl(0.35, 0.76, 0.4, 8, ORANGE, 0, 0.8, 0), box(0.4, 0.46, 0.2, DARK, 0, 0.25, 0.7), cyl(0.04, 0.05, 1.9, 5, 0x8a88a0, -0.9, 0.95, -0.2));
     const dish = cyl(0.46, 0.1, 0.2, 10, WHITE, -0.9, 1.95, -0.1); dish.rotation.set(0.9, 0, 0.4); hut.add(dish);
     g.add(hut);
@@ -64,15 +68,15 @@
       geo.setAttribute("color", new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
       rock.add(dyn(new THREE.Mesh(geo, facetMat)));
     }
-    // blue seams: in the rock, and in the craters on the ground
+    // blue seams, in the rock and growing on the lookout
     const gem = new THREE.OctahedronGeometry(1, 0), vein = flock(gem, 9, emis(0x35d8ff, 2.2)), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S1 = V(1, 1, 1), P = V(0, 0, 0), E = new THREE.Euler();
     vein.mesh.userData.noShadow = true;
     for (let k = 0; k < 9; k++) { const y = 1 - 2 * (k + 0.5) / 9, w = Math.sqrt(1 - y * y), a = k * 2.4 + 1.3, r = 0.13 + fract(k * 0.618) * 0.12; vein.mesh.setMatrixAt(k, M.compose(P.set(Math.cos(a) * w * 2.45, y * 1.95, Math.sin(a) * w * 2.2), Q.setFromEuler(E.set(a, k, a * 2)), S1.set(r, r * 1.8, r))); }
     rock.add(vein.mesh);
     g.add(rock);
-    for (const [cx, cz, n] of [[-3.6, 3.7, 5], [-0.9, 1.35, 3], [0.6, 5.1, 3]]) for (let k = 0; k < n; k++) {
+    for (const [cx, cy, cz, n] of [[-4.75, -0.5, 4.1, 5], [-2.6, -0.55, 4.45, 3], [2.75, 0.75, 4.75, 3]]) for (let k = 0; k < n; k++) {
       const a = k * 2.4 + cx, d = k * 0.13, h = 0.34 + rnd(k + cx) * 0.4, m = fMesh(new THREE.CylinderGeometry(0.01, 0.1, h, 5), 0x6fe0ff, 0.35);
-      m.position.set(cx + Math.cos(a) * d, floorAt(cx, cz) + h * 0.4, cz + Math.sin(a) * d); m.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); m.userData.flat = true; g.add(m);
+      m.position.set(cx + Math.cos(a) * d, cy + h * 0.4, cz + Math.sin(a) * d); m.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); m.userData.flat = true; g.add(m);
     }
 
     // ---- the diamonds: a proper cut, table, crown and point. 0 is the one being hauled, 1 the next, then three on their stands ----
@@ -131,12 +135,12 @@
     const inside = glow(0x7dffb0, 4, 5, 2);
     ship.add(inside);
 
-    // ---- pad and yard lamps, and one more on the hut: static, one draw ----
-    const beacons = flock(new THREE.BoxGeometry(0.13, 0.15, 0.13), 20, new THREE.MeshBasicMaterial({ color: 0xffffff })), BC = new THREE.Color();
+    // ---- lamps at the corners of the yard, and one on the lookout: one draw ----
+    const beacons = flock(new THREE.BoxGeometry(0.13, 0.15, 0.13), 5, new THREE.MeshBasicMaterial({ color: 0xffffff })), BC = new THREE.Color();
     beacons.mesh.userData.noShadow = true;
-    for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU; beacons.set(k, SX + Math.cos(a) * 2.62, 1.12, SZ + Math.sin(a) * 2.62, 0, -a); }
-    [[3.05, 2.85], [5.95, 2.6], [3.0, 4.75], [5.95, 4.55]].forEach(([x, z], k) => beacons.set(16 + k, x, 1.16, z));
-    for (let k = 0; k < 20; k++) beacons.mesh.setColorAt(k, BC.set(0xffcf3a));
+    [[3.05, 2.85], [5.95, 2.6], [3.0, 4.75], [5.95, 4.55]].forEach(([x, z], k) => beacons.set(k, x, 1.16, z));
+    beacons.set(4, -4.32, 1.62, 3.7);
+    for (let k = 0; k < 5; k++) beacons.mesh.setColorAt(k, BC.set(0xffcf3a));
     g.add(beacons.mesh);
 
     // ---- the miners ----
@@ -306,6 +310,8 @@
         puffs.done();
 
         // rock on the move
+        DRIFT.forEach(([x, y, z, r], k) => drifters.set(k, x + Math.sin(time * 0.21 + k * 2) * 0.12, y + Math.sin(time * 0.33 + k * 1.7) * 0.16, z, time * 0.05 * (k % 2 ? 1 : -1) + k, time * 0.07 + k * 2.1, k, r));
+        drifters.done();
         for (let k = 0; k < NB; k++) {
           const far = rnd(k + 2), x = (fract(time * (0.012 + 0.008 * far) + rnd(k)) * 2 - 1) * 8.6;
           stones.set(k, x, 5.9 + rnd(k + 5) * 1.9 - x * 0.12 + Math.sin(time * 0.3 + k) * 0.1, -4.4 - far * 2.6 + Math.pow(x / 8.6, 2) * 1.6, time * 0.2 * (rnd(k + 7) - 0.3) + k, time * 0.15 + k, 0, (0.35 + Math.pow(rnd(k + 9), 2) * 1.5) * smooth((8.6 - Math.abs(x)) * 0.8));
@@ -329,7 +335,7 @@
         hands.done();
         cat.position.set(5.75 + Math.sin(time * 0.31) * 0.25, 2.15 + Math.sin(time * 0.52) * 0.22, 3.0 + Math.cos(time * 0.27) * 0.2);
         cat.rotation.set(Math.sin(time * 0.33) * 0.5, time * 0.22, Math.sin(time * 0.41) * 0.6);
-        for (let k = 0; k < 16; k++) beacons.mesh.setColorAt(k, BC.setHex(win ? 0x7dff9a : 0xffcf3a).multiplyScalar(0.45 + 1.1 * Math.pow(0.5 + 0.5 * Math.cos(time * 3 - (k + 0.5) / 16 * TAU * 2), 4)));
+        for (let k = 0; k < 5; k++) beacons.mesh.setColorAt(k, BC.setHex(k > 3 ? 0xff5a4a : win ? 0x7dff9a : 0xffcf3a).multiplyScalar(0.45 + 1.1 * Math.pow(0.5 + 0.5 * Math.cos(time * 3 - k * 1.6), 4)));
         beacons.mesh.instanceColor.needsUpdate = true;
       }
     };
