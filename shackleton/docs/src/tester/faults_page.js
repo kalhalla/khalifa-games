@@ -45,7 +45,7 @@ window.__F = (() => {
     const T = [], c0 = V3(); let ox = null; const a = V3(), b = V3(), c = V3(), e1 = V3(), e2 = V3(), n = V3(), col = new THREE.Color();
     root.traverse(o => { if (!drawn(o) || o.isInstancedMesh || (skip && skip(o))) return; const m = mats(o)[0]; if (mats(o).length > 1 || m.polygonOffset || m.depthWrite === false || m.transparent) return;
       const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.updateWorldMatrix(true, false); if (g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() > 60) return;
-      if (!ox) ox = o.getWorldPosition(V3()); const P = g.attributes.position, C = m.vertexColors && g.attributes.color, I = g.index, N = I ? I.count : P.count, get = o.isSkinnedMesh ? (o.skeleton.update(), (v, i) => o.getVertexPosition(i, v)) : (v, i) => v.fromBufferAttribute(P, i);
+      if (!ox) ox = o.getWorldPosition(V3()); const P = g.attributes.position, C = m.vertexColors && g.attributes.color, I = g.index, N = Math.min(I ? I.count : P.count, g.drawRange.count), get = o.isSkinnedMesh ? (o.skeleton.update(), (v, i) => o.getVertexPosition(i, v)) : (v, i) => v.fromBufferAttribute(P, i);
       for (let k = 0; k + 2 < N; k += 3) { const i = I ? I.getX(k) : k, j = I ? I.getX(k + 1) : k + 1, l = I ? I.getX(k + 2) : k + 2;
         get(a, i).applyMatrix4(o.matrixWorld).sub(ox); get(b, j).applyMatrix4(o.matrixWorld).sub(ox); get(c, l).applyMatrix4(o.matrixWorld).sub(ox);
         n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)); const A = n.length() / 2; if (!(A > 1e-4)) continue; n.multiplyScalar(0.5 / A);

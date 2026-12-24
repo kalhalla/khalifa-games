@@ -11,17 +11,17 @@
   // ============================================================
   const rbt_CFG = {
     // y0 skirt bottom · y1 shell bottom · y2 shell top · w,d half sizes (bottom, top) · zc body centre
-    P: { name: 'P-03', acc: 0x0c4a86, accHi: 0x1c74b8, shell: 0x7b8083, shell2: 0x62676b,
+    P: { name: 'P-03', acc: 0x0c4a86, accHi: 0x1c74b8, shell: 0x696d70, shell2: 0x54585b,
       y0: 0.215, y1: 0.315, y2: 0.900, w: [0.300, 0.218], d: [0.262, 0.178], zc: 0,
       eye: { y: 0.700, x: 0.080, size: 0.076, w: 0.176, h: 0.078, color: 0x92e6f2 },
       sh: [0.300, 0.700, 0.030], el: [0.100, -0.196, 0], wr: [0.080, -0.205, 0],
       hip: [0.182, 0.215, 0.025], La: 0.140, travel: 0.062, pad: 0.078, toe: 0.094, toeW: 0.106 },
-    L: { name: 'L-07', acc: 0xa86a06, accHi: 0xc68a14, shell: 0x867d6b, shell2: 0x6b6557,
+    L: { name: 'L-07', acc: 0xa86a06, accHi: 0xc68a14, shell: 0x726a5b, shell2: 0x5b564a,
       y0: 0.222, y1: 0.342, y2: 0.975, w: [0.284, 0.188], d: [0.236, 0.152], zc: 0,
       eye: { y: 0.775, x: 0.076, size: 0.074, w: 0.164, h: 0.070, color: 0xf6e47a },
       sh: [0.303, 0.740, 0.017], el: [0.100, -0.202, 0.004], wr: [0.112, -0.200, 0],
       hip: [0.196, 0.222, 0.020], La: 0.137, travel: 0.063, pad: 0.084, toe: 0.098, toeW: 0.116 },
-    M: { name: 'M-08', acc: 0x8a170a, accHi: 0xac2a16, shell: 0x857a6d, shell2: 0x6a6259,
+    M: { name: 'M-08', acc: 0x8a170a, accHi: 0xac2a16, shell: 0x71685d, shell2: 0x5a534b,
       y0: 0.262, y1: 0.366, y2: 0.980, w: [0.262, 0.172], d: [0.226, 0.146], zc: 0,
       eye: { y: 0.800, x: 0.068, size: 0.068, w: 0.150, h: 0.068, color: 0xf7f1b8 },
       sh: [0.272, 0.812, 0.010], el: [0.112, -0.232, 0], wr: [0.098, -0.230, 0],
@@ -159,9 +159,9 @@
     const hatch = (S, x, y, hw, hh, door) => { const o = rbt_trap(hw, hw, -hh, hh, 0.014), P = (g, hex, fin, p, r) => S.put(g, hex, fin, [x + (p ? p[0] : 0), y + (p ? p[1] : 0), T + (p ? p[2] : 0)], r);
       P(rbt_slab(o, 0.011, 0.004, rbt_inset(o, 0.013), 0.001), K.dark); P(rbt_slab(rbt_inset(o, 0.018), 0.005, 0.002), door);
       P(AK.rbox(0.034, 0.013, 0.012, 0.004), K.steel, 'metal', [hw * 0.42, hh * 0.1, 0.010]); for (const s of [-1, 1]) P(AK.rbox(0.012, 0.026, 0.012, 0.003), K.mid, 'metal', [-hw + 0.004, s * hh * 0.5, 0.010]); };
-    const louvre = (S, x, y, hw, n, hex) => { const st = 0.021, h = n * st / 2 + 0.008, o = rbt_trap(hw, hw, -h, h, 0.008); S.put(rbt_slab(o, 0.009, 0.003, rbt_inset(o, 0.008), 0.001), hex || K.dark, 'paint', [x, y, T]);
-      S.put(rbt_slab(rbt_inset(o, 0.006), 0.002, 0.0005), K.core, 'paint', [x, y, T]);
-      for (let i = 0; i < n; i++) S.put(AK.rbox(hw * 2 - 0.022, 0.013, 0.004, 0.0015), K.mid, 'metal', [x, y + (i - (n - 1) / 2) * st, T + 0.006], [0.6, 0, 0]); };
+    const louvre = (S, x, y, hw, n, hex) => { const st = 0.021, h = n * st / 2 + 0.008, o = rbt_trap(hw, hw, -h, h, 0.008); S.put(rbt_slab(o, 0.013, 0.003, rbt_inset(o, 0.008), 0.001), hex || K.dark, 'paint', [x, y, T]);
+      S.put(rbt_slab(rbt_inset(o, 0.006), 0.006, 0.0005), K.core, 'paint', [x, y, T]);
+      for (let i = 0; i < n; i++) S.put(AK.rbox(hw * 2 - 0.022, 0.013, 0.004, 0.0015), K.mid, 'metal', [x, y + (i - (n - 1) / 2) * st, T + 0.010], [0.6, 0, 0]); };
     const fx = letter === 'M' ? 0.07 : -0.07;
     hatch(F, fx, hy, hw, hh, c.shell2);
     F.bolts([[-F.hw(0.03) + M + 0.018, 0.032], [F.hw(0.03) - M - 0.018, 0.032], [-F.hw(split) + M + 0.018, split - 0.032], [F.hw(split) - M - 0.018, split - 0.032]]);
@@ -211,13 +211,16 @@
     for (const [bx, bz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.add(bolt, K.steel, 'metal', [bx * (wt - 0.034), y + 0.030, c.zc + bz * (dt - 0.032)]);
     const rail = (z, hw, hgt) => { for (const s of [-1, 1]) { B.add(AK.rbox(0.026, hgt, 0.028, 0.006), K.dark, 'paint', [s * hw * 0.72, y + 0.024 + hgt / 2, z]); }
       const rr = 0.017; B.add(rbt_loft([-hw, -hw + 0.014, hw - 0.014, hw].map((x, i) => { const q = i % 3 ? rr : rr * 0.6; return [[x, -q, -q * 0.4], [x, -q, q * 0.4], [x, -q * 0.4, q], [x, q * 0.4, q], [x, q, q * 0.4], [x, q, -q * 0.4], [x, q * 0.4, -q], [x, -q * 0.4, -q]].map(p => [p[0], p[1] + y + 0.026 + hgt, p[2] + z]); }), [1, 0.1, 1]), c.acc);
-      B.add(AK.rbox(hw * 0.7, 0.037, 0.037, 0.01), K.rubber, 'paint', [0, y + 0.026 + hgt, z]); };
+      B.add(AK.rbox(hw * 0.7, 0.045, 0.045, 0.012), K.rubber, 'paint', [0, y + 0.026 + hgt, z]); };
     const ax = letter === 'P' ? 0.120 : 0.112, az = c.zc - (letter === 'P' ? 0.02 : 0.05), top = 1.150;
     if (letter === 'P') { rail(c.zc + 0.095, 0.150, 0.052); rail(c.zc - 0.105, 0.150, 0.052); } else rail(c.zc + 0.025, letter === 'L' ? 0.142 : 0.128, letter === 'L' ? 0.062 : 0.056);
     B.add(AK.cap(0.018, 0.026, 0.030, 8, 0.004), K.mid, 'metal', [ax, y + 0.046, az]); B.add(rbt_bellows(0.013, 0.034, 3, 8), K.rubber, 'paint', [ax, y + 0.074, az]);
     const ballY = letter === 'P' ? 1.045 : top - 0.021, mTop = letter === 'P' ? top : ballY;
-    B.add(rbt_cyl(0.0055, 0.0075, mTop - y - 0.06, 6), K.mid, 'metal', [ax, (mTop + y + 0.06) / 2, az]);
-    B.add(new THREE.IcosahedronGeometry(0.022, 2), c.accHi, 'metal', [ax, ballY, az]);
+    // v0.27.0: the mast bends at its foot and half way up (robotActs springs it)
+    const a0 = y + 0.080, am = a0 + (mTop - a0) * 0.48, ant = B.joint('ant', body, [ax, a0, az]), ant2 = B.joint('ant2', ant, [0, am - a0, 0]);
+    B.on(ant).add(rbt_cyl(0.0065, 0.0075, am - a0 + 0.020, 6), K.mid, 'metal', [0, (am - a0 - 0.020) / 2, 0]).add(new THREE.SphereGeometry(0.0085, 6, 4), K.steel, 'metal', [0, am - a0, 0]);
+    B.on(ant2).add(rbt_cyl(0.0055, 0.0065, mTop - am, 6), K.mid, 'metal', [0, (mTop - am) / 2, 0]).add(new THREE.IcosahedronGeometry(0.022, 2), c.accHi, 'metal', [0, ballY - am, 0]);
+    B.on(body); body.userData.ant = [ant, ant2];
     // ── each one's own story ──
     if (letter === 'P') {          // the cutter: a spare blade on its back, a rack of bits, gouges in the paint, one borrowed panel
       const bl = [], N = 20; for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, b = (i + 0.7) / N * Math.PI * 2; bl.push([Math.cos(a) * 0.066, Math.sin(a) * 0.066], [Math.cos(b) * 0.076, Math.sin(b) * 0.076]); }
@@ -326,6 +329,8 @@
     const K = rbt_K, fingers = []; B.on(fore, Wr);
     B.add(AK.cap(0.036, 0.036, 0.022, 12, 0.005), c.acc, 'paint', [0, -0.004, 0]); B.add(AK.cap(0.030, 0.030, 0.012, 12, 0.003), K.steel, 'metal', [0, -0.019, 0]);
     const finger = (nm, p, R) => { const f = B.joint(nm, fore, [0, 0, 0]); const m = Wr.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(...p), R, new THREE.Vector3(1, 1, 1))); m.decompose(f.position, f.quaternion, _rS); fingers.push(f); return f; };
+    let tool = null;
+    if (kind === 'drill' || kind === 'saw') { B.add(AK.cap(0.031, 0.027, 0.018, 10, 0.006), K.rubber, 'paint', [0, -0.034, 0], [Math.PI, 0, 0]); tool = B.joint('tool_' + (sx < 0 ? 'L' : 'R'), fore, [0, 0, 0]); Wr.decompose(tool.position, tool.quaternion, _rS); B.on(tool); }
     if (kind === 'drill') {
       B.add(AK.cap(0.038, 0.044, 0.078, 12, 0.008), K.dark, 'paint', [0, -0.064, 0]);
       for (let i = 0; i < 3; i++) B.add(AK.cap(0.0475, 0.0475, 0.008, 12, 0.002), K.steel, 'metal', [0, -0.044 - i * 0.018, 0]);
@@ -375,7 +380,7 @@
         B.add(rbt_loft([[[-0.004, -0.060, -0.010], [0.006, -0.060, -0.010], [0.006, -0.060, 0.010], [-0.004, -0.060, 0.010]], [[-0.010, -0.030, -0.013], [0.010, -0.030, -0.013], [0.010, -0.030, 0.013], [-0.010, -0.030, 0.013]], [[-0.009, 0.004, -0.013], [0.009, 0.004, -0.013], [0.009, 0.004, 0.013], [-0.009, 0.004, 0.013]]], [0.3, 0.3]), c.accHi, 'paint', [o * 0.029, -0.068, 0], [0, 0, -o * 0.38]);
         B.add(AK.rbox(0.006, 0.034, 0.018, 0.002), K.rubber, 'paint', [o * 0.012, -0.090, 0], [0, 0, -o * 0.38]); });
     }
-    return fingers;
+    fingers.tool = tool; return fingers;
   }
 
   const rbt_TOOLS = { P: ['drill', 'saw'], L: ['stump', 'gripper'], M: ['claw', 'claw'] };
@@ -384,7 +389,7 @@
     let model, rig, face;
     try {
       model = new THREE.Group(); model.name = 'robot';
-      const B = rbt_builder(model), D = AK.decals(), glow = [], joints = [], legs = [], pistons = [];
+      const B = rbt_builder(model), D = AK.decals(), glow = [], joints = [], legs = [], pistons = [], arms = [];
       const body = B.joint('body', null, [0, 0, 0]);
       const bind = (node, src) => { if (node && src) joints.push({ node, src, rest: node.quaternion.clone() }); };
       rbt_body(B, body, c, letter, D, glow);
@@ -393,28 +398,32 @@
         const arm = B.joint('arm_' + sd, body, [sx * c.sh[0], c.sh[1], c.sh[2]]), fore = B.joint('forearm_' + sd, arm, [sx * c.el[0], c.el[1], c.el[2]]);
         const Wr = rbt_arm(B, arm, fore, c, sx, kind);
         bind(arm, ud.armPivots[i]); bind(fore, ud.elbowPivots[i]);
-        if (Wr) { const fg = rbt_tool(B, fore, Wr, kind, c, sx), fp = ud.fingerPivots && ud.fingerPivots[i]; if (fp) fg.forEach((f, k) => bind(f, [fp.f1, fp.f2, fp.thumb][k])); }
+        if (Wr) { const fg = rbt_tool(B, fore, Wr, kind, c, sx), fp = ud.fingerPivots && ud.fingerPivots[i]; if (fp) fg.forEach((f, k) => bind(f, [fp.f1, fp.f2, fp.thumb][k]));
+          // v0.27.0: what robotActs needs to reach with this arm. tip = where it touches, in forearm space
+          const tip = new THREE.Vector3(...(kind === 'gripper' ? [0, -0.050, 0.385] : kind === 'claw' ? [0, -0.128, 0] : [0, -0.044, 0])).applyMatrix4(Wr);
+          arms[i] = { arm, fore, kind, sx, el: fore.position.clone(), tip, fg: fg.map(f => ({ node: f, rest: f.quaternion.clone() })), tool: fg.tool, toolP: fg.tool && fg.tool.position.clone(), toolQ: fg.tool && fg.tool.quaternion.clone(), fp }; }
+        else arms[i] = { arm, fore, kind, sx, el: fore.position.clone(), tip: new THREE.Vector3(0, 0, 0), fg: [], tool: null, fp: null };
         // legs: hip → piston → ankle → four hinged toes
         const La = c.La, sY = La * 0.45, leg = B.joint('leg_' + sd, body, [sx * c.hip[0], c.hip[1], c.hip[2]]), shin = B.joint('shin_' + sd, leg, [0, -sY, 0]), foot = B.joint('foot_' + sd, shin, [0, -(La - sY), 0]);
         const SOLE = -0.014, hS = c.hip[1] - La - SOLE, h = 0.044, a0 = Math.atan2(h - (-SOLE) + 0.020, c.toe), len = Math.hypot(h + SOLE + 0.020, c.toe);   // setToes() aims each tip 2 cm under the ground
         const toes = [['xn', -1, 0], ['xp', 1, 0], ['zn', 0, -1], ['zp', 0, 1]].map(([n, x, z]) => { const dir = new THREE.Vector3(x, 0, z);
           return { node: B.joint('toe_' + sd + '_' + n, foot, [x * c.pad, -hS + h, z * c.pad]), dir, len, axis: dir.clone().cross(new THREE.Vector3(0, -1, 0)).normalize() }; });
         rbt_leg(B, leg, shin, foot, toes, c, i, { hS, h, a0 });
-        bind(leg, ud.legPivots[i]); legs.push({ node: leg, y0: leg.position.y });
+        bind(leg, ud.legPivots[i]); legs.push({ node: leg, y0: leg.position.y, rest: leg.position.clone() });
         shin.userData.travel = c.travel;
         pistons.push({ shin, foot, La, y0: shin.position.y, travel: c.travel, toes, src: ud.shinAssemblies && ud.shinAssemblies[i], Lm: La + hS });
       });
       B.build(); D.build(body);
       { const gb = AK.batch(); for (const [g, hex] of glow) gb.add(g, hex, 'glow'); gb.build(body); }
-      rig = { joints, legs, pistons, k: 1 };
-      face = rbt_eyes(body, c);
+      rig = { joints, legs, pistons, k: 1, arms, body, ant: body.userData.ant, c, letter };
+      face = rbt_eyes(body, c); rbt_eyeWrite(face, rbt_E0());
     } catch (err) { console.warn('[robot] ' + letter + ' body failed, keeping the simple one', err); return; }
     // The simple robot's meshes have done their job (its pivots still drive everything): take them out so nothing hidden is updated each frame.
     const old = []; robot.traverse(o => { if (o.isMesh) old.push(o); });
     for (const o of old) { o.removeFromParent(); o.geometry.dispose(); }
     model.position.y = -ud.bodyGroup.position.y;   // bodyGroup rests 0.22 up; the model measures from the ground
     ud.bodyGroup.add(model);
-    face.model = model; ud.face = face; ud.glbRig = rig; ud.glb = model;
+    face.model = model; face.body = rig.body; ud.kids = ud.bodyGroup.children.length; ud.face = face; ud.glbRig = rig; ud.glb = model;
     // v0.18.4: stride from real leg length → cadence that keeps planted feet still at the 0.40 m/s walk
     ud.gaitCadence = THREE.MathUtils.clamp(GAIT_BETA * 0.40 / Math.max(0.05, 2 * rig.pistons[0].La * Math.sin(GAIT_A)), 0.6, 1.8);
     robot.updateMatrixWorld(true);
@@ -425,20 +434,48 @@
   // of the visor's frame that blinks (squashes to a line) and slides
   // inside the visor to look at things.
   // Gestures are a short layer on top of whatever the robot is doing:
-  //   wave · attention (hand up) · tapPoint (tap own chest, turn, point)
+  //   wave · attention (hand up) · tapPoint (tap own chest, turn, point) — posed by robotActs since v0.27.0
   // robotEmote(i, kind, target?) starts one.
   // ============================================================
+  const rbt_EN = 10;
+  // Eye shape, per eye: k size · w width · t top lid down · b bottom lid up (0..1) · s slant (+ outer corner drops, - inner corner drops) · a happy crescent.
+  // Both: g gap · dy height · h heart · p sparkle. All zero = the plain square.
+  const rbt_E0 = () => ({ k: [1, 1], w: [1, 1], t: [0, 0], b: [0, 0], s: [0, 0], a: [0, 0], g: 0, dy: 0, h: 0, p: 0 });
+  function rbt_eyeWrite(f, E) {
+    const e = f.cfg, n = rbt_EN, at = f.eyes[0].mesh.geometry.attributes.position, P = at.array, H = e.size / 2; let o = 0;
+    const mix = (a, b, k) => a + (b - a) * k;
+    const col = (q, u, out) => { const au = Math.abs(u), a = E.a[q], uo = u * (q ? 1 : -1);
+      let t = 1, b = -1;
+      if (a > 0.002) { const ta = 0.62 - 0.80 * u * u; t = mix(t, ta, a); b = mix(b, ta - 0.62, a); }
+      if (E.h > 0.002) { t = mix(t, 0.30 + 0.62 * Math.sqrt(Math.max(0, 1 - (2 * au - 1) * (2 * au - 1))), E.h); b = mix(b, -1.05 + 1.32 * Math.pow(au, 1.15), E.h); }
+      if (E.p > 0.002) { const s = Math.pow(1 - au, 2.4) * 1.35; t = mix(t, s, E.p); b = mix(b, -s, E.p); }
+      const s = E.s[q], tc = 1 - 2 * E.t[q] - (s > 0 ? s * (1 + uo) : -s * (1 - uo)), bc = -1 + 2 * E.b[q];
+      if (t > tc) t = tc; if (b < bc) b = bc;
+      if (t < b + 0.13) { const m = (t + b) / 2; t = m + 0.065; b = m - 0.065; }
+      out[0] = t; out[1] = b; };
+    const A = [0, 0], B = [0, 0];
+    for (let q = 0; q < 2; q++) { const cx = (q ? 1 : -1) * e.x * (1 + E.g), hy = H * E.k[q], hx = hy * E.w[q];
+      for (let l = 0; l < 2; l++) { const z = l ? 0.0100 : 0.0075, kx = l ? 0.94 : 1.12, pad = l ? -0.06 : 0.12;
+        for (let i = 0; i < n; i++) { const u0 = i / n * 2 - 1, u1 = (i + 1) / n * 2 - 1; col(q, u0, A); col(q, u1, B);
+          const x0 = cx + u0 * hx * kx, x1 = cx + u1 * hx * kx, thin = (t, b) => Math.max(-0.4 * (t - b), pad), pa = thin(A[0], A[1]), pb = thin(B[0], B[1]);
+          const a0 = (A[1] - pa) * hy, a1 = (A[0] + pa) * hy, b0 = (B[1] - pb) * hy, b1 = (B[0] + pb) * hy;
+          P[o++] = x0; P[o++] = a0; P[o++] = z; P[o++] = x1; P[o++] = b0; P[o++] = z; P[o++] = x1; P[o++] = b1; P[o++] = z;
+          P[o++] = x0; P[o++] = a0; P[o++] = z; P[o++] = x1; P[o++] = b1; P[o++] = z; P[o++] = x0; P[o++] = a1; P[o++] = z; } } }
+    at.needsUpdate = true;
+  }
   function rbt_eyes(body, c) {
     const e = c.eye, th = Math.atan((c.d[0] - c.d[1]) / (c.y2 - c.y1)), t = (e.y - c.y1) / (c.y2 - c.y1);
     const g = new THREE.Group(); g.name = 'face'; g.position.set(0, e.y, c.zc + c.d[0] + (c.d[1] - c.d[0]) * t); g.rotation.x = -th; body.add(g);
-    // each eye: a dim square with a bright one inside it, so it reads as a lit screen
-    const P = [], C = []; for (const s of [-1, 1]) for (const [k, z, v] of [[1.12, 0.0075, 0.34], [0.94, 0.0100, 1]]) { const h = e.size * k / 2, x = s * e.x;
-      P.push(x - h, -h, z, x + h, -h, z, x + h, h, z, x - h, -h, z, x + h, h, z, x - h, h, z); for (let i = 0; i < 18; i++) C.push(v); }
-    const geo = rbt_geo(P); geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    // each eye: a dim square with a bright one inside it, so it reads as a lit screen.
+    // v0.27.0: each square is a strip of columns, so its lids can move (rbt_eyeWrite)
+    const n = rbt_EN, P = new Float32Array(2 * 2 * n * 6 * 3), C = new Float32Array(P.length);
+    for (let q = 0; q < 4; q++) C.fill(q % 2 ? 1 : 0.34, q * n * 18, (q + 1) * n * 18);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.25);
     const mat = new THREE.MeshBasicMaterial({ color: e.color, vertexColors: true }); mat.toneMapped = false;
     const m = new THREE.Mesh(geo, mat); m.name = 'rbt_eyes'; g.add(m);
     return { group: g, eyes: [{ mesh: m, x0: 0, y0: 0 }], eyeY: e.y, room: { x: e.w - e.x - e.size * 0.56 - 0.010, y: e.h - e.size * 0.56 - 0.008 },
-      blinkT: 1 + e.y * 2.3, blink: 0, look: new THREE.Vector2(), lookGoal: new THREE.Vector2(), glanceT: 0 };
+      cfg: e, E: null, blinkT: 1 + e.y * 2.3, blink: 0, look: new THREE.Vector2(), lookGoal: new THREE.Vector2(), glanceT: 0 };
   }
   for (let i = 0; i < robots.length; i++) upgradeRobotVisual(robots[i], robotConfigs[i].letter);
   const _fv = new THREE.Vector3(), _white = new THREE.Color(1, 1, 1);
@@ -451,10 +488,12 @@
     if (f.blink > 0) { f.blink -= dt; const k = Math.max(0, f.blink) / 0.16; open = 0.1 + 0.9 * Math.abs(k * 2 - 1); }
     // gaze: what the gesture points at > the astronaut nearby > idle glances
     let tgt = null;
-    if (r.emote && r.emote.target) tgt = r.emote.target;
+    const g = robot.userData.gaze;                             // v0.27.0: robotActs says where to look (a gesture, robotActs.look, the way ahead)
+    if (g && g.on) tgt = g.p;
+    else if (r.emote && r.emote.target) tgt = r.emote.target;
     else if (typeof player !== 'undefined' && player.pos && robot.position.distanceTo(player.pos) < 11) tgt = _fv.copy(player.pos).setY(player.pos.y + 1.5);
     if (tgt) {
-      const l = f.model.worldToLocal(_fv.copy(tgt));
+      const l = (f.body || f.model).worldToLocal(_fv.copy(tgt));
       const yaw = Math.atan2(l.x, Math.max(0.05, l.z)), pitch = Math.atan2(l.y - f.eyeY, Math.hypot(l.x, l.z));
       f.lookGoal.set(THREE.MathUtils.clamp(yaw / 0.7, -1, 1), THREE.MathUtils.clamp(pitch / 0.5, -1, 1));
     } else {
@@ -470,8 +509,9 @@
       if (!e.base) e.base = e.mesh.material.color.clone();
       e.mesh.material.color.copy(e.base).lerp(_white, fk * 0.7);
       e.mesh.scale.x = 1 + fk * 0.15;
-      e.mesh.position.x = e.x0 + f.look.x * f.room.x;
-      e.mesh.position.y = e.y0 + f.look.y * f.room.y;
+      const big = f.big || 0;                                   // wide eyes have less room to slide
+      e.mesh.position.x = e.x0 + f.look.x * Math.max(0.004, f.room.x - big);
+      e.mesh.position.y = e.y0 + f.look.y * Math.max(0.002, f.room.y - big);
       e.mesh.scale.y = open * (1 + fk * 0.15);
     }
   }
@@ -479,6 +519,7 @@
   function robotEmote(i, kind, target) {
     const r = robotStates[i]; if (!r || !EMOTE_LEN[kind]) return false;
     if (r.emote) return false;
+    robotActs.emote(i, kind, target);                        // v0.27.0: the acting itself
     r.emote = { kind, t: 0, len: EMOTE_LEN[kind], target: target ? target.clone() : null };
     if (!r.pinned && !r.scripted && r.state !== 'lead' && r.state !== 'escort') { r.state = 'idle'; r.stateTimer = Math.max(r.stateTimer || 0, EMOTE_LEN[kind] + 0.5); }   // v0.22.1: a gesture never breaks a lead or an escort
     return true;
@@ -487,42 +528,9 @@
     const e = r.emote; if (!e) return;
     e.t += dt;
     if (e.t >= e.len) { r.emote = null; return; }
-    const ud = robot.userData, t = e.t;
-    const w = Math.min(1, t / 0.3, (e.len - t) / 0.35);
-    const a = 1, s = 1;                        // right arm (L-07 has no left forearm)
-    let sx = 0, sz = 0, el = 0, sy = 0;
-    if (e.kind === 'wave') { sx = -0.3; sz = s * 2.5; el = 0.6 + 0.45 * Math.sin(t * 9); }
-    else if (e.kind === 'attention') { sx = -2.85; sz = s * 0.25; el = 0.18 * Math.sin(t * 6); }
-    else if (e.kind === 'face') {
-      if (e.target && !r.pinned) {
-        const th = Math.atan2(e.target.x - r.pos.x, e.target.z - r.pos.z);
-        let dH = th - r.heading; while (dH > Math.PI) dH -= Math.PI * 2; while (dH < -Math.PI) dH += Math.PI * 2;
-        r.heading += dH * Math.min(1, dt * 4); robot.rotation.y = r.heading;
-      }
-      return;
+    if (e.target && !r.pinned && (e.kind === 'face' || e.kind === 'point' || (e.kind === 'tapPoint' && e.t >= 1.4))) {
+      const th = Math.atan2(e.target.x - r.pos.x, e.target.z - r.pos.z);
+      let dH = th - r.heading; while (dH > Math.PI) dH -= Math.PI * 2; while (dH < -Math.PI) dH += Math.PI * 2;
+      r.heading += dH * Math.min(1, dt * 4); robot.rotation.y = r.heading;
     }
-    else if (e.kind === 'point') {
-      sx = r.number === 2 ? -0.30 : -1.5; sz = 0; el = 0.05 + 0.06 * Math.sin(t * 5);
-      if (e.target && !r.pinned) {
-        const th = Math.atan2(e.target.x - r.pos.x, e.target.z - r.pos.z);
-        let dH = th - r.heading; while (dH > Math.PI) dH -= Math.PI * 2; while (dH < -Math.PI) dH += Math.PI * 2;
-        r.heading += dH * Math.min(1, dt * 4); robot.rotation.y = r.heading;
-      }
-    }
-    else if (e.kind === 'tapPoint') {
-      if (t < 1.4) { sx = -0.25; sz = -s * 0.10; sy = -s * 1.15; el = -1.45 - 0.30 * Math.max(0, Math.sin(t * 11)); }   // forearm flexed in to tap its own chest (negative = flex)
-      else {
-        sx = r.number === 2 ? -0.30 : -1.5; sz = 0; el = 0.05;   // point (L-07's gripper boom already points forward off a hanging forearm)
-        if (e.target && !r.pinned) {
-          const th = Math.atan2(e.target.x - r.pos.x, e.target.z - r.pos.z);
-          let dH = th - r.heading; while (dH > Math.PI) dH -= Math.PI * 2; while (dH < -Math.PI) dH += Math.PI * 2;
-          r.heading += dH * Math.min(1, dt * 4); robot.rotation.y = r.heading;
-        }
-      }
-    }
-    const L = (cur, goal) => cur + (goal - cur) * w;
-    ud.armPivots[a].rotation.x = L(ud.armPivots[a].rotation.x, sx);
-    ud.armPivots[a].rotation.z = L(ud.armPivots[a].rotation.z, sz);
-    ud.elbowPivots[a].rotation.x = L(ud.elbowPivots[a].rotation.x, el);
-    ud.armPivots[a].rotation.y = sy * w;   // twist only used by gestures; nothing else drives it
   }

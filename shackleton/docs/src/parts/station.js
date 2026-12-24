@@ -73,17 +73,17 @@
     // as one batch. Fixed by other code: statusLight, the pillar's front face
     // at z 0.175 (the live gauge sits on it), the manifold at (0, 1.30, -0.55)
     // and the right bottle's valve neck (hose ends).
-    const b = AK.batch(), d = AK.decals(), G = 0x8fb0a2;   // pale medical-gas green
+    const b = ext_batch(), d = AK.decals(), G = 0x8fb0a2;   // pale medical-gas green
     b.add(ext_rb(1.12, 0.07, 0.1, 0.015), EXT.dark, 'metal', [0, 0.05, -0.33]); b.add(ext_rb(1.12, 0.07, 0.1, 0.015), EXT.dark, 'metal', [0, 0.05, -0.77]);
     for (const x of [-0.5, 0, 0.5]) b.add(ext_rb(0.09, 0.06, 0.52, 0.012), EXT.mid, 'metal', [x, 0.08, -0.55]);
     for (const x of [-0.52, 0.52]) b.add(ext_rb(0.045, 1.28, 0.05, 0.01), EXT.mid, 'metal', [x, 0.68, -0.79]);     // rear posts of the rack
     b.add(ext_rb(1.08, 0.05, 0.05, 0.01), EXT.mid, 'metal', [0, 1.3, -0.8]); b.add(ext_rb(1.08, 0.05, 0.05, 0.01), EXT.mid, 'metal', [0, 0.7, -0.8]);
     for (const [x, h, n] of [[-0.30, 1.55, '1'], [0.30, 1.35, '2']]) {
-      b.add(AK.lathe([[0, 0.1], [0.2, 0.1], [0.25, 0.15], [0.25, h - 0.02], [0.245, h + 0.05], [0.2, h + 0.15], [0.12, h + 0.22], [0.075, h + 0.24], [0.075, h + 0.28]], 14), G, 'metal', [x, 0, -0.55]);
-      b.add(AK.lathe([[0.252, h - 0.16], [0.256, h - 0.15], [0.256, h - 0.05], [0.252, h - 0.04]], 14), EXT.white, 'paint', [x, 0, -0.55]);
-      b.add(AK.lathe([[0.2, 0.1], [0.258, 0.1], [0.258, 0.2], [0.25, 0.21]], 14), EXT.dark, 'paint', [x, 0, -0.55]);     // rubber boot
+      b.add(AK.lathe([[0, 0.1], [0.2, 0.1], [0.25, 0.15], [0.25, h - 0.02], [0.245, h + 0.05], [0.2, h + 0.15], [0.12, h + 0.22], [0.075, h + 0.24], [0.075, h + 0.28]], 24), G, 'cloth', [x, 0, -0.55]);
+      b.add(AK.lathe([[0.252, h - 0.16], [0.256, h - 0.15], [0.256, h - 0.05], [0.252, h - 0.04]], 24), EXT.white, 'paint', [x, 0, -0.55]);
+      b.add(AK.lathe([[0.2, 0.1], [0.258, 0.1], [0.258, 0.2], [0.25, 0.21]], 24), EXT.dark, 'paint', [x, 0, -0.55]);     // rubber boot
       for (const y of [0.5, 0.98]) {                                                                                        // straps with ratchets
-        b.add(AK.lathe([[0.251, y - 0.035], [0.264, y - 0.03], [0.264, y + 0.03], [0.251, y + 0.035]], 14), EXT.orange, 'cloth', [x, 0, -0.55]);
+        b.add(AK.lathe([[0.251, y - 0.035], [0.264, y - 0.03], [0.264, y + 0.03], [0.251, y + 0.035]], 24), EXT.orange, 'cloth', [x, 0, -0.55]);
         b.add(ext_rb(0.09, 0.09, 0.04, 0.012), EXT.grey, 'metal', [x * 0.55, y, -0.325], [0, x > 0 ? -0.5 : 0.5, 0]);
       }
       b.add(AK.cap(0.05, 0.06, 0.13, 8), EXT.grey, 'metal', [x, h + 0.29, -0.55]);                                          // valve
@@ -117,6 +117,28 @@
     // status light: a lamp in a guarded bezel
     b.add(AK.cap(0.085, 0.1, 0.05, 12), EXT.dark, 'metal', [0, 1.115, 0.1]);
     for (const r of [0, Math.PI / 2]) b.add(new THREE.TorusGeometry(0.098, 0.008, 4, 10, Math.PI), EXT.grey, 'metal', [0, 1.14, 0.1], [0, r, 0]);
+    // ── v0.27.0: what the robots left round him ── it is the first thing the player ever sees.
+    // Their lantern on the rack, the foil blanket they laid under him, and a row of small bolts that hold its corner down.
+    const LX = 0.60, LY = 1.42, LZ = -0.24;
+    ext_tube(b, [0.52, 1.3, -0.79], [0.6, 1.62, -0.5], 0.014, EXT.grey, 'metal', { n: 5 }); ext_tube(b, [0.6, 1.62, -0.5], [LX, 1.6, LZ], 0.012, EXT.grey, 'metal', { n: 5 });
+    b.add(new THREE.TorusGeometry(0.05, 0.007, 4, 10, Math.PI), EXT.grey, 'metal', [LX, LY + 0.12, LZ]); b.add(AK.cap(0.045, 0.085, 0.06, 10), EXT.dark, 'metal', [LX, LY + 0.1, LZ]); b.add(AK.cap(0.08, 0.08, 0.04, 10), EXT.dark, 'metal', [LX, LY - 0.1, LZ]);
+    b.add(AK.cap(0.056, 0.062, 0.15, 10, 0.02), AK.C.warm, 'glow', [LX, LY, LZ]); for (let k = 0; k < 4; k++) b.add(new THREE.BoxGeometry(0.009, 0.17, 0.009), EXT.dark, 'metal', [LX + Math.cos(k * 1.571 + 0.4) * 0.072, LY, LZ + Math.sin(k * 1.571 + 0.4) * 0.072]);
+    const gyAt = (x, z) => shackletonScene.getGroundY(REFILL_PANEL_POS.x + x, REFILL_PANEL_POS.z + z) - shackletonScene.getGroundY(REFILL_PANEL_POS.x, REFILL_PANEL_POS.z);
+    { const R = ext_dice(173), nx = 11, nz = 9, X0 = 0.62, Z0 = -1.32, W = 1.75, D = 1.45, H = [];
+      for (let j = 0; j <= nz; j++) { H.push([]); for (let i = 0; i <= nx; i++) { const e = Math.min(i, nx - i, j, nz - j) === 0, x = X0 + W * i / nx + (R() - 0.5) * 0.07 + j * 0.018, z = Z0 + D * j / nz + (R() - 0.5) * 0.07 - i * 0.012; H[j].push([x, gyAt(x, z) + (e ? 0.022 : 0.028 + R() * R() * 0.06), z]); } }
+      const P = [], Q = [], q = (o, a, c, e, f) => o.push(...a, ...c, ...e, ...a, ...e, ...f);
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) q((i * 7 + j * 3) % 11 === 0 ? Q : P, H[j][i], H[j + 1][i], H[j + 1][i + 1], H[j][i + 1]);
+      for (const [T, hex] of [[P, 0x7e5426], [Q, 0xa88040]]) { const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(T, 3)); m.computeVertexNormals(); m.userData.noCast = true; b.add(m, hex, 'metal'); }
+      const c = H[nz][nx], f = [c[0] - 0.38, c[1] + 0.03, c[2] - 0.05], k = [c[0] - 0.05, c[1] + 0.03, c[2] - 0.34], t = [c[0] - 0.36, c[1] + 0.05, c[2] - 0.33], g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute([...f, ...k, ...t], 3)); g2.computeVertexNormals(); g2.userData.noCast = true; b.add(g2, 0x8f969e, 'metal');   // a corner turned back, silver side up
+      for (let i = 0; i < 5; i++) { const x = X0 + 0.55 + i * 0.13, z = Z0 + D + 0.02; b.add(AK.cap(0.036 - i * 0.004, 0.036 - i * 0.004, 0.05, 6), AK.C.steel, 'metal', [x, gyAt(x, z) + 0.045, z]); } }
+    // the lantern's light: painted on, no real lamp. A warm patch on the bottle and a pool on the dust
+    { const P = [], C = [], K = [1.0, 0.56, 0.2], put = (p, k) => { P.push(...p); C.push(K[0] * k, K[1] * k, K[2] * k); };
+      const N = 14, S = 3.4, cx = LX + 0.35, cz = LZ + 0.05, at = (i, j) => { const x = cx + (i / N - 0.5) * S, z = cz + (j / N - 0.5) * S, r = Math.hypot(x - LX, z - LZ), k = Math.max(0, 1 - r / 1.65); return [[x, gyAt(x, z) + 0.02, z], k * k * 0.13]; };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i + 1, j)]; if (q.some(v => v[1] > 0)) for (const v of q) put(...v); }
+      const tk = (a, y) => { const x = 0.3 + Math.cos(a) * 0.256, z = -0.55 + Math.sin(a) * 0.256, r = Math.hypot(x - LX, y - LY, z - LZ), k = Math.max(0, 1 - (r - 0.12) / 0.95); return [[x, y, z], k * k * 0.26]; };
+      for (let j = 0; j < 8; j++) for (let i = 0; i < 12; i++) { const a = -0.9 + i * 0.22, y = 0.5 + j * 0.1, q = [tk(a, y), tk(a + 0.22, y + 0.1), tk(a + 0.22, y), tk(a, y), tk(a, y + 0.1), tk(a + 0.22, y + 0.1)]; if (y < 1.28) for (const v of q) put(...v); }
+      const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); m.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); m.computeVertexNormals();
+      const me = new THREE.Mesh(m, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); me.name = 'ext_lanternPool'; me.renderOrder = 2; me.raycast = () => {}; g.add(me); }
     d.add(AK.stencil('OXYGEN', { h: 0.12, color: '#d8d2c4' }), [0, 0.245, 0.178]);
     d.add(AK.stencil('KHAL', { h: 0.09 }), [0, 0.8, -0.163], [0, Math.PI, 0]);
     b.build(g); d.build(g);
@@ -143,7 +165,7 @@
   // their collider stayed, so he bumped into (and stood on) nothing. Here they
   // are again, as one batch: x 4, 5, 6 at z 6.5, inside the box above.
   {
-    const g = new THREE.Group(), b = AK.batch(), d = AK.decals();
+    const g = new THREE.Group(), b = ext_batch(), d = AK.decals();
     [[3.98, 0.03, EXT.orange, '02 SOLAR'], [5.0, -0.04, AK.C.blue, '03 BATT'], [6.02, 0.02, EXT.red, '04 O2']].forEach(([x, ry, col, label]) =>
       ext_crateInto(b, d, [x, shackletonScene.getGroundY(x, 6.5) + CRATE_SIZE / 2 - 0.02, 6.5], ry, col, label));
     b.build(g, { receive: false }); d.build(g); g.name = 'ext_supplies'; scene.add(g);
