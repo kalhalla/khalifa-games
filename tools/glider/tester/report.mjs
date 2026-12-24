@@ -1,0 +1,7 @@
+import fs from 'fs'; const O = (process.env.SUITE_OUT || new URL('./out', import.meta.url).pathname) + '/', P = ['flight', 'picker', 'land', 'robust', 'same', 'cost']; const n = { PASS: 0, FAIL: 0, UNTESTED: 0 }; let rows = [];
+for (const p of P) { let j = null; try { j = JSON.parse(fs.readFileSync(O + p + '.json')); } catch (e) {} if (!j) { rows.push({ check: '? whole group "' + p + '"', site: 'all', status: 'UNTESTED', note: 'the group did not start' }); continue; } if (!j.done) rows.push({ check: '? group "' + p + '" stopped early', site: 'all', status: 'UNTESTED', note: 'see out/' + p + '.log; its later checks did not run' }); rows.push(...j.rows); }
+rows.sort((a, b) => a.check.localeCompare(b.check, 'en', { numeric: true })); const full = process.argv.includes('-v'), by = new Map();
+for (const r of rows) { n[r.status]++; if (!by.has(r.check)) by.set(r.check, []); by.get(r.check).push(r); }
+for (const [c, rs] of by) { const w = rs.some(r => r.status === 'FAIL') ? 'FAIL' : rs.some(r => r.status === 'UNTESTED') ? 'UNTESTED' : 'PASS', k = rs.filter(r => r.status === 'PASS').length;
+  console.log(w.padEnd(9) + c.padEnd(40) + `${k}/${rs.length}`); for (const r of rs) if (full || r.status !== 'PASS' || /hands-off|2 launch|8 draw cost/.test(c)) console.log('            ' + r.status.padEnd(9) + r.site.padEnd(22) + r.note.slice(0, 420)); }
+console.log(`\n${n.PASS} pass, ${n.FAIL} fail, ${n.UNTESTED} untested`); fs.writeFileSync(O + 'all.json', JSON.stringify(rows, null, 1)); process.exitCode = n.FAIL ? 1 : n.UNTESTED ? 2 : 0;

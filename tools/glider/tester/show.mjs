@@ -1,0 +1,1 @@
+import fs from 'fs'; for (const f of process.argv.slice(2)) { const j = JSON.parse(fs.readFileSync(f)); console.log('==', f, j.done ? 'done' : 'INCOMPLETE', j.secs + ' s'); for (const r of j.rows) console.log(r.status.padEnd(8), (r.check + ' · ' + r.site).padEnd(52), r.note); }
