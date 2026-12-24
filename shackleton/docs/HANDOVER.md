@@ -7,6 +7,7 @@ Last updated 24 Dec 2026, at **v0.27.0** (preview only). **Live is v0.26.0** (me
 - **Repo:** `kalhalla/khalifa-games`, folder `shackleton/`. The game is one file, `index.html` (about 17.5k lines). Alongside it: `lunar-terrain.js`, `o2-panel.js`, `assets/` (robots, music).
 - **Live:** khalifa.games/shackleton, at **v0.26.0** since 24 Dec (merge 9a146f8). Built by Cloudflare Workers Builds from `main`. Branch commits always fail the Workers check; that's normal. Only `main` matters.
 - **Preview:** branch `stage1-pipeline`, built by Vercel: https://khalifa-games-git-stage1-pipeline-khalifa-sabers-projects.vercel.app/shackleton/
+  **Not automatic since about 23 Nov 2026:** the Vercel project lost its GitHub link, so pushes no longer build. After each push, start a preview deployment of the branch by hand (Vercel `create_deployment`, gitSource github, ref `stage1-pipeline`). It needs Khal's Vercel login to open.
 - **URL switches:**
   - `?debug`: `window.__shk(src)` evaluates inside the game closure; `window.__step(n, dt)` advances in fixed steps. Robots show their intention, state and affinity.
   - `?debug&colliders` draws the box colliders.
