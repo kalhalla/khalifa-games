@@ -1,0 +1,1634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Khalifa Games — Three.js games that run in the browser</title>
+
+<meta name="description" content="I build Three.js games that run right in the browser. No installs, no engines, no launchers. Fly a glider, jump a canyon, win the league, walk on the Moon, lead a squad, build a factory on the Moon, run a getaway at dusk, race a flying boat round the pylons, skate a frozen lake, haul cargo across the Moon — just press play." />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Khalifa Games — browser games built with Three.js" />
+<meta property="og:description" content="Twelve worlds, one browser. Glider, Stuntmania '76, Fitba Crazy, Shackleton, Squaddies, MASCON, the MU-S1K groovebox, Sunset City: Getaway, Rosso di Mare, Freya, Belt Runners and Moonflyer — no install, just press play." />
+<meta property="og:url" content="https://khalifa.games/" />
+<meta property="og:image" content="https://khalifa.games/glider/title.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Khalifa Games — browser games built with Three.js" />
+<meta name="twitter:description" content="Twelve worlds, one browser. No install, just press play." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1030'/%3E%3Cpath d='M5 20 L27 8 L17 24 L14.5 17.5 Z' fill='%23ffb84d'/%3E%3C/svg%3E" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --sky-hi:  #070a1e;
+    --sky-lo:  #221244;
+    --ink:     #f3f0e8;
+    --muted:   #9aa3c7;
+    --amber:   #ffb84d;
+    --line:    rgba(154,163,199,0.22);
+    --panelbg: rgba(9,12,32,0.82);
+    --c-glider: #7fd4ff;
+    --c-stunt:  #ff8a3d;
+    --c-fitba:  #59e07a;
+    --c-moon:   #b9c4d6;
+    --c-grunt:  #d9c86a;
+    --c-mascon: #f0a35e;
+    --c-mus1k:  #ff4f9e;
+    --c-sunset: #b48cff;
+    --c-ice:    #5fe0d0;
+    --c-belt:   #ffcf3a;
+    --c-moonflyer: #8fa0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font-family: "Space Grotesk", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    background:
+      radial-gradient(900px 480px at 78% 108%, rgba(255,184,77,0.14), transparent 60%),
+      linear-gradient(180deg, var(--sky-hi) 0%, #10123a 55%, var(--sky-lo) 100%);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  button { font-family: inherit; }
+
+  /* ---------- three.js canvas ---------- */
+  #scene {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+  #scene.dragging { cursor: grabbing; }
+  body:not(.webgl) #scene { display: none; }
+
+  /* ---------- HUD ---------- */
+  #hud { display: none; }
+  body.webgl #hud { display: block; }
+
+  .hud-top {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px clamp(16px, 3vw, 28px);
+    pointer-events: none;
+  }
+  .brand {
+    pointer-events: auto;
+    display: inline-flex; align-items: baseline; gap: 10px;
+    text-decoration: none;
+  }
+  .brand .word {
+    font-family: "Bungee", sans-serif;
+    font-size: 17px; letter-spacing: 0.05em;
+    color: var(--ink);
+    text-shadow: 0 2px 18px rgba(0,0,0,0.6);
+  }
+  .brand .word em { font-style: normal; color: var(--amber); }
+  .hud-top .dm {
+    pointer-events: auto;
+    font-family: "Space Mono", monospace; font-size: 12px; font-weight: 700;
+    letter-spacing: 0.1em; text-decoration: none;
+    color: var(--ink);
+    border: 1.5px solid var(--line); border-radius: 4px;
+    padding: 9px 14px;
+    background: rgba(7,10,30,0.55);
+    backdrop-filter: blur(6px);
+    transition: border-color .15s ease, transform .12s ease;
+  }
+  .hud-top .dm:hover { border-color: var(--amber); transform: translateY(-1px); }
+
+  /* intro card: beside the planetoid on a wide screen, above it on a tall one — never on top of it */
+  #intro {
+    position: fixed; z-index: 15;
+    left: clamp(20px, 4vw, 64px); top: 44%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    transition: opacity .5s ease, transform .5s ease;
+    width: 27vw;
+  }
+  #intro.gone { opacity: 0; transform: translateY(-58%); }
+  #intro h1 {
+    font-family: "Bungee", sans-serif; font-weight: 400;
+    font-size: clamp(22px, 3.7vw, 60px);
+    line-height: 1.02; margin: 0 0 14px;
+    letter-spacing: 0.01em;
+    text-shadow: 0 4px 30px rgba(0,0,0,0.75);
+  }
+  #intro h1 em { font-style: normal; color: var(--amber); }
+  #intro p {
+    margin: 0; color: #cfd6ef;
+    font-size: clamp(14px, 1.8vw, 17px);
+    text-shadow: 0 2px 14px rgba(0,0,0,0.7);
+  }
+  #intro .press {
+    display: inline-block; margin-top: 22px;
+    font-family: "Space Mono", monospace; font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.22em; color: var(--amber);
+    animation: pressblink 1.4s steps(1) infinite;
+  }
+  @media (max-aspect-ratio: 1/1) {
+    #intro { left: 16px; right: 16px; width: auto; top: calc(72px + env(safe-area-inset-top)); transform: none; text-align: center; }
+    #intro.gone { transform: translateY(-14px); }
+    #intro h1 { font-size: clamp(24px, 7.6vw, 54px); margin-bottom: 8px; }
+    #intro p { font-size: clamp(12.5px, 3.6vw, 17px); }
+    #intro p br, #intro .more { display: none; }
+    #intro .press { margin-top: 10px; font-size: 11px; letter-spacing: 0.14em; }
+  }
+  @media (max-height: 480px) {
+    #intro p { display: none; }
+    #intro { top: 40%; }
+    #intro h1 { font-size: clamp(18px, 3.2vw, 30px); margin: 0; }
+    #intro .press { font-size: 10px; letter-spacing: 0.08em; margin-top: 10px; }
+    #selector { gap: 0 4px; padding: 4px; }
+    #selector button { padding: 6px 8px; font-size: 10px; letter-spacing: 0.03em; }
+    body.visiting #selector { visibility: hidden; }
+    body.visiting #panel { bottom: max(12px, env(safe-area-inset-bottom)); }
+  }
+  @keyframes pressblink { 0%,60% { opacity: 1; } 60.01%,100% { opacity: 0.15; } }
+
+  /* island name tags (projected into the scene) */
+  .tag {
+    position: fixed; z-index: 12;
+    transform: translate(-50%, 12px);
+    font-family: "Space Mono", monospace; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--ink);
+    background: rgba(7,10,30,0.62);
+    border: 1.5px solid var(--tagc, var(--line));
+    border-radius: 4px;
+    padding: 5px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    backdrop-filter: blur(4px);
+    transition: background .15s ease;
+  }
+  .tag::after {
+    content: ""; position: absolute; left: 50%; bottom: 100%;
+    width: 1.5px; height: 10px; background: var(--tagc, var(--line));
+  }
+  .tag:hover, .tag.active { background: rgba(20,26,60,0.9); }
+  .tag .dot { color: var(--tagc, var(--amber)); margin-right: 7px; }
+  .tag::before { content: ""; position: absolute; inset: -10px -4px; }   /* a thumb-sized target round a small label */
+  .tag.hidden { display: none; }
+  @media (max-width: 720px) { .tag { font-size: 10px; padding: 3px 8px; letter-spacing: 0.06em; } .tag .dot { margin-right: 5px; } }
+
+  /* previous / next world, while visiting one */
+  .step {
+    position: fixed; z-index: 22; top: 44%; transform: translateY(-50%);
+    width: 44px; height: 56px; display: none; align-items: center; justify-content: center;
+    font: 700 22px/1 "Space Mono", monospace; color: var(--ink);
+    background: rgba(7,10,30,0.5); border: 1.5px solid var(--line); border-radius: 6px; cursor: pointer;
+  }
+  .step:hover { border-color: var(--amber); }
+  .step:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  #prev { left: max(10px, env(safe-area-inset-left)); } #next { right: max(10px, env(safe-area-inset-right)); }
+  body.visiting .step { display: flex; }
+
+  /* world selector */
+  #selector {
+    position: fixed; z-index: 20;
+    left: 50%; bottom: max(16px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+    padding: 8px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: rgba(7,10,30,0.6);
+    backdrop-filter: blur(8px);
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
+  #selector button {
+    font-family: "Space Mono", monospace; font-size: 11.5px; font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    background: transparent; border: 1.5px solid transparent; border-radius: 5px;
+    padding: 8px 12px; cursor: pointer;
+    transition: color .15s ease, border-color .15s ease;
+  }
+  #selector button .dot { color: var(--bc, var(--amber)); margin-right: 6px; }
+  #selector button:hover { color: var(--ink); }
+  #selector button.active { color: var(--ink); border-color: var(--bc, var(--line)); }
+  #selector button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  /* controls hint */
+  #hint {
+    position: fixed; z-index: 18;
+    left: clamp(16px, 3vw, 28px); bottom: max(22px, env(safe-area-inset-bottom));
+    font-family: "Space Mono", monospace; font-size: 11px;
+    letter-spacing: 0.06em; color: var(--muted);
+    text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    pointer-events: none;
+  }
+  @media (max-width: 900px) { #hint { display: none; } }
+
+  /* game info strip — slim bar above the selector */
+  #panel {
+    position: fixed; z-index: 25;
+    left: 50%; bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--selh, 60px) + 10px);
+    transform: translate(-50%, 14px);
+    display: flex; align-items: center; gap: 16px;
+    width: max-content;
+    max-width: min(880px, calc(100vw - 24px));
+    padding: 12px 14px 12px 20px;
+    background: var(--panelbg);
+    border: 1px solid var(--pc, var(--line));
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 18px 50px rgba(0,0,0,0.5);
+    opacity: 0; pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease;
+  }
+  #panel.open { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+  #panel h2 {
+    font-family: "Bungee", sans-serif; font-weight: 400;
+    font-size: 18px; margin: 0; letter-spacing: 0.02em;
+    color: var(--pc, var(--ink));
+    white-space: nowrap;
+  }
+  #panel p { margin: 0; color: #d3d9ef; font-size: 13.5px; line-height: 1.45; flex: 1; min-width: 0; }
+  .btn-play {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font-family: "Bungee", sans-serif; font-size: 14px; letter-spacing: 0.04em;
+    text-decoration: none; color: #131022;
+    background: var(--pc, var(--amber));
+    border: none; border-radius: 6px;
+    padding: 11px 20px;
+    white-space: nowrap;
+    transition: transform .12s ease, box-shadow .15s ease;
+  }
+  .btn-play:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+  .btn-back {
+    font-family: "Space Mono", monospace; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.08em; color: var(--muted);
+    background: transparent; border: 1.5px solid var(--line); border-radius: 6px;
+    padding: 11px 12px; cursor: pointer;
+    white-space: nowrap;
+    transition: color .15s ease, border-color .15s ease;
+  }
+  .btn-back:hover { color: var(--ink); border-color: var(--muted); }
+  @media (max-width: 720px) {
+    #panel { flex-wrap: wrap; gap: 10px 14px; padding: 14px 16px; width: auto; left: 12px; right: 12px; transform: translateY(14px); }
+    #panel.open { transform: translateY(0); }
+    #panel p { flex-basis: 100%; order: 3; }
+    #panel h2 { font-size: clamp(13px, 4vw, 17px); flex: 1; min-width: 0; white-space: normal; line-height: 1.1; }
+    #panel .btn-play { padding: 11px 14px; font-size: 13px; }
+    #panel .btn-back { padding: 11px 10px; }
+    #selector { gap: 2px 4px; padding: 6px; }
+    #selector button { padding: 8px 9px; font-size: 11px; letter-spacing: 0.04em; }
+    #panel .btn-play { margin-left: auto; }
+    #panel { bottom: max(16px, env(safe-area-inset-bottom)); }
+    .step { top: auto; bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--panelh, 150px) + 8px); transform: none; height: 44px; }
+    body.visiting #selector { opacity: 0; pointer-events: none; visibility: hidden; }
+  }
+
+  #loading {
+    position: fixed; z-index: 30; left: 50%; bottom: 88px;
+    transform: translateX(-50%);
+    font-family: "Space Mono", monospace; font-size: 11.5px; font-weight: 700;
+    letter-spacing: 0.24em; color: var(--muted);
+  }
+  body.webgl #loading, body:not(.js) #loading { display: none; }
+
+  /* ---------- static fallback (no JS / no WebGL / crawlers) ---------- */
+  body.js #static { display: none; }
+  #static { max-width: 1020px; margin: 0 auto; padding: 56px 22px 60px; }
+  #static header { margin-bottom: 40px; }
+  #static h1 {
+    font-family: "Bungee", sans-serif; font-weight: 400;
+    font-size: clamp(34px, 7vw, 64px); line-height: 1.05;
+    margin: 0 0 14px; letter-spacing: 0.02em;
+  }
+  #static h1 em { font-style: normal; color: var(--amber); }
+  #static .lede { color: #cfd6ef; max-width: 620px; margin: 0 0 20px; font-size: 16px; }
+  #static .dm-link {
+    font-family: "Space Mono", monospace; font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.1em; color: var(--amber); text-decoration: none;
+    border-bottom: 1.5px solid rgba(255,184,77,0.4);
+  }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+  .scard {
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    background: rgba(10,13,36,0.7);
+    display: flex; flex-direction: column;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .scard:hover { transform: translateY(-4px); border-color: var(--ac, var(--amber)); }
+  .scard img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); }
+  .scard .sbody { padding: 20px 22px 24px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .scard h2 { font-family: "Bungee", sans-serif; font-weight: 400; font-size: 22px; margin: 0; color: var(--ac, var(--ink)); }
+  .scard p { margin: 0; color: #d3d9ef; font-size: 14px; flex: 1; }
+  .scard .btn-play { align-self: flex-start; padding: 12px 22px; background: var(--ac, var(--amber)); }
+  #static footer { margin-top: 48px; color: var(--muted); font-size: 13px; font-family: "Space Mono", monospace; }
+  #static footer a { color: var(--ink); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<script>document.body.classList.add('js');</script>
+
+<canvas id="scene" aria-label="Interactive 3D map of Khalifa's games — twelve small worlds on a sphere, one per game"></canvas>
+
+<div id="loading" aria-hidden="true">LOADING WORLDS…</div>
+
+<!-- ================= HUD ================= -->
+<div id="hud">
+  <div class="hud-top">
+    <a class="brand" href="/"><span class="word">KHALIFA<em>.GAMES</em></span></a>
+    <a class="dm" href="https://x.com/khalbuildsapps" target="_blank" rel="noopener">DM ON X ↗</a>
+  </div>
+
+  <div id="intro">
+    <h1>TWELVE WORLDS.<br>ONE <em>BROWSER.</em></h1>
+    <p>Games built with Three.js. <br><span class="more">No installs, no engines, no launchers.<br>Even this page is one. </span><span>Drag to spin the planet.</span></p>
+    <span class="press">▸ TAP AN ISLAND TO VISIT ◂</span>
+  </div>
+
+  <div id="tags"></div>
+
+  <nav id="selector" aria-label="Choose a game"></nav>
+
+  <div id="hint">DRAG — look around &nbsp;·&nbsp; TAP AN ISLAND — visit &nbsp;·&nbsp; ENTER ↵ — play &nbsp;·&nbsp; ESC — overview</div>
+
+  <button class="step" id="prev" type="button" aria-label="Previous world">‹</button>
+  <button class="step" id="next" type="button" aria-label="Next world">›</button>
+
+  <aside id="panel" aria-live="polite">
+    <h2></h2>
+    <p></p>
+    <a class="btn-play" href="#">▶ PLAY</a>
+    <button class="btn-back" type="button">↩ MAP</button>
+  </aside>
+</div>
+
+<!-- ============ static fallback: no JS, no WebGL, crawlers ============ -->
+<section id="static">
+  <header>
+    <h1>TWELVE WORLDS.<br>ONE <em>BROWSER.</em></h1>
+    <p class="lede">I'm Khalifa. I build Three.js games that run right in the browser — no installs, no engines, no launchers. Pick a world and press play.</p>
+    <a class="dm-link" href="https://x.com/khalbuildsapps" target="_blank" rel="noopener">DM me on X — @khalbuildsapps ↗</a>
+  </header>
+  <div class="sgrid">
+    <article class="scard" style="--ac:#7fd4ff">
+      <a href="/glider/"><img src="/glider/title.png" alt="Glider — endless soaring over two procedural worlds" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>GLIDER</h2>
+        <p>Endless soaring over two procedural worlds. Trade height for speed, circle thermals while the vario sings, skim ridgelines for lift, and chain golden rings — from the chase cam or the 3D cockpit.</p>
+        <a class="btn-play" href="/glider/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#ff8a3d">
+      <a href="/stuntmania/"><img src="/stuntmania/title.png" alt="Stuntmania '76 — a 1970s stunt spectacular" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>STUNTMANIA '76</h2>
+        <p>A low-poly 1970s stunt spectacular. Work up the career ladder from a borrowed BMX to a rocket sled, hit the ramps, and chase dirt, danger and glory across the canyon.</p>
+        <a class="btn-play" href="/stuntmania/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#59e07a">
+      <a href="/fitba-crazy/"><img src="/fitba-crazy/title.png" alt="Fitba Crazy — 7-a-side arcade football" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>FITBA CRAZY</h2>
+        <p>Fast 7-a-side arcade football. Eight clubs, a live league table, and four AI tiers up to LEGEND. Hold to charge a shot, bend it in flight, and chase the title in ninety-second halves.</p>
+        <a class="btn-play" href="/fitba-crazy/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#b9c4d6">
+      <a href="/shackleton/"><img src="/shackleton/title.png" alt="Shackleton — a quiet lunar exploration game" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>SHACKLETON</h2>
+        <p>A quiet, cinematic lunar game. Land alone in a crater, step out into one-sixth gravity, and make a foothold on the Moon — three small robots for company. No enemies, no score. An early build of a larger project.</p>
+        <a class="btn-play" href="/shackleton/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#d9c86a">
+      <a href="/squaddies/"><img src="/squaddies/title.jpg" alt="Squaddies — a top-down tactical stealth shooter" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>SQUADDIES</h2>
+        <p>A top-down tactical stealth shooter in the Cannon Fodder tradition. Four squaddies, forty operations from Dunkirk to Normandy: crawl past the sentries, post a grenade through a pillbox slit, free the prisoners, and get the survivors home.</p>
+        <a class="btn-play" href="/squaddies/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#f0a35e">
+      <a href="/mascon/"><img src="/mascon/title.png" alt="MASCON — a self-replicating factory on the Moon" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>MASCON</h2>
+        <p>The Seed Factory. A lunar Starship lands a 12-tonne seed on the Moon, and you drive its robots from Earth, every command 2.56 seconds late. Dig regolith, feed a furnace that splits it into oxygen, iron, aluminium and silicon, and grow a factory that builds its own robots — until one rolls off the line made entirely from the Moon.</p>
+        <a class="btn-play" href="/mascon/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#ff4f9e">
+      <a href="/mu-s1k/"><img src="/mu-s1k/title.png" alt="MU-S1K — a pocket groovebox for acid, techno and house" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>MU-S1K</h2>
+        <p>A pocket groovebox for acid, techno and house. Never made music? Seven short lessons build a whole track with you, from the kick drum to the drop. Then add your own voice, tuned to the key, let it arrange the build-ups and drops for you, and export the track as a WAV.</p>
+        <a class="btn-play" href="/mu-s1k/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#b48cff">
+      <a href="/sunset-city/"><img src="/sunset-city/title.png" alt="Sunset City: Getaway — a low-poly getaway driver game at dusk" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>SUNSET CITY: GETAWAY</h2>
+        <p>A low-poly getaway at dusk. You're the driver: hold the car outside the bank while the crew works, then lose the law across the city, the suburbs and the coast road. Mind the fuel gauge, answer the phone when Rae calls, and keep an eye on the sky after dark.</p>
+        <a class="btn-play" href="/sunset-city/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#ff5a4d">
+      <a href="/rosso-di-mare/"><img src="/rosso-di-mare/title.png" alt="Rosso di Mare — a seaplane flying and air-racing game over a turquoise archipelago" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>ROSSO DI MARE</h2>
+        <p>A travel poster you can fly through. Take a red flying boat off the water and over a turquoise archipelago: race four rivals round the pylons, run parcels between the cays, build your own aeroplane in the boathouse, and follow the shuttles out to the spaceport.</p>
+        <a class="btn-play" href="/rosso-di-mare/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#5fe0d0">
+      <a href="/freya/"><img src="/freya/title.png?v=31" alt="Freya — a skater in a red coat and her penguin beside an ice mirror throwing golden starlight across a dark lake" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>FREYA</h2>
+        <p>Three winters ago, somebody froze the king in the middle of a sentence. Skate north with one thumb, as Freya or her penguin Piko: free a town's frozen bells, carry a flame up the long river, wake a star, and find out how the sentence ended. A complete story, with nothing to lose at.</p>
+        <a class="btn-play" href="/freya/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#ffcf3a">
+      <a href="/belt-runners/"><img src="/belt-runners/title.png" alt="Belt Runners — astronauts harpooning a giant diamond on a tumbling asteroid" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>BELT RUNNERS</h2>
+        <p>Co-op asteroid hauling in almost no gravity. Harpoon a giant diamond, tether it, and haul it into the ship's port while rocks cross the belt and smash into smaller ones. Play solo or with up to two friends. Miss your footing and you fall into space, so the rope is everything. An early greybox.</p>
+        <a class="btn-play" href="/belt-runners/">▶ PLAY</a>
+      </div>
+    </article>
+    <article class="scard" style="--ac:#8fa0ff">
+      <a href="https://khalifa.games/moonflyer/"><img src="/cards/moonflyer-title.png" alt="Moonflyer — a flatbed cargo flyer hopping between landing pads at a lunar base" width="1200" height="630" loading="lazy"></a>
+      <div class="sbody">
+        <h2>MOONFLYER</h2>
+        <p>Moon trucking for the Armstrong Relay fleet. Pick your ship in the hangar at Peary Station, turn it in the light of a low sun, then fly cargo between the lunar bases.</p>
+        <a class="btn-play" href="https://khalifa.games/moonflyer/">▶ PLAY</a>
+      </div>
+    </article>
+  </div>
+  <footer>KHALIFA.GAMES · built with Three.js · <a href="https://x.com/khalbuildsapps" target="_blank" rel="noopener">@khalbuildsapps</a></footer>
+</section>
+
+<script type="module">
+const GAMES = [
+  {
+    slug: "glider", name: "GLIDER", url: "/glider/", accent: "#7fd4ff",
+    desc: "Endless soaring over two worlds — ride thermals, chase golden rings, fly from the cockpit."
+  },
+  {
+    slug: "stuntmania", name: "STUNTMANIA '76", url: "/stuntmania/", accent: "#ff8a3d",
+    desc: "A 1970s stunt spectacular. From a borrowed BMX to a rocket sled — hit the ramps."
+  },
+  {
+    slug: "fitba", name: "FITBA CRAZY", url: "/fitba-crazy/", accent: "#59e07a",
+    desc: "7-a-side arcade football. Eight clubs, a live league, and AI tiers up to LEGEND."
+  },
+  {
+    slug: "shackleton", name: "SHACKLETON", url: "/shackleton/", accent: "#b9c4d6",
+    desc: "A quiet lunar game. Land alone, step out into one-sixth gravity, make a foothold."
+  },
+  {
+    slug: "grunt", name: "SQUADDIES", url: "/squaddies/", accent: "#d9c86a",
+    desc: "Four squaddies, forty operations from Dunkirk to Normandy. Crawl past the sentries, post a grenade through the slit, get home."
+  },
+  {
+    slug: "mascon", name: "MASCON", url: "/mascon/", accent: "#f0a35e",
+    desc: "A seed factory on the Moon, run from Earth 2.56 seconds late. Dig regolith, fire the furnace, build robots from moon rock."
+  },
+  {
+    slug: "mus1k", name: "MU-S1K", url: "/mu-s1k/", accent: "#ff4f9e",
+    desc: "A pocket groovebox with seven beginner lessons. Build a beat, a bassline, chords and a vocal hook, let it arrange the drop, and export a WAV."
+  },
+  {
+    slug: "sunset", name: "SUNSET CITY", url: "/sunset-city/", accent: "#b48cff",
+    desc: "Sunset City: Getaway. Hold the car outside the bank, lose the law across city, suburbs and coast, and watch the sky after dark."
+  },
+  {
+    slug: "rosso", name: "ROSSO DI MARE", url: "/rosso-di-mare/", accent: "#ff5a4d",
+    desc: "Fly a red flying boat over a turquoise archipelago. Race four rivals round the pylons, run parcels between the cays, and find the spaceport."
+  },
+  {
+    slug: "ice", name: "FREYA", url: "/freya/", accent: "#5fe0d0",
+    desc: "Skate a frozen country with one thumb: a lake, two rivers, two towns, and a map that clears where you have been."
+  },
+  {
+    slug: "belt", name: "BELT RUNNERS", url: "/belt-runners/", accent: "#ffcf3a",
+    desc: "Co-op asteroid hauling in almost no gravity. Harpoon a giant diamond, tether it and haul it into the ship's port. Solo, or with up to two friends. An early greybox."
+  },
+  {
+    slug: "moonflyer", name: "MOONFLYER", url: "https://khalifa.games/moonflyer/", accent: "#8fa0ff",
+    desc: "Moon trucking for the Armstrong Relay fleet. Pick your ship in the hangar at Peary Station, then fly cargo between the lunar bases."
+  }
+];
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+async function boot() {
+  let THREE;
+  try {
+    THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js");
+  } catch (e) {
+    document.body.classList.remove("js"); // CDN unreachable → show static site
+    return;
+  }
+
+  const canvas = document.getElementById("scene");
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  } catch (e) {
+    document.body.classList.remove("js"); // no WebGL → show static site
+    return;
+  }
+    renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x151238, 175, 330);
+
+  const camera = new THREE.PerspectiveCamera(24, 1, 1, 900)   // a long lens: it flattens the view, so the dioramas read as models on a table;
+
+  // ---------- lights ----------
+  // The rig travels with the camera, so whichever way the planetoid is turned, the side you see is the lit side.
+  scene.add(new THREE.HemisphereLight(0xcfdcff, 0x4a3a70, 1.25));
+  const sun = new THREE.DirectionalLight(0xffdfb0, 2.5);
+  sun.position.set(38, 48, 16);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 5; sun.shadow.camera.far = 120;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 3;
+  scene.add(sun, sun.target);
+  const fill = new THREE.DirectionalLight(0x7f8dff, 1.5); // cool light from behind, edging every silhouette
+  scene.add(fill, fill.target);
+  scene.add(new THREE.AmbientLight(0x404060, 0.45));
+
+  // ---------- stars ----------
+  const sky = new THREE.Group();          // stars and moon hold still while the planetoid turns
+  scene.add(sky);
+  function starField(n, size, opacity) {
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const r = 260 + Math.random() * 160;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      pos[i * 3]     = r * Math.sin(ph) * Math.cos(th);
+      pos[i * 3 + 1] = r * Math.cos(ph);
+      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.PointsMaterial({ color: 0xdfe6ff, size, sizeAttenuation: true, fog: false, transparent: true, opacity, depthWrite: false });
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.a *= smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5));"); };
+    sky.add(new THREE.Points(g, m));
+  }
+  starField(2600, 1.3, 0.6);
+  starField(420, 2.6, 0.95);
+
+  // distant moon
+  {
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(9, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xcfd6e6, roughness: 1, fog: false })
+    );
+    moon.position.set(-95, 42, -230);
+    sky.add(moon);
+  }
+
+  // ---------- low-poly helpers ----------
+  const fract = v => v - Math.floor(v);
+
+  // deterministic vertex jitter — coincident vertices move identically, so surfaces stay watertight
+  function jitter(geo, amt, yAmt = amt * 0.5) {
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const r1 = fract(Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453);
+      const r2 = fract(Math.sin(x * 269.5 + y * 183.3 + z * 246.1) * 28001.8384);
+      const r3 = fract(Math.sin(x * 113.5 + y * 271.9 + z * 124.6) * 31337.1337);
+      p.setXYZ(i, x + (r1 - 0.5) * amt, y + (r2 - 0.5) * yAmt, z + (r3 - 0.5) * amt);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // per-face colour variation for that hand-shaded low-poly look
+  const facetMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true});
+  // Two lights that cost no light: the core's glow on every face turned towards it, and a thin cool rim.
+  const coreU = { uCoreV: { value: new THREE.Vector3() }, uCoreK: { value: 1 } };
+  facetMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, coreU);
+    sh.fragmentShader = "uniform vec3 uCoreV; uniform float uCoreK;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      vec3 toCore = uCoreV + vViewPosition; float cd = length(toCore);
+      float cg = max(dot(normal, toCore / cd), 0.0) * smoothstep(10.5, 4.5, cd);
+      totalEmissiveRadiance += (diffuseColor.rgb * 1.6 + 0.05) * vec3(1.0, 0.42, 0.16) * cg * uCoreK;
+      float rim = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 4.0);
+      totalEmissiveRadiance += (diffuseColor.rgb + 0.03) * vec3(0.45, 0.55, 1.0) * rim * 0.5;`);
+  };
+  function fMesh(geo, hex, variance = 0.16) {
+    const g = geo.index ? geo.toNonIndexed() : geo; // icosahedra arrive non-indexed already
+    const c = new THREE.Color(hex);
+    const n = g.attributes.position.count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i += 3) {
+      const s = 1 - variance / 2 + Math.random() * variance;
+      for (let j = 0; j < 3; j++) {
+        cols[(i + j) * 3] = c.r * s;
+        cols[(i + j) * 3 + 1] = c.g * s;
+        cols[(i + j) * 3 + 2] = c.b * s;
+      }
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+    return new THREE.Mesh(g, facetMat);
+  }
+
+  const mat = (color, opts = {}) =>
+    new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, metalness: 0, ...opts });
+
+  // Every diorama stands on a square block cut out of its world: the surface on top,
+  // the strata showing on the cut faces.
+  const S = 6.8;                                   // half-width of a block
+  function roundedSquare(s, r) {
+    const sh = new THREE.Shape();
+    sh.moveTo(-s + r, -s);
+    sh.lineTo(s - r, -s); sh.absarc(s - r, -s + r, r, -Math.PI / 2, 0, false);
+    sh.lineTo(s, s - r);  sh.absarc(s - r, s - r, r, 0, Math.PI / 2, false);
+    sh.lineTo(-s + r, s); sh.absarc(-s + r, s - r, r, Math.PI / 2, Math.PI, false);
+    sh.lineTo(-s, -s + r); sh.absarc(-s + r, -s + r, r, Math.PI, Math.PI * 1.5, false);
+    return sh;
+  }
+  const BLOCK_FLOOR = -2.35;
+  // layers: [[thickness, colour], ...] from the surface down; ground: false leaves the top bare
+  function blockBase(layers, ground = true, topY = 0.7) {
+    const g = new THREE.Group();
+    const shape = roundedSquare(S, 0.3);
+    let y = topY;
+    layers.forEach(([hgt, c]) => {
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: hgt, bevelEnabled: false, curveSegments: 3 });
+      geo.rotateX(Math.PI / 2);                    // extrude downwards
+      const m = fMesh(geo, c, 0);
+      m.position.y = y;
+      m.userData.flat = true;
+      g.add(m);
+      y -= hgt;
+    });
+    if (ground) {
+      const top = new THREE.PlaneGeometry(2 * (S - 0.12), 2 * (S - 0.12), 16, 16);
+      top.rotateX(-Math.PI / 2);
+      const p = top.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setY(i, fract(Math.sin(p.getX(i) * 91.7 + p.getZ(i) * 47.3) * 43758.5453) * 0.025);
+      const m = fMesh(top, layers[0][1], 0.1);
+      m.position.y = 0.705;
+      m.userData.flat = true;
+      g.add(m);
+    }
+    return g;
+  }
+
+  const hash2 = (ix, iz) => fract(Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453);
+  function noise2(x, z) {
+    const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+    const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+    const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+    return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
+  }
+  // ground that stays level where the scene stands and rolls as it nears the block's edge (d = distance measure to the edge)
+  const rise = (x, z, inner, amp, seed, d = Math.max(Math.abs(x), Math.abs(z))) => {
+    const u = (d - inner) / (S - inner);
+    return u <= 0 ? 0 : amp * (u * u * (3 - 2 * Math.min(1, u))) * (0.25 + 1.2 * noise2(x * 0.75 + seed * 3.1, z * 0.75 + seed * 1.7));
+  };
+  // A terrain top: a heightfield over a rectangle, with the block's cut faces following its profile.
+  // edges = [front, right, back, left]; colour is a hex or (height, x, z) => hex
+  function landTop(g, { x0 = -S + 0.02, x1 = S - 0.02, z0 = -S + 0.02, z1 = S - 0.02, nx = 28, nz = 28, y = 0.705, base = 0.7, h, colour, wall, edges = [1, 1, 1, 1] }) {
+    const P = (i, j) => { const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz; return [x, y + h(x, z), z]; };
+    const tri = [];
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const a = P(i, j), b = P(i + 1, j), c = P(i, j + 1), d = P(i + 1, j + 1);
+      if ((i + j) % 2) tri.push(...a, ...c, ...b, ...b, ...c, ...d); else tri.push(...a, ...c, ...d, ...a, ...d, ...b);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(tri, 3));
+    const cols = new Float32Array(tri.length), col = new THREE.Color();
+    for (let i = 0; i < tri.length; i += 9) {
+      const cx = (tri[i] + tri[i + 3] + tri[i + 6]) / 3, cy = (tri[i + 1] + tri[i + 4] + tri[i + 7]) / 3, cz = (tri[i + 2] + tri[i + 5] + tri[i + 8]) / 3;
+      col.set(typeof colour === "function" ? colour(cy - y, cx, cz) : colour);
+      const s = 0.93 + hash2(i, 13) * 0.12;
+      for (let j = 0; j < 9; j += 3) { cols[i + j] = col.r * s; cols[i + j + 1] = col.g * s; cols[i + j + 2] = col.b * s; }
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+    const top = new THREE.Mesh(geo, facetMat);
+    top.userData.flat = true;
+    g.add(top);
+    const w = [];
+    const run = (n, at) => {
+      for (let k = 0; k < n; k++) {
+        const [xa, za] = at(k / n), [xb, zb] = at((k + 1) / n);
+        w.push(xa, base, za, xb, base, zb, xb, y + h(xb, zb), zb, xa, base, za, xb, y + h(xb, zb), zb, xa, y + h(xa, za), za);
+      }
+    };
+    if (edges[0]) run(nx, u => [x0 + (x1 - x0) * u, z1]);
+    if (edges[1]) run(nz, u => [x1, z1 + (z0 - z1) * u]);
+    if (edges[2]) run(nx, u => [x1 + (x0 - x1) * u, z0]);
+    if (edges[3]) run(nz, u => [x0, z0 + (z1 - z0) * u]);
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute("position", new THREE.Float32BufferAttribute(w, 3));
+    const side = fMesh(wg, wall, 0.06);
+    side.userData.flat = true;
+    g.add(side);
+  }
+
+  // ---------- diorama kit ----------
+  // Small parts are built from vertex-coloured facets, then every static part of an island is
+  // baked into one mesh (see bake), so a dense diorama still costs a handful of draw calls.
+  const box = (w, h, d, c, x = 0, y = 0, z = 0, v = 0.1) => {
+    const m = fMesh(new THREE.BoxGeometry(w, h, d), c, v);
+    m.position.set(x, y, z);
+    return m;
+  };
+  const cyl = (rt, rb, h, s, c, x = 0, y = 0, z = 0, v = 0.1) => {
+    const m = fMesh(new THREE.CylinderGeometry(rt, rb, h, s), c, v);
+    m.position.set(x, y, z);
+    return m;
+  };
+  const blob = (r, c, x, y, z, v = 0.2, j = 0.35) => {
+    const m = fMesh(jitter(new THREE.IcosahedronGeometry(r, 0), r * j), c, v);
+    m.position.set(x, y, z);
+    return m;
+  };
+  // four-sided roof; y is the eaves
+  const pyr = (w, h, d, c, x, y, z) => {
+    const geo = new THREE.ConeGeometry(0.7071, h, 4);
+    geo.rotateY(Math.PI / 4);
+    geo.scale(w, 1, d);
+    const m = fMesh(geo, c, 0.1);
+    m.position.set(x, y + h / 2, z);
+    return m;
+  };
+  const emis = (hex, k = 1.5) =>
+    new THREE.MeshStandardMaterial({ color: 0x15151a, emissive: hex, emissiveIntensity: k, flatShading: true });
+  // a glowing or see-through part: own material, casts no shadow, never baked
+  const lit = (geo, material, x = 0, y = 0, z = 0) => {
+    const o = new THREE.Mesh(geo, material);
+    o.position.set(x, y, z);
+    o.userData.noShadow = true;
+    return o;
+  };
+  const dyn = o => { o.userData.dyn = true; return o; };   // moving part: bake leaves it alone
+  const grp = (x = 0, y = 0, z = 0, ry = 0) => {
+    const o = new THREE.Group();
+    o.position.set(x, y, z);
+    o.rotation.y = ry;
+    return o;
+  };
+  const smooth = u => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+
+  // merge every static faceted mesh under root into a single mesh
+  // A glow is a marker, not a light. Every real point light is worked out for every pixel of every world, and eleven of them
+  // took an Intel laptop from 60 frames a second to 16. shareLights() lends three real ones to the glows you can see.
+  function glow(hex, intensity, distance, decay) {
+    const o = new THREE.Object3D();
+    o.color = new THREE.Color(hex); o.intensity = intensity; o.distance = distance; o.decay = decay;
+    o.userData.glow = (intensity || 8) * distance;       // how much it matters, whatever it is flickering to just now
+    return o;
+  }
+  function bake(root) {
+    root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const m4 = new THREE.Matrix4(), p = new THREE.Vector3();
+    const pos = [], col = [], dead = [];
+    (function walk(o) {
+      if (o !== root && o.userData.dyn) return;
+      if (o.isMesh && o.material === facetMat) {
+        m4.multiplyMatrices(inv, o.matrixWorld);
+        const gp = o.geometry.attributes.position, gc = o.geometry.attributes.color;
+        const at = pos.length;
+        let lo = Infinity, hi = -Infinity;
+        for (let i = 0; i < gp.count; i++) {
+          p.fromBufferAttribute(gp, i).applyMatrix4(m4);
+          pos.push(p.x, p.y, p.z);
+          lo = Math.min(lo, p.y); hi = Math.max(hi, p.y);
+        }
+        // every part darkens towards its foot, as if light could not quite reach under it
+        const shade = !o.userData.flat && hi - lo > 0.2, reach = Math.min(hi - lo, 1.6);
+        for (let i = 0; i < gp.count; i++) {
+          const f = shade ? 0.7 + 0.36 * smooth((pos[at + i * 3 + 1] - lo) / reach) : 1;
+          col.push(gc.getX(i) * f, gc.getY(i) * f, gc.getZ(i) * f);
+        }
+        dead.push(o);
+      }
+      o.children.forEach(walk);
+    })(root);
+    if (!pos.length) return root;
+    dead.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    root.add(new THREE.Mesh(geo, facetMat));
+    return root;
+  }
+
+  // painted sign: text on a small canvas, redrawn once the display font arrives
+  function sign(text, w, h, bg = "#131022", fg = "#ffb84d") {
+    const cv = document.createElement("canvas");
+    cv.width = 256;
+    cv.height = Math.max(32, Math.round(256 * h / w));
+    const ctx = cv.getContext("2d");
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const draw = () => {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      let px = cv.height * 0.64;
+      ctx.font = `${px}px Bungee, Impact, sans-serif`;
+      const tw = ctx.measureText(text).width;
+      if (tw > cv.width * 0.88) { px *= cv.width * 0.88 / tw; ctx.font = `${px}px Bungee, Impact, sans-serif`; }
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, cv.width / 2, cv.height * 0.54);
+      tex.needsUpdate = true;
+    };
+    draw();
+    if (document.fonts && document.fonts.load) document.fonts.load("20px Bungee").then(draw).catch(() => {});
+    return lit(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  }
+
+  // a sagging line of pennants between two points
+  function bunting(g, ax, ay, az, bx, by, bz, n, cols, sag = 0.35) {
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n;
+      const f = box(0.02, 0.2, 0.15, cols[i % cols.length],
+        ax + (bx - ax) * u, ay + (by - ay) * u - sag * 4 * u * (1 - u) - 0.1, az + (bz - az) * u, 0.05);
+      f.rotation.y = Math.atan2(bx - ax, bz - az);
+      g.add(f);
+    }
+  }
+
+  // ground cover: n small things dropped on the block wherever place(x, z) returns a height
+  function scatter(g, n, seed, place, make) {
+    const rnd = (k, s) => fract(Math.sin(k * 127.1 + s * 311.7 + seed * 74.7) * 43758.5453);
+    for (let k = 0, done = 0; k < n * 6 && done < n; k++) {
+      const x = (rnd(k, 1) - 0.5) * 2 * (S - 0.25), z = (rnd(k, 2) - 0.5) * 2 * (S - 0.25);
+      const y = place(x, z);
+      if (y == null) continue;
+      const o = make(rnd(k, 3));
+      o.position.set(x, y, z);
+      o.rotation.y = rnd(k, 4) * 6.28;
+      g.add(o);
+      done++;
+    }
+  }
+  const tuft = (c, s = 1) => {
+    const t = new THREE.Group();
+    for (const [ox, oz, lean] of [[0, 0, 0], [0.05, 0.03, 0.35], [-0.04, 0.04, -0.3]]) {
+      const blade = fMesh(new THREE.ConeGeometry(0.04 * s, 0.26 * s, 3, 1, true), c, 0.3);
+      blade.position.set(ox * s, 0.12 * s, oz * s);
+      blade.rotation.z = lean;
+      t.add(blade);
+    }
+    return t;
+  };
+  const pebble = (c, r) => { const m = blob(0.05 + r * 0.09, c, 0, 0, 0, 0.25, 0.4); m.scale.y = 0.6; const o = new THREE.Group(); o.add(m); return o; };
+  const bloom = c => { const o = new THREE.Group(); o.add(cyl(0.01, 0.01, 0.16, 3, 0x3f8f4f, 0, 0.08, 0), blob(0.045, c, 0, 0.18, 0, 0.1, 0.1)); return o; };
+
+  // a little standing figure for crowds and bystanders
+  function person(shirt, trousers = 0x2a2a34, s = 1) {
+    const p = new THREE.Group();
+    p.add(
+      box(0.2 * s, 0.26 * s, 0.14 * s, trousers, 0, 0.13 * s, 0, 0.06),
+      box(0.24 * s, 0.28 * s, 0.16 * s, shirt, 0, 0.4 * s, 0, 0.08),
+      box(0.14 * s, 0.14 * s, 0.14 * s, 0xe0b890, 0, 0.62 * s, 0, 0.06)
+    );
+    return p;
+  }
+
+  // People who move: any number of little figures in one draw call, their legs and arms swung in the vertex shader.
+  //   const crew = troupe([{ shirt: 0xd8433b, trousers: 0x2a2a34, skin: 0xe0b890, hat: 0xffcf3a, s: 1 }, ...]);  g.add(crew.mesh);
+  //   in animate(t): crew.set(i, x, y, z, ry, stride, swing, lift)   then once per frame crew.done()
+  // y is the ground under the feet; ry 0 faces +z. stride is the walk's phase in radians (about 9 per unit walked), swing how far
+  // the limbs go (0 standing, 0.6 walking, 1 running), lift raises both arms (0 down, 3 straight up). A figure stands 0.7 * s tall.
+  const troupeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  troupeMat.onBeforeCompile = sh => {
+    facetMat.onBeforeCompile(sh);
+    sh.vertexShader = "attribute vec4 aLimb; attribute float aPart; attribute vec3 iGait, iShirt, iLegs, iSkin, iHat;\n" + sh.vertexShader
+      .replace("#include <color_vertex>", "#include <color_vertex>\n vColor.rgb *= aPart < 0.5 ? iShirt : aPart < 1.5 ? iLegs : aPart < 2.5 ? iSkin : iHat;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        if (aPart > 2.5 && iHat.x < 0.0) transformed = vec3(0.0, 0.5, 0.0);
+        float swingA = aLimb.x * sin(iGait.x) * iGait.y - aLimb.z * iGait.z, sa = sin(swingA), ca = cos(swingA);
+        vec2 fromJoint = transformed.yz - vec2(aLimb.y, 0.0);
+        transformed.yz = vec2(aLimb.y, 0.0) + vec2(ca * fromJoint.x - sa * fromJoint.y, sa * fromJoint.x + ca * fromJoint.y);
+        transformed.y += abs(cos(iGait.x)) * iGait.y * 0.035;`);
+  };
+  function troupe(list) {
+    const pos = [], col = [], limb = [], part = [];
+    const add = (w, h, d, x, y, z, kind, joint = 0, sign = 0, arm = 0) => {
+      const b = new THREE.BoxGeometry(w, h, d).toNonIndexed().attributes.position;
+      for (let i = 0; i < b.count; i++) {
+        pos.push(b.getX(i) + x, b.getY(i) + y, b.getZ(i) + z); limb.push(sign, joint, arm, 0); part.push(kind);
+        const c = 0.94 + fract(Math.floor(i / 6) * 0.618 + x * 3) * 0.12; col.push(c, c, c);
+      }
+    };
+    add(0.09, 0.27, 0.11, -0.055, 0.135, 0, 1, 0.27, 1); add(0.09, 0.27, 0.11, 0.055, 0.135, 0, 1, 0.27, -1);         // legs
+    add(0.23, 0.25, 0.14, 0, 0.385, 0, 0);                                                                             // body
+    add(0.065, 0.23, 0.08, -0.15, 0.39, 0, 0, 0.49, -0.9, 1); add(0.065, 0.23, 0.08, 0.15, 0.39, 0, 0, 0.49, 0.9, 1); // arms
+    add(0.06, 0.06, 0.075, -0.15, 0.255, 0, 2, 0.49, -0.9, 1); add(0.06, 0.06, 0.075, 0.15, 0.255, 0, 2, 0.49, 0.9, 1); // hands
+    add(0.14, 0.14, 0.14, 0, 0.59, 0, 2); add(0.165, 0.06, 0.165, 0, 0.67, -0.005, 3);                                  // head, hat
+    const geo = new THREE.BufferGeometry(), n = list.length, f = (a, k) => new THREE.Float32BufferAttribute(a, k);
+    geo.setAttribute("position", f(pos, 3)); geo.setAttribute("color", f(col, 3)); geo.setAttribute("aLimb", f(limb, 4)); geo.setAttribute("aPart", f(part, 1));
+    geo.computeVertexNormals();
+    const c = new THREE.Color(), paint = (key, dflt) => { const a = new Float32Array(n * 3); list.forEach((p, i) => { const h = p[key] ?? dflt; if (h == null) a.fill(-1, i * 3, i * 3 + 3); else { c.set(h); a.set([c.r, c.g, c.b], i * 3); } }); return new THREE.InstancedBufferAttribute(a, 3); };
+    geo.setAttribute("iShirt", paint("shirt", 0x8a90a8)); geo.setAttribute("iLegs", paint("trousers", 0x2a2a34)); geo.setAttribute("iSkin", paint("skin", 0xe0b890)); geo.setAttribute("iHat", paint("hat", null));
+    const gait = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); geo.setAttribute("iGait", gait);
+    const mesh = new THREE.InstancedMesh(geo, troupeMat, n); mesh.frustumCulled = false;
+    const o = new THREE.Object3D();
+    return {
+      mesh,
+      set(i, x, y, z, ry = 0, stride = 0, swing = 0, lift = 0, tilt = 0) {
+        o.position.set(x, y, z); o.rotation.set(tilt, ry, 0, "YXZ"); o.scale.setScalar(list[i].s || 1); o.updateMatrix();
+        mesh.setMatrixAt(i, o.matrix); gait.setXYZ(i, stride, swing, lift);
+      },
+      done() { mesh.instanceMatrix.needsUpdate = true; gait.needsUpdate = true; }
+    };
+  }
+  // the same small moving thing many times over (birds, leaves, sparks, crates): one draw call. geometry must carry colours, e.g. fMesh(...).geometry
+  //   const f = flock(geometry, 20);  g.add(f.mesh);  in animate: f.set(i, x, y, z, rx, ry, rz, scale); f.done();   scale 0 hides one
+  function flock(geometry, n, material = facetMat) {
+    const mesh = new THREE.InstancedMesh(geometry, material, n), o = new THREE.Object3D(); mesh.frustumCulled = false; mesh.userData.dyn = true;
+    return { mesh, set(i, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(s || 1e-4); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); }, done() { mesh.instanceMatrix.needsUpdate = true; } };
+  }
+  // several faceted parts that move as one: fuse(group) bakes them into a single mesh and marks it as moving
+  const fuse = o => dyn(bake(o));
+
+  function pine(x, z, s = 1, y = 0.62) {
+    const t = new THREE.Group();
+    t.add(
+      cyl(0.11 * s, 0.16 * s, 0.6 * s, 5, 0x6b4a33, 0, 0.3 * s, 0),
+      fMesh(new THREE.ConeGeometry(0.68 * s, 1.1 * s, 6), 0x1f7a4d, 0.2),
+      fMesh(new THREE.ConeGeometry(0.46 * s, 0.9 * s, 6), 0x2b975f, 0.2)
+    );
+    t.children[1].position.y = 1.0 * s;
+    t.children[2].position.y = 1.7 * s;
+    t.position.set(x, y, z);
+    return t;
+  }
+
+  function cactus(x, z, s = 1, y = 0.62) {
+    const c = new THREE.Group();
+    c.add(cyl(0.22 * s, 0.26 * s, 1.7 * s, 7, 0x4f9a4a, 0, 0.85 * s, 0, 0.2));
+    for (const side of [1, -1]) {
+      const arm = cyl(0.13 * s, 0.15 * s, 0.7 * s, 6, 0x458a41, 0.34 * s * side, (0.9 + 0.18 * side) * s, 0, 0.2);
+      arm.rotation.z = -0.9 * side;
+      c.add(arm, cyl(0.12 * s, 0.13 * s, 0.5 * s, 6, 0x4f9a4a, 0.56 * s * side, (1.25 + 0.18 * side) * s, 0, 0.2));
+    }
+    c.position.set(x, y, z);
+    c.rotation.y = x * 3.7;
+    return c;
+  }
+
+  // ---------- island builders (each returns { group, animate(t) }) ----------
+  // Every diorama is composed facing +z, which is turned towards the visiting camera; +x is the viewer's right.
+
+/*@@glider@@*/
+
+/*@@stunt@@*/
+
+/*@@fitba@@*/
+
+/*@@grunt@@*/
+
+/*@@moon@@*/
+
+/*@@mascon@@*/
+
+/*@@musik@@*/
+
+/*@@sunset@@*/
+
+/*@@seaplane@@*/
+
+/*@@ice@@*/
+
+  // Every block hangs in the sky as a floating island: beneath its cut faces the rock tapers away in broken
+  // facets to an off-centre root, with spurs hanging from it and shards drifting alongside.
+
+/*@@belt@@*/
+
+/*@@flyer@@*/
+
+  function underside(hex, { round = false, seed = 1, ice = false } = {}) {
+    const g = new THREE.Group(), rnd = k => fract(Math.sin(k * 127.1 + seed * 311.7) * 43758.5453);
+    const N = 28, top = new THREE.Color(hex), deep = top.clone().multiplyScalar(ice ? 0.62 : 0.5), col = new THREE.Color();
+    const outline = u => { const a = u * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); if (round) return [c * S, s * S]; const k = S / Math.max(Math.abs(c), Math.abs(s)); return [c * k, s * k]; };
+    const levels = [[0, 1], [0.5, 0.94], [1.4, 0.76], [2.7, 0.52], [4.0, 0.29], [5.1, 0.11]];
+    const DEPTH = 6.3, cx = (rnd(1) - 0.5) * 2.6, cz = (rnd(2) - 0.5) * 2.6;
+    const P = (L, i) => { const [d, sc] = levels[L], [ox, oz] = outline((i % N) / N), u = L / (levels.length - 1), j = L ? 1 + (rnd(L * 53 + (i % N) * 7) - 0.5) * 0.36 : 1;
+      return [cx * u + ox * sc * j, BLOCK_FLOOR - d - (L ? (rnd(L * 91 + (i % N) * 3) - 0.5) * 0.55 : 0), cz * u + oz * sc * j]; };
+    const tip = [cx * 1.15, BLOCK_FLOOR - DEPTH, cz * 1.15], pos = [], cols = [];
+    const face = (a, b, c) => {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const mx = (a[0] + b[0] + c[0]) / 3, my = (a[1] + b[1] + c[1]) / 3, mz = (a[2] + b[2] + c[2]) / 3;
+      const out = nx * (mx - cx) + nz * (mz - cz) - ny * 0.6 > 0;       // faces look outwards and down
+      pos.push(...a, ...(out ? b : c), ...(out ? c : b));
+      const u = Math.min(1, (BLOCK_FLOOR - my) / DEPTH), s = 0.86 + rnd(pos.length) * 0.28;
+      col.copy(top).lerp(deep, u);
+      for (let k = 0; k < 3; k++) cols.push(col.r * s, col.g * s, col.b * s);
+    };
+    for (let L = 0; L < levels.length - 1; L++) for (let i = 0; i < N; i++) { const a = P(L, i), b = P(L, i + 1), c = P(L + 1, i), d = P(L + 1, i + 1); face(a, b, d); face(a, d, c); }
+    for (let i = 0; i < N; i++) face(P(levels.length - 1, i), P(levels.length - 1, i + 1), tip);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    const body = new THREE.Mesh(geo, facetMat); body.userData.flat = true; g.add(body);
+    const dark = "#" + top.clone().multiplyScalar(0.72).getHexString(), pale = "#" + top.clone().lerp(new THREE.Color(0xffffff), 0.55).getHexString();
+    for (let k = 0; k < 4; k++) {                                        // spurs hanging from the mass
+      const a = rnd(20 + k) * 6.283, d = S * (0.3 + rnd(30 + k) * 0.36), h = 1.4 + rnd(40 + k) * 2.2, r = 0.5 + rnd(50 + k) * 0.6;
+      const sp = fMesh(jitter(new THREE.ConeGeometry(r, h, 5, 2), r * 0.45), dark, 0.22); sp.rotation.x = Math.PI; sp.position.set(Math.cos(a) * d, BLOCK_FLOOR - 1.5 - d * 0.22 - h / 2, Math.sin(a) * d); sp.userData.flat = true; g.add(sp);
+    }
+    for (let k = 0; k < 5; k++) {                                        // shards that have come away
+      const a = rnd(60 + k) * 6.283, d = S * (0.55 + rnd(70 + k) * 0.7), r = 0.22 + rnd(80 + k) * 0.42;
+      const sh = blob(r, k % 2 ? dark : hex, Math.cos(a) * d, BLOCK_FLOOR - 1.2 - rnd(90 + k) * 4.2, Math.sin(a) * d, 0.2, 0.5); sh.scale.y = 1.3 + rnd(95 + k); sh.userData.flat = true; g.add(sh);
+    }
+    if (ice) for (let k = 0; k < 16; k++) {                              // icicles along the lip
+      const [ox, oz] = outline(rnd(100 + k)), h = 0.35 + rnd(110 + k) * 0.9;
+      const ic = fMesh(new THREE.ConeGeometry(0.07 + h * 0.05, h, 4), pale, 0.1); ic.rotation.x = Math.PI; ic.position.set(ox * 0.97, BLOCK_FLOOR - h / 2 + 0.02, oz * 0.97); ic.userData.flat = true; g.add(ic);
+    }
+    return g;
+  }
+
+  // ---------- drifting clouds ----------
+  const cloudLayer = new THREE.Group();
+  {
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xe8ecff, roughness: 1, transparent: true, opacity: 0.85, flatShading: true });
+    for (let i = 0; i < 5; i++) {
+      const cloud = new THREE.Group();
+      for (let j = 0; j < 3; j++) {
+        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1 + Math.random() * 0.9, 0), cloudMat);
+        puff.position.set(j * 1.4 - 1.4, Math.random() * 0.4, Math.random() * 0.8 - 0.4);
+        puff.scale.y = 0.5;
+        cloud.add(puff);
+      }
+      const a = (i / 5) * Math.PI * 2 + 0.5;
+      cloud.position.set(Math.sin(a) * 33, 9 + (i % 3) * 3.5, Math.cos(a) * 33);
+      cloudLayer.add(cloud);
+    }
+    scene.add(cloudLayer);
+  }
+
+  // ---------- place islands ----------
+  // twelve small worlds spread evenly over a sphere, each standing upright on its own patch of surface
+  const SC = 0.5;                  // every diorama is shrunk to this scale
+  const RS = 10.5;                 // radius of the sphere they sit on
+  cloudLayer.visible = false;
+  const globe = new THREE.Group();
+  scene.add(globe);
+  const builders = [buildGlider, buildStunt, buildFitba, buildMoon, buildGrunt, buildMascon, buildMusik, buildSunset, buildSeaplane, buildIce, buildBelt, buildFlyer];
+  // what each island's underside is made of: the colour of its lowest stratum (same order as GAMES)
+  const UNDER = [[0x565f7c], [0x6f3c2a], [0x45463f], [0x4a5062, { round: true }], [0x38342c], [0x424247], [0x2c2a3c], [0x5a3f58], [0x9a8a7c], [0x3590c0, { ice: true }], [0x3d3a56], [0x4a4e60]];
+  const islands = [];
+  // Start from a Fibonacci spiral, then let the worlds push each other apart until the spacing is even, for any number of them.
+  const spots = GAMES.map((_, i) => { const y = 1 - 2 * (i + 0.5) / GAMES.length, rr = Math.sqrt(1 - y * y), th = i * 2.399963; return new THREE.Vector3(Math.cos(th) * rr, y, Math.sin(th) * rr); });
+  for (let it = 0; it < 300; it++) {
+    const push = spots.map((a, i) => { const f = new THREE.Vector3(); spots.forEach((b, j) => { if (i !== j) { const d = a.clone().sub(b); f.addScaledVector(d, 1 / Math.max(1e-4, d.lengthSq() ** 2)); } }); return f; });
+    spots.forEach((a, i) => a.addScaledVector(push[i], 0.02).normalize());
+  }
+  const upAxis = new THREE.Vector3(0, 1, 0);
+
+  GAMES.forEach((game, i) => {
+    const { group, animate } = builders[i]();
+    const n = spots[i];
+    // the diorama's up is the sphere's outward normal; its front (+z) looks south, so from the camera it reads the right way up
+    const fwd = upAxis.clone().multiplyScalar(-1).addScaledVector(n, n.y).normalize();
+    const right = new THREE.Vector3().crossVectors(n, fwd);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, n, fwd));
+
+    group.add(underside(UNDER[i][0], { seed: i + 1, ...(UNDER[i][1] || {}) }));
+    bake(group);                              // every static part of the diorama becomes one mesh
+    group.traverse(o => {
+      if (o.isMesh) { o.castShadow = !o.userData.noShadow; o.receiveShadow = true; o.userData.cast = o.castShadow; o.userData.big = o.material === facetMat && o.geometry.attributes.position.count > 3000; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.userData.wide = o.geometry.boundingSphere.radius > 3; }
+    });
+    group.position.copy(n).multiplyScalar(RS);
+    group.quaternion.copy(q);
+    group.scale.setScalar(SC);
+    globe.add(group);
+
+    // invisible hit target for easy tapping
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(7.5 * SC * 1.2, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.copy(group.position);
+    hit.userData.index = i;
+    globe.add(hit);
+
+    islands.push({ game, group, animate, hit, n, q, phase: i * 1.7, cast: null, near: true, parts: [] });
+    group.traverse(o => { if (o.isMesh || o.isLine) islands[i].parts.push(o); });
+  });
+
+  // The planetoid's heart: cracked rock over a molten centre, with rubble in orbit between it and the worlds.
+  const core = new THREE.Group();
+  globe.add(core);
+  const heat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.36, 0.09).multiplyScalar(3.2) });
+  core.add(new THREE.Mesh(new THREE.IcosahedronGeometry(4.55, 4), heat));
+  {
+    // plates: every point belongs to its nearest seed, and the crust sinks below the melt where two plates meet
+    const seeds = Array.from({ length: 26 }, (_, i) => { const y = 1 - 2 * (i + 0.5) / 26, q = Math.sqrt(1 - y * y), a = i * 2.399963 + Math.sin(i * 7.3) * 0.5; return new THREE.Vector3(Math.cos(a) * q, y + Math.sin(i * 3.1) * 0.12, Math.sin(a) * q).normalize(); });
+    const geo = new THREE.IcosahedronGeometry(1, 22), p = geo.attributes.position, v3 = new THREE.Vector3(), cols = new Float32Array(p.count * 3), c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      v3.fromBufferAttribute(p, i).normalize();
+      let a = 9, b = 9, id = 0;
+      seeds.forEach((s, k) => { const d = v3.angleTo(s) + Math.sin(v3.x * 9 + k) * 0.03 + Math.sin(v3.y * 11 + k * 2) * 0.03; if (d < a) { b = a; a = d; id = k; } else if (d < b) b = d; });
+      const crack = smooth((b - a - 0.012) / 0.09), lump = Math.sin(v3.x * 13 + id) * Math.sin(v3.y * 12) * Math.sin(v3.z * 14 + id * 2);
+      v3.multiplyScalar(4.38 + crack * (0.55 + fract(id * 0.618) * 0.4) + lump * 0.1 * crack);
+      p.setXYZ(i, v3.x, v3.y, v3.z);
+      c.setHex(id % 3 ? 0x4b4276 : 0x5d4a80).multiplyScalar(0.35 + 0.75 * crack);
+      cols.set([c.r, c.g, c.b], i * 3);
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    const crust = new THREE.Mesh(geo, facetMat); crust.receiveShadow = true; core.add(crust);
+  }
+  const RUB = 150, rubble = new THREE.InstancedMesh(fMesh(jitter(new THREE.IcosahedronGeometry(1, 0), 0.5), 0x8b80b8, 0.3).geometry, facetMat, RUB);
+  rubble.frustumCulled = false; core.add(rubble);
+  {
+    const o = new THREE.Object3D(), h = k => fract(Math.sin(k * 91.7) * 43758.5453);
+    for (let i = 0; i < RUB; i++) {          // a loose tilted belt, thinning outwards
+      const a = h(i) * 6.283, d = 6.2 + h(i + 200) ** 1.6 * 6.5;
+      o.position.set(Math.cos(a) * d, (h(i + 400) - 0.5) * (1.2 + d * 0.12), Math.sin(a) * d);
+      o.rotation.set(a * 3, a * 5, a);
+      o.scale.setScalar(0.05 + h(i + 600) ** 3 * 0.2); o.updateMatrix(); rubble.setMatrixAt(i, o.matrix);
+    }
+  }
+  rubble.rotation.set(0.32, 0, 0.2);
+  const focusQ = new THREE.Quaternion(), idQ = new THREE.Quaternion();
+  const wp = new THREE.Vector3(), wn = new THREE.Vector3();
+  // is this world on the side of the sphere facing the camera?
+  const facing = (i, min = 0.05) => {
+    islands[i].group.getWorldPosition(wp);
+    wn.copy(wp).normalize();
+    return wn.dot(camera.position.clone().normalize()) > min;
+  };
+
+  // ---------- HUD wiring ----------
+  const intro = document.getElementById("intro");
+  const selector = document.getElementById("selector");
+  const tagsWrap = document.getElementById("tags");
+  const panel = document.getElementById("panel");
+  const pTitle = panel.querySelector("h2");
+  const pDesc = panel.querySelector("p");
+  const pPlay = panel.querySelector(".btn-play");
+  const pBack = panel.querySelector(".btn-back");
+
+  const selButtons = GAMES.map((game, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.style.setProperty("--bc", game.accent);
+    b.innerHTML = `<span class="dot">●</span>${game.name}`;
+    b.addEventListener("click", () => selectIsland(i));
+    selector.appendChild(b);
+    return b;
+  });
+
+  const tags = GAMES.map((game, i) => {
+    const t = document.createElement("button");
+    t.type = "button";
+    t.className = "tag";
+    t.style.setProperty("--tagc", game.accent);
+    t.innerHTML = `<span class="dot">▶</span>${game.name}`;
+    t.addEventListener("click", () => selectIsland(i));
+    tagsWrap.appendChild(t);
+    return t;
+  });
+
+  // ---------- camera rig ----------
+  const cam = {
+    target: new THREE.Vector3(0, 0, 0),
+    radius: 60, az: -2.35, el: 0.24,
+    gTarget: new THREE.Vector3(0, 0, 0),
+    gRadius: 60, gAz: -2.35, gEl: 0.24
+  };
+  let mode = "tour";      // "tour" | "focus"
+  let focusAz = 0, focusT0 = 0, turned = false;   // a visited diorama sways until the visitor turns it
+  const clock = new THREE.Clock();
+  let frameNo = false;
+  let current = -1;
+  let introGone = false;
+
+  function nearestAngle(from, to) {
+    const TAU = Math.PI * 2;
+    let d = (to - from) % TAU;
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return from + d;
+  }
+
+  function dismissIntro() {
+    if (introGone) return;
+    introGone = true;
+    intro.classList.add("gone");
+  }
+
+  function selectIsland(i) {
+    dismissIntro();
+    mode = "focus";
+    current = i;
+    const isl = islands[i];
+    cam.gEl = 0.5;
+    focusAz = cam.gAz = nearestAngle(cam.az, 0);    // the globe turns this island to the top, front towards +z
+    focusQ.copy(isl.q).invert();
+    focusT0 = clock.elapsedTime;
+    turned = false;
+
+    const g = isl.game;
+    panel.style.setProperty("--pc", g.accent);
+    pTitle.textContent = g.name;
+    pDesc.textContent = g.desc;
+    pPlay.href = g.url;
+    panel.classList.add("open");
+    document.body.classList.add("visiting");
+    document.documentElement.style.setProperty("--panelh", panel.offsetHeight + "px");
+    frameFocus();
+
+    selButtons.forEach((b, k) => b.classList.toggle("active", k === i));
+    tags.forEach((t, k) => t.classList.toggle("active", k === i));
+  }
+
+  // Frame the visited diorama: wide enough to fit a portrait phone, lifted clear of the info strip.
+  function frameFocus() {
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    if (mode !== "focus" || current < 0) {
+      // the whole planetoid, fitted to the space the page leaves free: under the headline on a tall screen, above the world list on any
+      const H = window.innerHeight, a = camera.aspect, top = (a < 1 ? intro.getBoundingClientRect().bottom : 52) / H, end = selector.getBoundingClientRect().top / H;
+      const room = Math.max(0.3, end - top), R = RS + (a < 1 ? 4.0 : 4.6);
+      cam.gRadius = R / half * Math.max(1 / room, 1 / a);
+      cam.gTarget.set(0, cam.gRadius * half * (top + end - 1), 0);
+      return;
+    }
+    // one world, clear of the header above and the info strip below, and wide enough for the block's diagonal
+    const H = window.innerHeight, top = 56 / H, end = panel.getBoundingClientRect().top / H, room = Math.max(0.4, end - top);
+    cam.gRadius = Math.max(9.4 * SC / (half * room), 10.2 * SC / (half * camera.aspect));
+    cam.gTarget.set(0, RS + 0.3 * SC + cam.gRadius * half * (top + end - 1), 0);
+  }
+
+  function backToTour() {
+    mode = "tour";
+    current = -1;
+    panel.classList.remove("open");
+    document.body.classList.remove("visiting");
+    cam.gEl = 0.24;
+    frameFocus();
+    selButtons.forEach(b => b.classList.remove("active"));
+    tags.forEach(t => t.classList.remove("active"));
+  }
+
+  pBack.addEventListener("click", backToTour);
+  const step = d => selectIsland(((current < 0 ? (d > 0 ? -1 : 0) : current) + d + GAMES.length) % GAMES.length);
+  document.getElementById("prev").addEventListener("click", () => step(-1));
+  document.getElementById("next").addEventListener("click", () => step(1));
+
+  window.addEventListener("keydown", e => {
+    if (e.key === "Escape") backToTour();
+    else if (e.key === "Enter" && current >= 0 && !e.target.closest("a,button")) {
+      window.location.href = GAMES[current].url;
+    } else if (/^[0-9]$/.test(e.key) && (Number(e.key) || 10) <= GAMES.length) selectIsland((Number(e.key) || 10) - 1);
+    else if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+  });
+
+  // ---------- pointer: drag to orbit, tap to select ----------
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let dragging = false, moved = 0, pxl = 0, pyl = 0, spin = 0, lastMove = 0;   // spin: the planetoid keeps turning after a flick
+
+  canvas.addEventListener("pointerdown", e => {
+    dragging = true; moved = 0; spin = 0;
+    pxl = e.clientX; pyl = e.clientY;
+    canvas.classList.add("dragging");
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - pxl, dy = e.clientY - pyl;
+    pxl = e.clientX; pyl = e.clientY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (moved > 4) turned = true;
+    cam.gAz -= dx * 0.0055;
+    const now = performance.now(); spin = spin * 0.6 - 0.4 * dx * 5.5 / Math.max(8, now - lastMove); lastMove = now;
+    cam.gEl = mode === "focus" ? Math.min(1.15, Math.max(0.06, cam.gEl + dy * 0.004)) : Math.min(1.45, Math.max(-1.45, cam.gEl + dy * 0.004));
+  });
+  canvas.addEventListener("pointerup", e => {
+    dragging = false;
+    if (mode === "focus" || performance.now() - lastMove > 80) spin = 0;
+    spin = Math.max(-3, Math.min(3, spin));
+    canvas.classList.remove("dragging");
+    if (moved < 6) {
+      // tap: raycast islands
+      ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(islands.map(i => i.hit)).filter(h => mode === "focus" || facing(h.object.userData.index));
+      if (hits.length) selectIsland(hits[0].object.userData.index);
+    }
+  });
+  canvas.addEventListener("pointercancel", () => {
+    dragging = false;
+    canvas.classList.remove("dragging");
+  });
+
+  // ---------- light rig: travels with the camera ----------
+  const camUp = new THREE.Vector3(), lit0 = new THREE.Vector3();
+  let shadowHalf = 17;
+  function placeLights(visit, k) {
+    camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    lit0.set(0, visit ? RS : 0, 0);
+    sun.target.position.lerp(lit0, k); fill.target.position.copy(sun.target.position);
+    const from = (light, az, el, d) => light.position.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(d).add(light.target.position);
+    from(sun, cam.az - 0.85, Math.min(1.1, Math.max(-0.5, cam.el * 0.7 + 0.55)), 60);    // over the viewer's left shoulder
+    from(fill, cam.az + 2.5, 0.5, 60);                                                       // behind, on the right
+    shadowHalf += ((visit ? 6.5 : 17) - shadowHalf) * k;                                     // the whole shadow map for one world when visiting
+    const sc = sun.shadow.camera; sc.left = sc.bottom = -shadowHalf; sc.right = sc.top = shadowHalf; sc.updateProjectionMatrix();
+    sky.rotation.y = cam.az;
+    coreU.uCoreV.value.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
+  }
+
+  // Three real lights, passed between the glows. A light fades out before it moves, so the hand-over is never seen.
+  const glows = [];
+  islands.forEach((isl, i) => isl.group.traverse(o => { if (o.userData.glow) glows.push({ o, i, w: 0 }); }));
+  const lamps = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 8, 2); scene.add(l); return { l, on: null, k: 0 }; });
+  const gp = new THREE.Vector3(), gc = new THREE.Vector3();
+  function shareLights(visit, dt) {
+    gc.copy(camera.position).normalize();
+    glows.forEach(g => { g.w = visit ? (g.i === current ? 1 : 0) : smooth((gp.setFromMatrixPosition(islands[g.i].group.matrixWorld).normalize().dot(gc) - 0.3) / 0.35); });
+    const want = glows.filter(g => g.w > 0.01).sort((a, b) => b.w * b.o.userData.glow - a.w * a.o.userData.glow).slice(0, lamps.length);
+    lamps.forEach(p => {
+      const keep = want.includes(p.on);
+      p.k = Math.max(0, Math.min(1, p.k + (keep ? dt : -dt) * 3));
+      if (!keep && p.k === 0) p.on = want.find(g => !lamps.some(q => q.on === g)) || null;
+      if (!p.on) { p.l.intensity = 0; return; }
+      const o = p.on.o;
+      p.l.position.setFromMatrixPosition(o.matrixWorld); p.l.color.copy(o.color); p.l.distance = o.distance; p.l.decay = o.decay;
+      p.l.intensity = o.intensity * p.k * (visit ? 1 : p.on.w);
+    });
+  }
+
+  // ---------- the picture: Venice Cat's lens, glow and contact shading over a painted sky ----------
+  // Level 3: everything. 2: everything, on half the pixels. 1: the lens alone, fewer still. 0: drawn straight to the screen.
+  const forced = new URLSearchParams(location.search).get("q");
+  const gpuInfo = renderer.getContext().getExtension("WEBGL_debug_renderer_info");
+  const gpuName = gpuInfo ? String(renderer.getContext().getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL)) : "";
+  const modest = /Intel|SwiftShader|llvmpipe|Adreno \(TM\) [1-5]\d\d|Mali-(T|G[3-6]\d\b)/i.test(gpuName);      // laptops without a graphics card, older phones
+  const quality = { level: forced === null ? (modest ? 2 : 3) : Math.max(0, Math.min(3, Number(forced) || 0)), slow: 0, from: 7 };
+  const floatOK = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"));
+  if (!floatOK) quality.level = 0;
+  const U = {
+    tColor: { value: null }, tDepth: { value: null }, tGlow: { value: null }, tSoft: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uDir: { value: new THREE.Vector2() },
+    uNear: { value: 1 }, uFar: { value: 900 }, uFocus: { value: 60 }, uSharp: { value: 5 }, uNearRange: { value: 8 }, uFarRange: { value: 12 }, uMaxR: { value: 10 },
+    uTan: { value: new THREE.Vector2(1, 1) }, uAORad: { value: 0.5 }, uTime: { value: 0 }, uHalo: { value: new THREE.Vector3(0.5, 0.5, 0.3) }, toneMappingExposure: { value: 1.0 }
+  };
+  const quadVS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+  const viewZ = "float viewZ(vec2 uv){ float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }";
+  const pass = (fragmentShader, defines = {}) => new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: quadVS, fragmentShader: "precision highp float; varying vec2 vUv;\n" + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, fog: false, blending: THREE.NoBlending });
+  const cocOf = "float coc(float z){ float d = z - uFocus; return clamp(d < 0.0 ? (-d - uSharp) / uNearRange : (d - uSharp) / uFarRange, 0.0, 1.0); }";
+  // half size: the blur. It is soft by nature, so nobody can see that it is worked out for a quarter of the pixels.
+  const gather = pass(`
+    uniform sampler2D tColor, tDepth; uniform vec2 uRes;
+    uniform float uNear, uFar, uFocus, uSharp, uNearRange, uFarRange, uMaxR;
+    ${viewZ}
+    ${cocOf}
+    void main(){
+      float cz = viewZ(vUv), cc = coc(cz), tot = 1.0; bool sky = cz > 0.6 * uFar;
+      vec4 col = sky ? vec4(0.0) : texture2D(tColor, vUv);
+      float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;   // each pixel turns its samples, so thin parts blur instead of doubling
+      for (int i = 1; i < 22; i++){
+        float fi = float(i), r = sqrt(fi / 22.0) * uMaxR;
+        vec2 uv = vUv + vec2(cos(turn + fi * 2.39996323), sin(turn + fi * 2.39996323)) * r / uRes;
+        float sz = viewZ(uv), sc = coc(sz);
+        if (sz > cz) sc = min(sc, cc * 2.0);              // what lies behind must not bleed over a sharper edge in front
+        vec4 smp = min(sz, cz) > 0.6 * uFar ? vec4(0.0) : texture2D(tColor, uv);      // sky on sky is left empty and filled below
+        col += mix(col / tot, smp, smoothstep(r - 0.5, r + 0.5, sc * uMaxR)); tot += 1.0;
+      }
+      gl_FragColor = col / tot;
+    }`);
+  const final = full => pass(`
+    uniform sampler2D tColor, tDepth, tGlow, tSoft; uniform vec2 uRes; uniform vec3 uHalo;
+    uniform float uNear, uFar, uFocus, uSharp, uNearRange, uFarRange, uTime;
+    #include <tonemapping_pars_fragment>
+    ${viewZ}
+    ${cocOf}
+    void main(){
+      vec4 own = texture2D(tColor, vUv), soft = texture2D(tSoft, vUv);
+      float cz = viewZ(vUv);
+      vec4 col = cz > 0.6 * uFar ? soft + own * (1.0 - min(soft.a, 1.0)) : mix(own, soft, smoothstep(0.03, 0.2, coc(cz)));    // stars, rain and beams stay crisp behind the blur
+      #if FULL == 1
+      vec4 g = texture2D(tGlow, vUv);
+      col.rgb = col.rgb * mix(1.0, g.a, 0.85) + g.rgb * 0.55;
+      col.a = max(col.a, min(1.0, max(g.r, g.g) * 0.55));
+      #endif
+      vec3 c = ACESFilmicToneMapping(col.rgb / max(col.a, 0.004));
+      c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.1);
+      c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(0.41666)) - 0.055, step(vec3(0.0031308), c));
+      // the sky: indigo to violet, with a haze of light behind the planetoid so dark worlds keep their outline
+      vec3 sky = mix(mix(vec3(0.133, 0.071, 0.267), vec3(0.063, 0.071, 0.227), smoothstep(0.0, 0.45, vUv.y)), vec3(0.027, 0.039, 0.118), smoothstep(0.45, 1.0, vUv.y));
+      vec2 h = (vUv - uHalo.xy) * vec2(uRes.x / uRes.y, 1.0) / uHalo.z;
+      sky += vec3(0.20, 0.13, 0.36) * exp(-dot(h, h) * 1.6);
+      c = mix(sky, c, clamp(col.a, 0.0, 1.0));
+      vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.4;
+      c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014;   // hides banding in the sky
+      gl_FragColor = vec4(c, 1.0);
+    }`, { FULL: full ? 1 : 0 });
+  // quarter size: rgb = bright enough to glow, a = contact shade (1 open, towards 0 tucked into a corner)
+  const bright = pass(`
+    uniform sampler2D tColor, tDepth; uniform vec2 uRes, uTan; uniform float uNear, uFar, uAORad;
+    ${viewZ}
+    vec3 at(vec2 uv){ float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }
+    void main(){
+      vec2 px = 1.0 / uRes;
+      vec3 c = (texture2D(tColor, vUv - px).rgb + texture2D(tColor, vUv + px).rgb + texture2D(tColor, vUv + px * vec2(-1.0, 1.0)).rgb + texture2D(tColor, vUv + px * vec2(1.0, -1.0)).rgb) * 0.25;
+      c = min(c, vec3(5.0)); c *= smoothstep(1.05, 1.7, max(c.r, max(c.g, c.b)));
+      float ao = 1.0; vec3 p = at(vUv);
+      if (-p.z < uFar * 0.6){
+        vec3 n = normalize(cross(dFdx(p), dFdy(p))); vec2 rad = uAORad / (2.0 * uTan * -p.z);
+        float a0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, occ = 0.0;
+        for (int i = 0; i < 9; i++){
+          float fi = float(i) + 0.5, a = a0 + fi * 2.39996323;
+          vec3 d = at(vUv + vec2(cos(a), sin(a)) * sqrt(fi / 9.0) * rad) - p; float d2 = dot(d, d);
+          occ += max(dot(d, n) - uAORad * 0.07, 0.0) / (d2 + uAORad * uAORad * 0.1) * step(d2, uAORad * uAORad * 4.0);
+        }
+        ao = clamp(1.0 - occ * uAORad * 2.2 / 9.0, 0.0, 1.0);
+      }
+      gl_FragColor = vec4(c, ao);
+    }`);
+  const blur = pass(`
+    uniform sampler2D tGlow; uniform vec2 uDir;
+    void main(){
+      vec4 o = texture2D(tGlow, vUv), a = texture2D(tGlow, vUv + uDir * 1.45), b = texture2D(tGlow, vUv - uDir * 1.45), e = texture2D(tGlow, vUv + uDir * 3.4), f = texture2D(tGlow, vUv - uDir * 3.4), g = texture2D(tGlow, vUv + uDir * 5.35), h = texture2D(tGlow, vUv - uDir * 5.35);
+      gl_FragColor = vec4(o.rgb * 0.2 + (a.rgb + b.rgb) * 0.225 + (e.rgb + f.rgb) * 0.125 + (g.rgb + h.rgb) * 0.05, o.a * 0.4 + (a.a + b.a) * 0.3);
+    }`);
+  const finals = [null, final(false), final(true), final(true)];
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), finals[1]); quad.frustumCulled = false;
+  const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quadScene.add(quad);
+  let picture = null, soft = null, glowA = null, glowB = null;
+  function sizePicture(w, h) {
+    // never more pixels than a phone can shade: a Retina laptop would otherwise ask for eight million
+    const most = [0.9e6, 0.7e6, 1.0e6, 2.2e6][quality.level];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(most / (w * h))));
+    renderer.setSize(w, h, false);
+    if (picture) { picture.depthTexture.dispose(); picture.dispose(); soft.dispose(); glowA.dispose(); glowB.dispose(); picture = null; }
+    if (!quality.level) return;
+    const W = canvas.width, H = canvas.height, o = { type: THREE.HalfFloatType, depthBuffer: false };
+    picture = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
+    const gw = Math.max(2, W >> 2), gh = Math.max(2, H >> 2);
+    glowA = new THREE.WebGLRenderTarget(gw, gh, o); glowB = new THREE.WebGLRenderTarget(gw, gh, o);
+    soft = new THREE.WebGLRenderTarget(Math.max(2, W >> 1), Math.max(2, H >> 1), o); U.tSoft.value = soft.texture;
+    U.tColor.value = picture.texture; U.tDepth.value = picture.depthTexture; U.uRes.value.set(W, H); U.uMaxR.value = 0.011 * Math.min(H, W * 1.6);
+  }
+  const lens = { focus: 60, sharp: 5, near: 8, far: 12 }, hv = new THREE.Vector3();
+  window.__planetoid = quality;             // read by tests
+  function drawPicture(t, visit, k) {
+    if (!picture) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    // overview: the near face of the planetoid is sharp and its far side melts. Visit: a macro lens on one model.
+    const goal = visit ? { focus: cam.radius - 0.6, sharp: 2.0, near: 6, far: 5.5 } : { focus: cam.radius - RS + 1, sharp: 5.5, near: 9, far: 13 };
+    for (const q in goal) lens[q] += (goal[q] - lens[q]) * k;
+    U.uFocus.value = lens.focus; U.uSharp.value = lens.sharp; U.uNearRange.value = lens.near; U.uFarRange.value = lens.far;
+    U.uNear.value = camera.near; U.uFar.value = camera.far; U.uAORad.value = visit ? 0.42 : 0.7;
+    const ty = Math.tan(camera.fov * Math.PI / 360); U.uTan.value.set(ty * camera.aspect, ty);
+    hv.set(0, visit ? RS - 2 : 0, 0).project(camera); U.uHalo.value.set(hv.x * 0.5 + 0.5, hv.y * 0.5 + 0.5, (visit ? 8 : RS + 6) / (2 * ty * cam.radius));
+    renderer.setRenderTarget(picture); renderer.render(scene, camera);
+    const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); };
+    draw(gather, soft);
+    if (quality.level >= 2) {
+      draw(bright, glowA);
+      U.tGlow.value = glowA.texture; U.uDir.value.set(1 / glowA.width, 0); draw(blur, glowB);
+      U.tGlow.value = glowB.texture; U.uDir.value.set(0, 1 / glowA.height); draw(blur, glowA);
+      U.tGlow.value = glowA.texture;
+    }
+    draw(finals[quality.level], null);
+  }
+  // Steps down a level when the frame rate has stayed too low for two seconds: under 27 at level 3, 20 at 2, 13 at 1. The lens is the look, so it is the last thing to go. A single hitch counts as one slow frame, and it never steps up.
+  let fps = 60;
+  function watchQuality(dt, t) {               // dt is real time: a frame of over half a second is a sleeping tab, not a slow one
+    if (dt > 0.5) return;
+    if (forced !== null || !quality.level || t < quality.from) return;
+    fps += (1 / Math.max(dt, 0.001) - fps) * Math.min(0.5, dt * 2);
+    quality.slow = fps < [0, 13, 20, 27][quality.level] ? quality.slow + dt : Math.max(0, quality.slow - dt * 2);
+    if (quality.slow > 2) { quality.level--; quality.slow = 0; quality.from = t + 4; fps = 60; resize(); }
+  }
+
+  // ---------- resize ----------
+  function resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    sizePicture(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    const shown = document.body.classList.contains("webgl");      // the page has to be laid out to be measured
+    document.body.classList.add("webgl");
+    document.documentElement.style.setProperty("--selh", selector.offsetHeight + "px");
+    frameFocus();
+    if (!shown) document.body.classList.remove("webgl");
+  }
+  window.addEventListener("resize", resize);
+  resize();
+  if (document.fonts) document.fonts.ready.then(resize);
+  cam.radius = cam.gRadius;
+  cam.target.copy(cam.gTarget);
+  scene.fog.near = cam.radius + 2; scene.fog.far = cam.radius + 34;
+  lens.focus = cam.radius - RS + 1; lens.sharp = 5.5; lens.near = 9; lens.far = 13;      // open in focus
+
+  // ---------- main loop ----------
+  const v = new THREE.Vector3(), tagLift = null;
+  let firstFrame = true;
+
+  function frame() {
+    const real = clock.getDelta(), dt = Math.min(real, 0.05);
+    const t = clock.elapsedTime;
+
+    // idle world motion
+    if (!reducedMotion) {
+      islands.forEach((isl, i) => {
+        isl.group.position.copy(isl.n).multiplyScalar(RS + Math.sin(t * 0.5 + isl.phase) * 0.3);
+        isl.hit.position.copy(isl.group.position);
+        if (mode === "focus" ? i === current : facing(i, -0.35)) isl.animate(t + isl.phase);   // no work for a world nobody can see
+      });
+      if (mode === "tour" && !dragging) { spin *= Math.exp(-dt * 1.8); cam.gAz += dt * (0.05 + spin); }
+      else if (mode === "focus" && !dragging && !turned) cam.gAz = focusAz + Math.sin((t - focusT0) * 0.22) * 0.42;
+    } else {
+      islands.forEach(isl => isl.animate(0));
+    }
+
+    // a visited world is turned to the top; the rest of the planetoid stays below it, out of focus and sinking into haze
+    const fk = reducedMotion ? 1 : 1 - Math.exp(-dt * 2.4), visit = mode === "focus" && current >= 0;
+    scene.fog.near += ((visit ? cam.radius + 3.5 : cam.radius + 2) - scene.fog.near) * fk;
+    scene.fog.far += ((visit ? cam.radius + 17 : cam.radius + 34) - scene.fog.far) * fk;
+    globe.quaternion.slerp(visit ? focusQ : idQ, fk);
+    rubble.rotation.y = reducedMotion ? 0 : t * 0.03;
+    heat.color.setRGB(1.0, 0.36, 0.09).multiplyScalar(3.0 + (reducedMotion ? 0 : Math.sin(t * 0.8) * 0.5));
+    islands.forEach((o, i) => {
+      const near = visit ? i === current : facing(i, modest ? 0.25 : -0.3);    // out of focus, a world's big shapes are enough
+      if (near !== o.near) { o.near = near; o.parts.forEach(p => p.layers.set(near || p.userData.big || p.userData.wide ? 0 : 1)); }
+      // small parts cast shadows only on the world being visited
+      const fine = visit ? i === current : false;
+      if (fine !== o.cast) { o.cast = fine; o.parts.forEach(p => { p.castShadow = !!p.userData.cast && (fine || p.userData.big); }); }
+    });
+
+    // damp camera towards goals
+    const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 3.2);
+    cam.target.lerp(cam.gTarget, k);
+    cam.radius += (cam.gRadius - cam.radius) * k;
+    cam.az += (cam.gAz - cam.az) * k;
+    cam.el += (cam.gEl - cam.el) * k;
+
+    camera.position.set(
+      cam.target.x + cam.radius * Math.cos(cam.el) * Math.sin(cam.az),
+      cam.target.y + cam.radius * Math.sin(cam.el),
+      cam.target.z + cam.radius * Math.cos(cam.el) * Math.cos(cam.az)
+    );
+    camera.near = Math.max(1, cam.radius - 45); camera.updateProjectionMatrix();
+    camera.lookAt(cam.target);
+    camera.updateMatrixWorld();
+    placeLights(visit, fk);
+    shareLights(visit, dt);
+
+    // project island tags
+    islands.forEach((isl, i) => {
+      isl.group.getWorldPosition(v).addScaledVector(camUp, -3.1).project(camera);   // hung under the world, clear of the scene
+      const behind = v.z > 1 || mode === "focus" || !facing(i, 0.5);
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const offscreen = x < 40 || x > window.innerWidth - 40 || y < 60 || y > window.innerHeight - 80;
+      const hide = behind || offscreen || (mode === "focus" && current === i);
+      tags[i].classList.toggle("hidden", hide);
+      if (!hide) {
+        tags[i].style.left = x + "px";
+        tags[i].style.top = y + "px";
+      }
+    });
+
+    // in the overview the light creeps, so its shadows can be redrawn every other frame
+    renderer.shadowMap.autoUpdate = false;
+    if (visit || (frameNo = !frameNo)) renderer.shadowMap.needsUpdate = true;
+    drawPicture(t, visit, fk);
+    watchQuality(real, t);
+    if (firstFrame) {
+      firstFrame = false;
+      document.body.classList.add("webgl");
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+boot();
+</script>
+</body>
+</html>
