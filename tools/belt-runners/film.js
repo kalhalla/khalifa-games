@@ -20,6 +20,7 @@ async function art(k,name,w,h,o,css){const p=await k.open({w,h,save:SAVE});await
 const ART='#art{position:fixed;z-index:99;pointer-events:none}#art .wm{display:block;width:100%;filter:drop-shadow(0 .5vw 0 rgba(4,8,24,.55)) drop-shadow(0 0 3vw rgba(4,8,30,.7))}.wm path{fill:#f3f1ea}.wm .wl{fill:none;stroke:#ff7a1a;stroke-width:7}.wm .wg{fill:#0b86cf}.wm .wf{fill:#6fdcff}';
 async function covers(){const k=await start();const S=JSON.parse(fs.readFileSync(__dirname+'/poses.json'));
  await art(k,'cover-landscape-1920x1080',1920,1080,S.land,ART+'#art{left:5%;bottom:8%;width:38%}');
+ await art(k,'title',1200,630,S.land,ART+'#art{left:5%;bottom:8%;width:38%}');
  await art(k,'cover-portrait-800x1200',800,1200,S.port,ART+'#art{left:9%;bottom:6%;width:82%}');
  await art(k,'cover-square-800x800',800,800,S.sq,ART+'#art{left:7%;bottom:6%;width:62%}');await k.close();}
 async function video(which){const k=await start();for(const v of which?[which]:['land','port']){const [w,h]=v==='land'?[1920,1080]:[1080,1620],cover=v==='land'?'cover-landscape-1920x1080':'cover-portrait-800x1200';

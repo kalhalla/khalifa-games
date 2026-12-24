@@ -4,7 +4,7 @@
    (belt-relay, a copy of the Freya (formerly Ice Princess) relay that also accepts CrazyGames). The relay only passes small messages on and keeps nothing. */
 var RELAY='wss://belt-relay.calhalla.workers.dev/room/';
 try{if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){var rq=new URLSearchParams(location.search).get('relay');if(rq)RELAY=rq;}}catch(_){}
-var SITE='https://khalifa.games/belt-runners/',CNAME=['orange','blue','green'],CHEX=['#ff7a3d','#4cc9f0','#7bd88f'];
+var SITE='https://khalifa.games/heavy-carat/',CNAME=['orange','blue','green'],CHEX=['#ff7a3d','#4cc9f0','#7bd88f'];
 var evq=[],netSnapT=0,netRockT=0,netInT=0,lastIn='',hiTimer=null;
 function ME(){return players[NET.me]||players[0];}
 function num(v,lo,hi){v=+v;if(!isFinite(v))return 0;return v<lo?lo:(v>hi?hi:v);}

@@ -1,4 +1,4 @@
-  // BELT RUNNERS — three miners harpoon a giant cut diamond, heave it out of its asteroid and haul it into the ship's open port.
+  // HEAVY CARAT (Belt Runners until 24 Dec 2026) — three miners harpoon a giant cut diamond, heave it out of its asteroid and haul it into the ship's open port.
   // A stray rock cuts one of the ropes on the way. Nothing here weighs anything, so nothing starts or stops in a hurry.
   function buildBelt() {
     const g = new THREE.Group();
