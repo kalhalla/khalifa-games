@@ -36,6 +36,6 @@ function buildAsh(){
   for (const f of [ASH.P[0], ASH.P[1]]) obstacles.push({ x: f.x, z: f.z, r: .4 });
 }
 TINTS.push(...[0x3e4a6a, 0x6a7694, 0x5a3a8c, 0xe0b050, 0x8c2f4a, 0xe8ecfa].map(c => new THREE.Color(c))); // kept for four people: grey and dark grey, purple, gold, wine, frost
-function dressAsh(){ const [g, a, k, q] = ASH.P, set = (f, o) => Object.assign(f, o, { hail: 0, walk: null }); set(g, { tint: 13, acc: 12, cut: 1, s: 1.12 }); set(a, { tint: 12, acc: 17, cut: 0, s: 1.24 }); set(k, { tint: 14, acc: 15, cut: 0, s: 1.75 }); set(q, { tint: 16, acc: 15, cut: 0, s: 1.05 });
+function dressAsh(){ const [g, a, k, q] = ASH.P, set = (f, o) => Object.assign(f, o, { hail: 0, walk: null }); const dye = () => { set(g, { tint: 13, acc: 12, cut: 1, s: 1.12 }); set(a, { tint: 12, acc: 17, cut: 0, s: 1.24 }); set(k, { tint: 14, acc: 15, cut: 0, s: 1.75 }); set(q, { tint: 16, acc: 15, cut: 0, s: 1.05 }); }; ASH.dye = dye; dye();
   const crownOf = (R, H, c) => { const K = new Kit(); K.J = []; K.JN = []; K.add('cyl12', 0, 0, 0, R * 2, H * .4, R * 2, c); for (let i = 0; i < 7; i++){ const t = i / 7 * TAU; K.add('cone4', Math.sin(t) * R * .9, H * .35, Math.cos(t) * R * .9, R * .5, H, R * .5, c); K.add('ballS', Math.sin(t) * R * .9, H * 1.3, Math.cos(t) * R * .9, R * .26, R * .26, R * .26, 0xfff0c0); } const m = new THREE.Group(); m.add(new THREE.Mesh(K.geo(), kitMatS)); scene.add(m); return m; };
   k.crown = crownOf(.36, .34, GOLD); q.crown = crownOf(.2, .22, GOLD); a.crown = crownOf(.23, .5, 0xa8c4f4); }
