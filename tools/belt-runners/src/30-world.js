@@ -199,7 +199,7 @@ function wlWrecks(){
 /* ---------- the asteroid ----------
    Three characters (cratered stone, split ice, plated slag) on one mesh. The form is worked out once per sector, then every level turns it
    to a fresh side and scoops out a bowl exactly where the diamond sits, so what is left behind is a real hole. */
-var rockGeo=new THREE.IcosahedronGeometry(RR,23),wlU=[],wlIx=null,wlForm=[null,null,null],wlX=null,wlShapeKey='',wlPeb=[null,null,null];
+var rockGeo=new THREE.IcosahedronGeometry(RR,20),wlU=[],wlIx=null,wlForm=[null,null,null],wlX=null,wlShapeKey='',wlPeb=[null,null,null];
 (function(){
   var pa=rockGeo.attributes.position,map={},i,k,l;wlIx=new Uint16Array(pa.count);
   for(i=0;i<pa.count;i++){

@@ -38,7 +38,7 @@ Only one browser runs at a time across the team (automatic queue), so ask for ma
 - Honour CALM (reduced motion).
 
 ## Budget
-The base draws about 115 calls and 46,000 triangles. Whole-game ceiling: 170 calls, 80,000 triangles, build under 1.5 MB unzipped. Your allowance is in your task.
+The base draws about 115 calls and 46,000 triangles. Whole-game ceiling (since v5.1, counting shadows and the glow passes): 170 calls, 160,000 triangles, build under 1.5 MB unzipped. Your allowance is in your task.
 
 ## Done means
 It builds with no errors and play.js still passes. Report, in under 350 words: what you made; cost before and after; your two best picture paths; what is still not good enough; what you couldn't check (you cannot hear, feel or hold a phone); exact changes needed in files you don't own. Ship at 80%.

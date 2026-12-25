@@ -102,12 +102,18 @@ function tipShape(){ /* a harpoon: shaft, barbed head, collar */
   return kitMerge(q);
 }
 var edgeW={value:0.03};
+/* a plain stand-in that only throws the shadow: nobody can count the ribs on a sleeve in its shadow */
+function crewShade(){var q=[],m=wlMat,s,a=function(g,b,mm){q.push({g:g,b:b,m:mm});};
+  a(new THREE.SphereGeometry(0.39,9,6),CB.head,m(0,1.79,0));a(new THREE.CylinderGeometry(0.33,0.29,0.8,8),CB.chest,m(0,1.1,0));a(new THREE.BoxGeometry(0.62,0.7,0.36),CB.chest,m(0,1.2,-0.44));
+  for(s=-1;s<=1;s+=2){a(new THREE.CylinderGeometry(0.14,0.11,0.42,6),s>0?CB.uaL:CB.uaR,m(s*0.37,1.2,0));a(new THREE.CylinderGeometry(0.11,0.12,0.46,6),s>0?CB.faL:CB.faR,m(s*0.37,0.8,0));a(new THREE.CylinderGeometry(0.15,0.13,0.4,6),s>0?CB.thL:CB.thR,m(s*0.17,0.66,0));a(new THREE.CylinderGeometry(0.13,0.14,0.4,6),s>0?CB.shL:CB.shR,m(s*0.17,0.28,0));a(new THREE.BoxGeometry(0.23,0.2,0.38),s>0?CB.shL:CB.shR,m(s*0.17,0.1,0.045));}
+  return kitMerge(q,true);}
 function mkPlayer(color,th,human){
   if(!crewMat){crewMat=kitMat({skinning:true,envMapIntensity:1.0},0.75);crewMat.stencilWrite=true;crewMat.stencilRef=1;crewMat.stencilZPass=THREE.ReplaceStencilOp;toolMat=kitMat({envMapIntensity:0.9},0.4);tipGeo=tipShape();}
   var g=new THREE.Group(),rig=new THREE.Group(),bones=[],inv=[],i;g.add(rig);W.add(g);
   for(i=0;i<CJ.length;i++){var b=new THREE.Bone();b.position.set(CJ[i][0],CJ[i][1],CJ[i][2]);bones.push(b);inv.push(new THREE.Matrix4().makeTranslation(-CJ[i][0],-CJ[i][1],-CJ[i][2]));}
   var body=new THREE.SkinnedMesh(crewShape(color),crewMat);bones.forEach(function(b){rig.add(b);});rig.add(body);
-  body.bind(new THREE.Skeleton(bones,inv),new THREE.Matrix4());body.castShadow=body.receiveShadow=true;body.frustumCulled=false;
+  body.bind(new THREE.Skeleton(bones,inv),new THREE.Matrix4());body.receiveShadow=true;body.frustumCulled=false;
+  var shd=new THREE.SkinnedMesh(crewGeo.shade||(crewGeo.shade=crewShade()),new THREE.MeshBasicMaterial({skinning:true,colorWrite:false,depthWrite:false}));shd.bind(body.skeleton,new THREE.Matrix4());shd.castShadow=true;shd.frustumCulled=false;shd.raycast=function(){};rig.add(shd);
   /* yours alone: a line round you in your colour, and a ghost of you wherever something stands in the way */
   var edge=[0,1].map(function(k){var m=new THREE.MeshBasicMaterial({color:color,skinning:true,side:k?THREE.FrontSide:THREE.BackSide,transparent:!!k,opacity:k?0.42:1,depthWrite:false,depthFunc:k?THREE.GreaterDepth:THREE.LessEqualDepth,toneMapped:false,fog:false});
     if(k){m.stencilWrite=true;m.stencilRef=1;m.stencilFunc=THREE.NotEqualStencilFunc;m.stencilZPass=THREE.ReplaceStencilOp;} /* only where you are not already in plain view */
