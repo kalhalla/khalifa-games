@@ -15,7 +15,7 @@ if dup:sys.exit('TOP-LEVEL NAME DEFINED TWICE: %s'%dup)
 if miss:sys.exit('NO ELEMENT WITH ID: %s'%miss)
 open(out+'/index.html','w',encoding='utf-8').write(s)
 A=H+'/assets' if os.path.isdir(H+'/assets') else H+'/../../heavy-carat'
-for f in ['three.min.js','GLTFLoader.js','SkeletonUtils.js','astro.glb']:
+for f in ['three.min.js']:
     if os.path.realpath(A)!=os.path.realpath(out) and not os.path.exists(out+'/'+f):shutil.copy(A+'/'+f,out)
 print('built',out,len(s)//1024,'KB')
 if SITE:

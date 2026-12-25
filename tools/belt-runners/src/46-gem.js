@@ -23,14 +23,17 @@ var wlGem={u:null,star:null,edge:null};
     'void main(){vec3 n=normalize(N),i=normalize(I),r=refract(i,n,.44),p=P;mat3 M=mat3(modelMatrix);float path=0.,fac=0.;',
     ' for(int b=0;b<2;b++){float tm=9.;vec3 hn=n;for(int k=0;k<17;k++){float q=dot(r,pl[k].xyz);if(q>1e-3){float t=(pl[k].w-dot(p,pl[k].xyz))/q;if(t<tm){tm=max(t,0.);hn=pl[k].xyz;}}}p+=r*tm;path+=tm;r=reflect(r,hn);fac+=(b==0?.6:.4)*(.5+.5*sin(dot(hn,vec3(13.,7.,17.))));}',
     ' vec3 e=normalize(M*r),R=normalize(M*reflect(i,n));float fr=.05+.95*pow(1.-max(dot(-i,n),0.),4.);',
-    ' float s=sky(e),l=lamp(e,7.),d=exp(-path*.16);',
-    ' vec3 c=mix(cD,cM,clamp(.10+s*.45+fac*.55*d+l*.35,0.,1.));',
-    ' c+=cL*(l*l*.55*d+lamp(e,60.)*1.1);',
-    ' c+=cM*fr*(.35+.5*sky(R))+cL*(lamp(R,26.)*.35+lamp(R,140.)*1.3);',
-    ' c+=cM*.10*max(n.y,0.);gl_FragColor=vec4(c,1.);}'].join('\n')});
+    /* the same ray for red and blue, bent a hair apart: that is the fire */
+    ' vec3 e2=normalize(e+.055*R),e3=normalize(e-.055*R);',
+    ' float s=sky(e),l=lamp(e,6.),d=exp(-path*.10);vec3 sp=vec3(lamp(e2,34.),lamp(e,34.),lamp(e3,34.));',
+    ' float br=clamp(s*.34+fac*.62*d+l*.42-.20,0.,1.);br*=br*(3.-2.*br);',
+    ' vec3 c=mix(cD*.16,cD,smoothstep(0.,.42,br));c=mix(c,cM,smoothstep(.34,.82,br));c=mix(c,cL,smoothstep(.82,1.,br)*.75);',
+    ' c+=sp*cL*1.15*(.35+.65*d);',
+    ' c+=cM*fr*(.25+.55*sky(R))+cL*(lamp(R,24.)*.32+lamp(R,160.)*1.8);',
+    ' gl_FragColor=vec4(c,1.);}'].join('\n')});
   m.fragmentShader=m.fragmentShader;
   D.mesh=new THREE.Mesh(g,m);D.mesh.rotation.order='YXZ';
-  var ed=wlGem.edge=new THREE.LineSegments(new THREE.EdgesGeometry(g,9),new THREE.LineBasicMaterial({color:0xbdf4ff,transparent:true,opacity:0.32,toneMapped:false,fog:false}));ed.raycast=function(){};D.mesh.add(ed);
+  var ed=wlGem.edge=new THREE.LineSegments(new THREE.EdgesGeometry(g,9),new THREE.LineBasicMaterial({color:0xbdf4ff,transparent:true,opacity:0.16,toneMapped:false,fog:false}));ed.raycast=function(){};D.mesh.add(ed);
   /* one crisp four-pointed glint that hops from corner to corner */
   var cv=document.createElement('canvas');cv.width=cv.height=64;var cx=cv.getContext('2d'),im=cx.createImageData(64,64),x,y;
   for(y=0;y<64;y++)for(x=0;x<64;x++){var dx=Math.abs(x-31.5)/32,dy=Math.abs(y-31.5)/32,q=Math.min(1,0.010/(dx*dy+0.006)*Math.pow(Math.max(0,1-Math.max(dx,dy)),2)*0.8+Math.exp(-(dx*dx+dy*dy)*60));im.data[(y*64+x)*4]=im.data[(y*64+x)*4+1]=im.data[(y*64+x)*4+2]=255*q;im.data[(y*64+x)*4+3]=255;}
@@ -62,12 +65,12 @@ var crust=new THREE.Group(),socket=null,cracks=[],dials=[];W.add(crust);
 function dialGeo(r0,r1){var g=new THREE.RingGeometry(r0,r1,40,1,Math.PI/2,-Math.PI*2);return g;}
 (function(){
   for(var k=0;k<4;k++){
-    var c=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0xffc83a,toneMapped:false,fog:false}));c.visible=false;W.add(c);
+    var c=new THREE.Mesh(new THREE.BufferGeometry(),wlCrackMat());c.visible=false;W.add(c);
     c.add(new THREE.Object3D());cracks.push(c);
     var g=mkGlow(0xffb030,3.4,0.6);W.add(g);
     var mk=function(col,op,geo,vc){var m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:col,vertexColors:!!vc,transparent:true,opacity:op,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false,fog:false}));m.renderOrder=18;m.visible=false;scene.add(m);return m;};
     /* a dark dish with a bright rim, so an untouched seam is as easy to spot as a half-drilled one */
-    dials.push({bg:mk(0xffa030,0.8,wlMerge([{g:dialGeo(0.62,1.0),c:0x1c1c1c},{g:dialGeo(1.0,1.12),c:0xffffff},{g:dialGeo(0.55,0.62),c:0xffffff}]),1),fg:mk(0xffd54a,1,dialGeo(0.64,0.98)),gl:g});
+    dials.push({bg:mk(0xffa030,0.8,wlMerge([{g:dialGeo(0.88,1.08),c:0x181818},{g:dialGeo(1.08,1.115),c:0xffffff}]),1),fg:mk(0xffd54a,1,dialGeo(0.90,1.06)),gl:g});
     dials[k].fg.renderOrder=19;
   }
 })();
@@ -79,7 +82,7 @@ function buildCrust(){
   /* a broken collar of rock, hugging the diamond where it enters the asteroid. One draw call. */
   for(i=0;i<15;i++){
     a=i/15*Math.PI*2+rnd()*0.2;R=D.r*1.0;var sz=0.22+rnd()*0.2+D.r*0.08,px=Math.cos(a)*R,py=0.95+Math.sin(a)*R*0.9;
-    if(sec===1)g=wlCrystal(sz*0.8,sz*3.2);else{g=new THREE.IcosahedronGeometry(sz*1.05,1);lump(g,0.2,i*1.3);}
+    if(sec===1)g=wlCrystal(sz*0.8,sz*3.2);else{g=wlChunk(i%5+60,2).scale(sz*1.15,sz*1.15,sz*1.15);}
     q.push({g:g,m:sec===1?wlMat(px*0.93,py-(py-0.95)*0.07,-Math.sqrt(Math.max(4,RR*RR-px*px-py*py*2.4))+0.35,-Math.PI/2+Math.sin(a)*0.5+(rnd()-0.5)*0.4,0,-Math.cos(a)*0.6+(rnd()-0.5)*0.3,1,1,1)
       :wlMat(px,py,-Math.sqrt(Math.max(4,RR*RR-px*px-py*py*2.4))-0.02,rnd()*6,rnd()*6,rnd()*6,1,0.8+rnd()*0.4,0.9+rnd()*0.5)});
   }
@@ -98,10 +101,10 @@ function buildCrust(){
     /* a jagged crack over the rim, from the seam towards the diamond, with two short forks */
     var P=[[s.a,-1.0]],n=7,sg=s.a<0?-1:1,a1=sg*Math.max(0.12,Math.abs(s.a)-0.42);
     for(i=0;i<n;i++){var u1=i/(n-1);P.push([s.a+(a1-s.a)*u1,0.4+1.5*u1+(i%2?0.28:-0.22)]);}
-    c.geometry.dispose();c.geometry=wlMerge([{g:wlCrack(P,0.15)},{g:wlCrack([[s.a,0.35],[s.a+sg*0.13,0.75],[s.a+sg*0.16,1.2],[s.a+sg*0.27,1.45]],0.09)},{g:wlCrack([[s.a,0],[s.a+sg*0.12,-0.3],[s.a+sg*0.17,-0.9]],0.09)}]);
-    c.material.side=THREE.DoubleSide;
+    wlNearTo(Math.sin(s.a),0.12,-Math.cos(s.a));c.geometry.dispose();c.geometry=crackJoin([wlCrack(P,0.62),wlCrack([[s.a,0.35],[s.a+sg*0.13,0.75],[s.a+sg*0.16,1.2],[s.a+sg*0.27,1.45]],0.42),wlCrack([[s.a,0],[s.a+sg*0.12,-0.3],[s.a+sg*0.17,-0.9]],0.42)]);
   }
 }
+function crackJoin(l){var o=new THREE.BufferGeometry();['position','cu'].forEach(function(k){var n=0,a;l.forEach(function(g){n+=g.attributes[k].array.length;});a=new Float32Array(n);n=0;l.forEach(function(g){a.set(g.attributes[k].array,n);n+=g.attributes[k].array.length;});o.setAttribute(k,new THREE.BufferAttribute(a,3));});l.forEach(function(g){g.dispose();});return o;}
 function syncDrill(dt){
   var k,i,on=D.lock&&state!=='won';crust.visible=!!D.lock;
   if(socket)socket.visible=!D.lock;
@@ -111,7 +114,7 @@ function syncDrill(dt){
     c.visible=!!(on&&q);d.bg.visible=d.fg.visible=!!live;d.gl.visible=!!live;if(!q)continue;
     q.hot*=Math.exp(-4*dt);for(i=0;i<players.length;i++)if(players[i].drill===k)q.hot=1;
     var pu=0.8+0.2*Math.sin(camClock*4+k),A=wlSeam,B=wlSeamHot,h=q.hot*0.55;
-    if(q.pr>=1)c.material.color.setRGB(A[0]*0.3,A[1]*0.2,A[2]*0.25);else c.material.color.setRGB((A[0]+(B[0]-A[0])*h)*(pu+0.3*h),(A[1]+(B[1]-A[1])*h)*(pu+0.3*h),(A[2]+(B[2]-A[2])*h)*(pu+0.3*h));
+    c.material.uniforms.h.value=q.hot;c.material.uniforms.pr.value=q.pr;c.material.color.setRGB((A[0]+(B[0]-A[0])*h)*(pu+0.3*h),(A[1]+(B[1]-A[1])*h)*(pu+0.3*h),(A[2]+(B[2]-A[2])*h)*(pu+0.3*h));
     if(!live)continue;
     d.gl.position.set(q.x*1.06,0.9,q.z*1.06);d.gl.material.opacity=0.5*pu+0.4*h;d.gl.scale.setScalar(3.4+q.pr*2+h);
     d.bg.position.set(q.x*1.14,1.0,q.z*1.14);W.localToWorld(d.bg.position);d.bg.quaternion.copy(cam.quaternion);
@@ -120,134 +123,3 @@ function syncDrill(dt){
     d.fg.geometry.setDrawRange(0,Math.max(0,Math.round(q.pr*40))*6);
   }
 }
-/* the hand drill each astronaut carries until the stone is out */
-function mkDrill(color){
-  var g=new THREE.Group(),dk=new THREE.MeshStandardMaterial({color:0x2b2f38,flatShading:true,roughness:0.5,metalness:0.4,envMap:ENV}),st=new THREE.MeshStandardMaterial({color:0xb9c0cc,flatShading:true,roughness:0.3,metalness:0.8,envMap:ENV}),cl=new THREE.MeshStandardMaterial({color:color,flatShading:true});
-  var b=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.24,0.7,8).rotateX(Math.PI/2),dk),bn=new THREE.Mesh(new THREE.CylinderGeometry(0.27,0.27,0.16,8).rotateX(Math.PI/2),cl),bit=new THREE.Group();bn.position.z=0.2;
-  for(var i=0;i<4;i++){var c=new THREE.Mesh(new THREE.ConeGeometry(0.23-i*0.045,0.34,5).rotateX(Math.PI/2),st);c.position.z=0.5+i*0.2;c.rotation.z=i*0.6;c.castShadow=true;bit.add(c);}
-  g.add(b,bn,bit);g.userData.bit=bit;g.position.set(0.12,0.95,0.62);b.castShadow=true;return g;
-}
-function mkFlame(){
-  var f=new THREE.Group();
-  var g1=new THREE.ConeGeometry(0.26,1.1,10);g1.translate(0,0.55,0);g1.rotateX(Math.PI/2);
-  var g2=new THREE.ConeGeometry(0.13,0.7,8);g2.translate(0,0.35,0);g2.rotateX(Math.PI/2);
-  var m1=new THREE.MeshBasicMaterial({color:0xff8a2a,transparent:true,opacity:0.75,blending:THREE.AdditiveBlending,depthWrite:false});
-  var m2=new THREE.MeshBasicMaterial({color:0xfff2a8,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false});
-  f.add(new THREE.Mesh(g1,m1),new THREE.Mesh(g2,m2));
-  f.visible=false;W.add(f);return f;
-}
-/* ropes are tubes with thickness and shading: sixteen rings of five points, rebuilt each frame */
-var RSEG=16,RSID=5,ropeMat=new THREE.MeshStandardMaterial({color:0xffb520,emissive:0x5a3500,roughness:0.6});
-function mkRope(){
-  var g=new THREE.BufferGeometry(),n=RSEG*RSID,ix=[],i,j;
-  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(n*3),3));
-  for(i=0;i<RSEG-1;i++)for(j=0;j<RSID;j++){var a=i*RSID+j,b=i*RSID+(j+1)%RSID;ix.push(a,a+RSID,b,b,a+RSID,b+RSID);}
-  g.setIndex(ix);var m=new THREE.Mesh(g,ropeMat);m.frustumCulled=false;m.castShadow=true;m.visible=false;m.userData.pts=new Float32Array(RSEG*3);return m;
-}
-function skinRope(m,rad){
-  var q=m.userData.pts,P=m.geometry.attributes.position.array,N=m.geometry.attributes.normal.array,i,j,k=0;
-  for(i=0;i<RSEG;i++){
-    var a=Math.max(0,i-1)*3,b=Math.min(RSEG-1,i+1)*3,tx=q[b]-q[a],ty=q[b+1]-q[a+1],tz=q[b+2]-q[a+2],l=Math.hypot(tx,ty,tz)||1;tx/=l;ty/=l;tz/=l;
-    var h=Math.hypot(tx,tz),sx=h>1e-3?-tz/h:1,sz=h>1e-3?tx/h:0,ux=ty*sz,uy=tz*sx-tx*sz,uz=-ty*sx;
-    for(j=0;j<RSID;j++,k+=3){var c=Math.cos(j/RSID*6.2832),s=Math.sin(j/RSID*6.2832),nx=sx*c+ux*s,ny=uy*s,nz=sz*c+uz*s;
-      N[k]=nx;N[k+1]=ny;N[k+2]=nz;P[k]=q[i*3]+nx*rad;P[k+1]=q[i*3+1]+ny*rad;P[k+2]=q[i*3+2]+nz*rad;}
-  }
-  m.geometry.attributes.position.needsUpdate=true;m.geometry.attributes.normal.needsUpdate=true;
-}
-function mkPlayer(color,th,human){
-  var g=new THREE.Group(),fb=new THREE.Group();
-  var body=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.42,0.7,10),new THREE.MeshStandardMaterial({color:color,flatShading:true}));
-  body.position.y=0.55;
-  var head=new THREE.Mesh(new THREE.SphereGeometry(0.52,14,10),new THREE.MeshStandardMaterial({color:0xf2f4ff,flatShading:true}));
-  head.position.y=1.2;
-  var visor=new THREE.Mesh(new THREE.SphereGeometry(0.34,12,8),new THREE.MeshStandardMaterial({color:0x14213d,emissive:0x1b2a55}));
-  visor.position.set(0,1.22,0.24);
-  fb.add(body,head,visor);g.add(fb);W.add(g);
-  var dr=mkDrill(color);g.add(dr);
-  var line=mkRope();W.add(line);
-  var tip=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.6,8).rotateX(Math.PI/2),new THREE.MeshStandardMaterial({color:0xffd54a,emissive:0x6a4a00,flatShading:true}));tip.visible=false;W.add(tip);
-  var sp=polar(th);
-  return {pos:V(sp.x,sp.z),vel:V(0,0),r:0.6,m:1,g:g,fb:fb,color:color,flame:mkFlame(),mixer:null,idle:null,run:null,runW:0,thrusting:false,human:human,rope:null,line:line,tip:tip,sp:sp,
-          respawn:0,distract:0,dd:V(0,0),slot:1,face:V(0,1),input:V(0,0),fireCd:0,flash:0,fx:0,fz:0,rid:0,remote:false,netIn:{x:0,z:0,at:0},flail:0,limbs:null,dr:dr,drill:-1,sk:-1,nat:0,nx:0,nz:0,nvx:0,nvz:0};
-}
-var players=[
-  mkPlayer(0xff7a3d,-0.6,true),
-  mkPlayer(0x4cc9f0,0.6,false),
-  mkPlayer(0x7bd88f,-1.2,false)
-];
-players[1].slot=1;players[2].slot=-1;
-
-/* ---------- astronaut model: per-player colour, jetpack, animation ---------- */
-var astro=null,MODEL_H=3.63,TARGET_H=2.15;
-function makeJetpack(color){
-  var j=new THREE.Group();
-  var grey=new THREE.MeshStandardMaterial({color:0x5a6270,flatShading:true,roughness:0.6});
-  var tank=new THREE.MeshStandardMaterial({color:0xd5d9e2,flatShading:true,roughness:0.4,metalness:0.2});
-  var dark=new THREE.MeshStandardMaterial({color:0x2b2f38,flatShading:true});
-  var glow=new THREE.MeshStandardMaterial({color:color,emissive:color,emissiveIntensity:0.6,flatShading:true});
-  var plate=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.95,0.86),grey);j.add(plate);
-  for(var sgn=-1;sgn<=1;sgn+=2){
-    var t=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,1.05,12),tank);t.position.set(-0.17,0.02,sgn*0.3);j.add(t);
-    var band=new THREE.Mesh(new THREE.CylinderGeometry(0.21,0.21,0.14,12),glow);band.position.set(-0.17,0.3,sgn*0.3);j.add(band);
-    var cap=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,8,0,Math.PI*2,0,Math.PI/2),tank);cap.position.set(-0.17,0.54,sgn*0.3);j.add(cap);
-    var noz=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.17,0.24,10),dark);noz.position.set(-0.17,-0.62,sgn*0.3);j.add(noz);
-  }
-  return j;
-}
-function buildRig(color){
-  var m=THREE.SkeletonUtils.clone(astro.scene);
-  m.traverse(function(o){
-    if(o.isMesh){
-      o.material=o.material.clone();o.material.color.set(color).convertSRGBToLinear();
-      o.material.roughness=0.5;o.material.metalness=0.1;o.material.envMap=ENV;o.material.envMapIntensity=0.35;o.material.emissive.set(color);o.material.emissiveIntensity=0.30;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;
-    }
-  });
-  m.updateMatrixWorld(true);
-  var bone=null;m.traverse(function(o){if(o.isBone&&o.name==='Spine2')bone=o;});
-  if(bone){
-    var jet=makeJetpack(color);
-    var L=new THREE.Matrix4().copy(bone.matrixWorld).invert().multiply(new THREE.Matrix4().makeTranslation(-0.5,2.2,0));
-    L.decompose(jet.position,jet.quaternion,jet.scale);
-    bone.add(jet);
-  }
-  /* limbs that flail while the astronaut drifts about: there is nothing to run on in space */
-  var limbs=[];
-  ['LeftArm','RightArm','LeftForeArm','RightForeArm','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg'].forEach(function(n,k){
-    var b=null;m.traverse(function(o){if(o.isBone&&o.name===n)b=o;});
-    if(b)limbs.push({b:b,rest:b.quaternion.clone(),k:k,driven:false});
-  });
-  var rig=new THREE.Group();rig.add(m);
-  rig.scale.setScalar(TARGET_H/MODEL_H);rig.rotation.y=-Math.PI/2;
-  var mixer=new THREE.AnimationMixer(m);
-  var ci=THREE.AnimationClip.findByName(astro.animations,'Idle_Breath'),cr=THREE.AnimationClip.findByName(astro.animations,'Run_Loop');
-  var ai=ci?mixer.clipAction(ci):null,ar=cr?mixer.clipAction(cr):null;
-  if(ai){ai.play();ai.setEffectiveWeight(1);}
-  if(ar){ar.play();ar.setEffectiveWeight(0);}
-  if(ai)limbs.forEach(function(l){l.driven=ai.getClip().tracks.some(function(tr){return tr.name.indexOf(l.b.name+'.')===0;});});
-  return {rig:rig,mixer:mixer,idle:ai,run:ar,limbs:limbs};
-}
-(function(){
-  if(!THREE.GLTFLoader||!THREE.SkeletonUtils)return;
-  try{
-    new THREE.GLTFLoader().load('astro.glb',function(gltf){
-      astro=gltf;
-      /* the model is one white mesh: colour the suit by tint, and paint the visor dark */
-      gltf.scene.traverse(function(o){
-        if(!o.isSkinnedMesh)return;
-        var g=o.geometry,pa=g.attributes.position,na=g.attributes.normal,c=new Float32Array(pa.count*3);
-        for(var i=0;i<pa.count;i++){
-          var vis=pa.getY(i)>2.75&&pa.getX(i)>0.12&&na.getX(i)>0.35;
-          c[i*3]=vis?0.07:1;c[i*3+1]=vis?0.1:1;c[i*3+2]=vis?0.17:1;
-        }
-        g.setAttribute('color',new THREE.BufferAttribute(c,3));
-        if(g.attributes.color_1)g.deleteAttribute('color_1');
-        o.material.vertexColors=true;
-      });
-      for(var i=0;i<players.length;i++){
-        var p=players[i],r=buildRig(p.color);
-        p.g.add(r.rig);p.fb.visible=false;p.mixer=r.mixer;p.idle=r.idle;p.run=r.run;p.limbs=r.limbs;
-      }
-    },undefined,function(){/* keep the simple stand-in astronauts */});
-  }catch(_){}
-})();
-

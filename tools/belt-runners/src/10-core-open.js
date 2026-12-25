@@ -7,8 +7,6 @@ var CGLOAD={ok:false,cb:null};
 if(CGHOST)(function(){var e=document.createElement('script');e.src='https://sdk.crazygames.com/crazygames-sdk-v3.js';e.async=true;e.onload=function(){CGLOAD.ok=true;if(CGLOAD.cb)CGLOAD.cb();};e.onerror=function(){if(CGLOAD.cb)CGLOAD.cb();};document.head.appendChild(e);})();
 </script>
 <script src="three.min.js"></script>
-<script src="GLTFLoader.js"></script>
-<script src="SkeletonUtils.js"></script>
 <script>
 (function(){
 'use strict';

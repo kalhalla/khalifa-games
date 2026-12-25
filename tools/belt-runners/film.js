@@ -12,7 +12,7 @@ const POSE=`(function(o){for(var i=1;i<3;i++)players[i].remote=false;playLevel(o
   var dx=p.pos.x-D.pos.x,dz=p.pos.z-D.pos.z,l=Math.hypot(dx,dz),c=Math.cos(-D.ang),sn=Math.sin(-D.ang),rx=dx/l*D.r,rz=dz/l*D.r;p.rope=q[4]===0?null:{type:'d',ox:rx*c-rz*sn,oz:rx*sn+rz*c,rest:l-D.r,t0:0,dur:0.1,puffed:true};}
  window.CAMP=o.c;for(i=0;i<50;i++){for(var k=0;k<3;k++){var P=players[k];P.pos.x=o.p[k][0];P.pos.z=o.p[k][1];P.vel.x=o.p[k][2];P.vel.z=o.p[k][3];}sync(1/60);}
  meMark.visible=false;rock.visible=socket.visible=crust.visible=false;belt.visible=true;if(o.belt)belt.rotation.y=o.belt;debrisM.visible=false;inc.forEach(killInc);cam.fov=o.c[6]||50;cam.updateProjectionMatrix();cam.up.set(o.c[7]||0,1,0).normalize();cam.position.set(o.c[0],o.c[1],o.c[2]);cam.lookAt(o.c[3],o.c[4],o.c[5]);W.rotation.set(0,0,0);W.updateMatrixWorld(true);sky.position.copy(cam.position);if(o.sky)sky.rotation.set(o.sky[0],o.sky[1],o.sky[2]);
- sun.position.set(cam.position.x+(o.sun?o.sun[0]:14),24,cam.position.z+(o.sun?o.sun[1]:4));sun.target.position.set(D.pos.x,0,D.pos.z);sun.target.updateMatrixWorld();renderer.render(scene,cam);return 1;})`;
+ sun.position.set(cam.position.x+(o.sun?o.sun[0]:14),24,cam.position.z+(o.sun?o.sun[1]:4));sun.target.position.set(D.pos.x,0,D.pos.z);sun.target.updateMatrixWorld();draw();return 1;})`;
 module.exports={HIDE,POSE,mark,SAVE};
 async function art(k,name,w,h,o,css){const p=await k.open({w,h,save:SAVE});await p.d('persist=function(){};1');await p.addStyleTag({content:HIDE+css});
  await p.evaluate(m=>{const d=document.createElement('div');d.id='art';d.innerHTML=m;document.body.appendChild(d);},mark);
@@ -31,7 +31,7 @@ async function video(which){const k=await start();for(const v of which?[which]:[
  const cuts=JSON.parse(fs.readFileSync(__dirname+'/poses.json')).cuts;let n=20;
  const RUN=`function(l,seed,until){var s=seed;rnd=function(){s=(s*16807)%2147483647;return s/2147483647;};Math.random=rnd;for(var i=1;i<3;i++)players[i].remote=false;UPG.forEach(function(u){SAVE.up[u.id]=2;});window.MODE='good';camClock=0;t=0;playLevel(l);SAVE.tut=1;window.resetPol();var f=0,k=0;while(k<until*60&&state==='play'){step(FIXED);sync(FIXED);k++;if(!f&&!D.lock)f=k/60;}return [f,k/60,state];}`;
  for(const [l,ev,off,d,seed] of cuts){const q=await p.d('('+RUN+')('+(l-1)+','+seed+',95)');const at=Math.max(0.1,(ev==='free'?q[0]:ev==='dock'?q[1]:0)+off);console.log(v,'level',l,'free at',q[0].toFixed(1),'ends',q[1].toFixed(1),q[2]);await p.d('('+RUN+')('+(l-1)+','+seed+','+at+')');
-  for(let i=0;i<d*30;i++){const b=await p.evaluate(()=>__dbg("(function(){for(var j=0;j<2;j++){if(state==='play')step(FIXED);sync(FIXED);}renderer.render(scene,cam);return renderer.domElement.toDataURL('image/jpeg',0.92).slice(23);})()"));await put(Buffer.from(b,'base64'));n++;}
+  for(let i=0;i<d*30;i++){const b=await p.evaluate(()=>__dbg("(function(){for(var j=0;j<2;j++){if(state==='play')step(FIXED);sync(FIXED);}draw();return renderer.domElement.toDataURL('image/jpeg',0.92).slice(23);})()"));await put(Buffer.from(b,'base64'));n++;}
   console.log(v,'cut level',l,'done, state',await p.d("state+' '+t.toFixed(1)"));}
  f.stdin.end();await new Promise(r=>f.on('close',r));console.log('store/preview-'+v+'.mp4',(n/30).toFixed(1)+'s');await p.context().close();}await k.close();}
 if(require.main===module){const a=process.argv;(a[2]==='covers'?covers():a[2]==='video'?video(a[3]):Promise.resolve()).catch(e=>{console.error(e);process.exit(1);});}

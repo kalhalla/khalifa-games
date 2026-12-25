@@ -11,9 +11,9 @@ function lump(g,amp,seed){
 }
 var inc=[],incT=1e9,incWarned=false,IMAX=14,gidN=0;
 (function(){
-  var mat=new THREE.MeshStandardMaterial({color:0x7a6b60,flatShading:true,roughness:1});
+  var mat=new THREE.MeshStandardMaterial({color:0x7a6b60,vertexColors:true,roughness:1});
   var geos=[];
-  for(var n=0;n<4;n++){var g0=new THREE.IcosahedronGeometry(1,2);lump(g0,0.13,n*2.3+0.5);geos.push(g0);}
+  for(var n=0;n<4;n++){geos.push(wlChunk(n*5+41,3));}
   for(n=0;n<IMAX;n++){
     var m=new THREE.Mesh(geos[n%4],mat);m.castShadow=true;m.receiveShadow=true;m.visible=false;W.add(m);
     var ring=new THREE.Mesh(new THREE.RingGeometry(0.8,1,40),new THREE.MeshBasicMaterial({color:0xff4a2a,transparent:true,opacity:0,toneMapped:false,fog:false,depthWrite:false,side:THREE.DoubleSide}));

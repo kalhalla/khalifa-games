@@ -27,52 +27,20 @@ var rim=new THREE.DirectionalLight(0x5f9cff,1.1);scene.add(rim);
 /* everything in play lives in W, which tumbles slowly against the fixed stars */
 var W=new THREE.Group();scene.add(W);
 var CALM=false;try{CALM=window.matchMedia('(prefers-reduced-motion:reduce)').matches;}catch(_){}
-/* a tiny made-up room of lights, blurred once at start-up, so metal, visors and the diamond have something to reflect */
+/* a small made-up sky, blurred once at start-up, so metal, visors and the diamond have something to reflect: dark above, a warm glow along
+   the horizon, brown light bounced off the rock below, and a sun */
 var ENV=null;
 try{(function(){
   var es=new THREE.Scene(),pg=new THREE.PMREMGenerator(renderer);
-  es.add(new THREE.Mesh(new THREE.SphereGeometry(50,16,10),new THREE.MeshBasicMaterial({color:0x0a1030,side:THREE.BackSide})));
-  [[0xfff0d0,14,14,20,16,18],[0x4f8cff,12,20,-24,6,-14],[0xb060ff,16,8,4,-20,-20],[0xffffff,3,24,-10,18,20],[0x35d0ff,10,6,22,-6,-20]].forEach(function(q){
-    var m=new THREE.Mesh(new THREE.PlaneGeometry(q[1],q[2]),new THREE.MeshBasicMaterial({color:q[0],side:THREE.DoubleSide}));m.position.set(q[3],q[4],q[5]);m.lookAt(0,0,0);es.add(m);});
-  ENV=pg.fromScene(es,0.015).texture;pg.dispose();
+  es.add(new THREE.Mesh(new THREE.SphereGeometry(50,32,24),new THREE.ShaderMaterial({side:THREE.BackSide,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'varying vec3 d;void main(){vec3 n=normalize(d);float y=n.y;vec3 c=mix(vec3(.10,.17,.42),vec3(.02,.03,.10),smoothstep(0.,.9,y));c=mix(c,vec3(.30,.17,.10),smoothstep(.05,-.55,y));float hq=y*5.5-.35*sin(n.x*3.+n.z*2.),h=exp(-hq*hq);c+=vec3(.95,.62,.36)*h*(.45+.4*sin(atan(n.z,n.x)*2.+.8));gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}'})));
+  [[0xffe9c8,9,9,20,26,18,9],[0x6fa4ff,16,16,-24,8,-14,1.5],[0xc080ff,14,6,4,-24,-20,0.7],[0xffffff,3,20,-14,16,20,2.2],[0x35d0ff,10,4,22,-4,-20,1.2]].forEach(function(q){
+    var c=new THREE.Color(q[0]).multiplyScalar(q[6]),m=new THREE.Mesh(q[6]>5?new THREE.CircleGeometry(q[1]/2,20):new THREE.PlaneGeometry(q[1],q[2]),new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,toneMapped:false}));m.position.set(q[3],q[4],q[5]);m.lookAt(0,0,0);es.add(m);});
+  ENV=pg.fromScene(es,0.008).texture;pg.dispose();
 })();}catch(_){ENV=null;}
 function glowTex(){var cv=document.createElement('canvas');cv.width=cv.height=64;var cx=cv.getContext('2d'),g=cx.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.25,'rgba(255,255,255,.45)');g.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=g;cx.fillRect(0,0,64,64);return new THREE.CanvasTexture(cv);}
 var GLOW=glowTex();
 function mkGlow(col,size,op){var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,color:col,transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));sp.scale.set(size,size,1);sp.raycast=function(){};return sp;}
-
-/* ---------- particles (sparks, puffs, exhaust, confetti) ---------- */
-var pgeoRef=null,PN=380,pp=new Float32Array(PN*3),pc=new Float32Array(PN*3),pv=new Float32Array(PN*3),pl=new Float32Array(PN),pm=new Float32Array(PN),pb=new Float32Array(PN*3),pi=0;
-(function(){
-  var g=pgeoRef=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.BufferAttribute(pp,3));g.setAttribute('color',new THREE.BufferAttribute(pc,3));
-  var cv=document.createElement('canvas');cv.width=cv.height=32;
-  var cx=cv.getContext('2d'),gr=cx.createRadialGradient(16,16,0,16,16,16);
-  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=gr;cx.fillRect(0,0,32,32);
-  var pts=new THREE.Points(g,new THREE.PointsMaterial({size:0.55,map:new THREE.CanvasTexture(cv),vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
-  pts.frustumCulled=false;W.add(pts);
-  for(var i=0;i<PN;i++)pp[i*3+1]=-999;
-})();
-function emit(x,y,z,vx,vy,vz,life,r,g,b){
-  var i=pi;pi=(pi+1)%PN;
-  pp[i*3]=x;pp[i*3+1]=y;pp[i*3+2]=z;pv[i*3]=vx;pv[i*3+1]=vy;pv[i*3+2]=vz;
-  pl[i]=pm[i]=life;pb[i*3]=r;pb[i*3+1]=g;pb[i*3+2]=b;
-}
-function burst(x,y,z,n,sp,life,r,g,b){
-  for(var i=0;i<n;i++){
-    var a=rnd()*Math.PI*2,e=(rnd()-0.5)*Math.PI,m=sp*(0.3+rnd()*0.7);
-    emit(x,y,z,Math.cos(a)*Math.cos(e)*m,Math.sin(e)*m,Math.sin(a)*Math.cos(e)*m,life*(0.6+rnd()*0.6),r,g,b);
-  }
-}
-function updParticles(dt){
-  for(var i=0;i<PN;i++){
-    if(pl[i]<=0)continue;
-    pl[i]-=dt;
-    if(pl[i]<=0){pp[i*3+1]=-999;pc[i*3]=pc[i*3+1]=pc[i*3+2]=0;continue;}
-    pp[i*3]+=pv[i*3]*dt;pp[i*3+1]+=pv[i*3+1]*dt;pp[i*3+2]+=pv[i*3+2]*dt;
-    var k=pl[i]/pm[i];pc[i*3]=pb[i*3]*k;pc[i*3+1]=pb[i*3+1]*k;pc[i*3+2]=pb[i*3+2]*k;
-  }
-  pgeoRef.attributes.position.needsUpdate=true;pgeoRef.attributes.color.needsUpdate=true;
-}
 
 /* ---------- speed streaks: dust that rushes past at many depths ---------- */
 var DN=150,dust=[],dpos=new Float32Array(DN*6),dcol=new Float32Array(DN*6),windV=new THREE.Vector3(-0.8,-0.22,0.55).normalize();
@@ -99,33 +67,6 @@ function updDust(dt,hsp){
   dgeo.attributes.position.needsUpdate=true;dgeo.attributes.color.needsUpdate=true;
 }
 
-/* the sky: a painted band of nebula and stars on a far sphere. It wheels as the asteroid tumbles. */
-var sky=new THREE.Group(),wlDome=null,wlSkyG=[new THREE.Group(),null,null];scene.add(sky);sky.add(wlSkyG[0]);
-(function(){
-  var i;
-  wlDome=new THREE.Mesh(new THREE.SphereGeometry(400,32,20),new THREE.MeshBasicMaterial({color:0x8d8d9c,side:THREE.BackSide,fog:false,depthWrite:false}));wlDome.renderOrder=-10;sky.add(wlDome);
-  [[620,1.3,0.75],[130,2.4,1]].forEach(function(k){
-    var pos=new Float32Array(k[0]*3),col=new Float32Array(k[0]*3);
-    for(i=0;i<k[0];i++){var u=rnd()*Math.PI*2,v=Math.acos(2*rnd()-1),b=0.35+rnd()*0.65,h=rnd();
-      pos[i*3]=380*Math.sin(v)*Math.cos(u);pos[i*3+1]=380*Math.cos(v);pos[i*3+2]=380*Math.sin(v)*Math.sin(u);
-      col[i*3]=b*(h<0.3?0.7:1);col[i*3+1]=b*0.9;col[i*3+2]=b*(h>0.8?0.65:1);}
-    var ge=new THREE.BufferGeometry();ge.setAttribute('position',new THREE.BufferAttribute(pos,3));ge.setAttribute('color',new THREE.BufferAttribute(col,3));
-    sky.add(new THREE.Points(ge,new THREE.PointsMaterial({size:k[1],vertexColors:true,sizeAttenuation:false,fog:false,transparent:true,opacity:k[2],depthWrite:false})));
-  });
-  /* a banded planet low on the horizon, with an atmosphere round its edge */
-  var pc=document.createElement('canvas');pc.width=8;pc.height=128;var px=pc.getContext('2d');
-  for(i=0;i<128;i++){var bnd=0.5+0.28*Math.sin(i*0.21)+0.18*Math.sin(i*0.63+1)+0.08*Math.sin(i*1.7);px.fillStyle='rgb('+Math.round(50+bnd*90)+','+Math.round(70+bnd*85)+','+Math.round(135+bnd*90)+')';px.fillRect(0,i,8,1);}
-  var P=new THREE.Group();P.position.set(-112,-22,-272);P.rotation.set(0.35,0,0.32);wlSkyG[0].add(P);
-  P.add(new THREE.Mesh(new THREE.SphereGeometry(62,48,32),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(pc),fog:false})));
-  P.add(new THREE.Mesh(new THREE.SphereGeometry(66,48,32),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,
-    vertexShader:'varying vec3 n;varying vec3 v;void main(){vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(m.xyz);gl_Position=projectionMatrix*m;}',
-    fragmentShader:'varying vec3 n;varying vec3 v;void main(){float f=pow(clamp(dot(normalize(n),normalize(v)),0.,1.)*1.9,2.4);gl_FragColor=vec4(.3,.55,1.,1.)*f*.55;}'})));
-  var rc=document.createElement('canvas');rc.width=256;rc.height=1;var rx=rc.getContext('2d');
-  for(i=0;i<256;i++){var al=Math.max(0,Math.sin(i/256*Math.PI))*(0.45+0.4*Math.sin(i*0.19)*Math.sin(i*0.057));rx.fillStyle='rgba(235,210,170,'+Math.max(0,al).toFixed(3)+')';rx.fillRect(i,0,1,1);}
-  var rg=new THREE.RingGeometry(80,132,96,1),up=rg.attributes.position,uu=rg.attributes.uv;for(i=0;i<up.count;i++)uu.setXY(i,(Math.hypot(up.getX(i),up.getY(i))-80)/52,0.5);
-  var ring=new THREE.Mesh(rg,new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(rc),transparent:true,side:THREE.DoubleSide,depthWrite:false,fog:false}));ring.rotation.x=Math.PI/2;P.add(ring);
-})();
-
 /* ---------- small builders shared by the world, the ship and the gem ---------- */
 /* glue many small shapes into one draw call. Each part: {g:geometry, c:colour, m:matrix, uv:[u0,v0,u1,v1]} */
 function wlMerge(parts){
@@ -137,7 +78,7 @@ function wlMerge(parts){
     for(j=0;j<a.position.count;j++,k++){
       v.fromBufferAttribute(a.position,j);if(q.m)v.applyMatrix4(q.m);P[k*3]=v.x;P[k*3+1]=v.y;P[k*3+2]=v.z;
       v.fromBufferAttribute(a.normal,j);if(q.m)v.applyMatrix3(nm).normalize();N[k*3]=v.x;N[k*3+1]=v.y;N[k*3+2]=v.z;
-      C[k*3]=cc.r;C[k*3+1]=cc.g;C[k*3+2]=cc.b;
+      var ac=a.color;C[k*3]=cc.r*(ac?ac.getX(j):1);C[k*3+1]=cc.g*(ac?ac.getY(j):1);C[k*3+2]=cc.b*(ac?ac.getZ(j):1);
       if(a.uv&&q.uv){U[k*2]=q.uv[0]+(q.uv[2]-q.uv[0])*a.uv.getX(j);U[k*2+1]=q.uv[1]+(q.uv[3]-q.uv[1])*a.uv.getY(j);}
     }
     q.g.dispose();
@@ -148,10 +89,27 @@ function wlMerge(parts){
 var wlObj=new THREE.Object3D();
 function wlMat(x,y,z,rx,ry,rz,sx,sy,sz){wlObj.position.set(x,y,z);wlObj.rotation.set(rx||0,ry||0,rz||0);wlObj.scale.set(sx||1,sy||sx||1,sz||sx||1);wlObj.updateMatrix();return wlObj.matrix.clone();}
 /* a six-sided crystal standing on the origin, pointing up */
-function wlCrystal(r,h){var g=new THREE.LatheGeometry([[0.001,-0.12*h],[r*0.8,0],[r,h*0.62],[0.001,h]].map(function(q){return new THREE.Vector2(q[0],q[1]);}),6).toNonIndexed();g.computeVertexNormals();return g;}
+function wlCrystal(r,h){var g=new THREE.LatheGeometry([[0.001,-0.12*h],[r*0.8,0],[r,h*0.62],[0.001,h]].map(function(q){return new THREE.Vector2(q[0],q[1]);}),6).toNonIndexed();g.computeVertexNormals();var p=g.attributes.position,c=new Float32Array(p.count*3),i;for(i=0;i<p.count;i++){var u=Math.max(0,Math.min(1,p.getY(i)/h));c[i*3]=0.45+0.6*u;c[i*3+1]=0.6+0.45*u;c[i*3+2]=0.72+0.33*u;}g.setAttribute('color',new THREE.BufferAttribute(c,3));return g;}
 /* a made-up random stream with its own seed, so a shape is the same on every device */
 function wlSeed(s){return function(){s=(s*16807)%2147483647;return s/2147483647;};}
 
+/* a boulder: a ball cut by a dozen random planes, then worn. Hard breaks, soft corners, dark in the hollows and pale along the edges */
+function wlChunk(seed,det,cuts,wear){
+  var g=new THREE.IcosahedronGeometry(1,det),p=g.attributes.position,n=p.count,R=wlSeed(seed*131+17),pl=[],i,j,k,map={},id=[],U=[],r=[],nb=[],N=[],c,x,y,z;
+  if(g.index){g=g.toNonIndexed();p=g.attributes.position;n=p.count;}
+  for(i=0;i<(cuts||13);i++){c=wlDir(R);c.push(0.70+R()*0.26);pl.push(c);}
+  for(i=0;i<n;i++){x=p.getX(i);y=p.getY(i);z=p.getZ(i);k=Math.round(x*900)+'_'+Math.round(y*900)+'_'+Math.round(z*900);if(map[k]===undefined){map[k]=U.length;U.push([x,y,z]);nb.push([]);N.push([0,0,0]);}id.push(map[k]);}
+  for(i=0;i<U.length;i++){x=U[i][0];y=U[i][1];z=U[i][2];var f=1.02,e=0;for(j=0;j<pl.length;j++){c=pl[j];var d=x*c[0]+y*c[1]+z*c[2];if(d>0.25)f=Math.min(f,c[3]/d);}
+    f*=1+0.05*Math.sin(x*4.1+seed)*Math.sin(y*3.7+seed*1.7)+0.028*Math.sin(z*9.3-seed)*Math.sin(x*8.1+y*5.2);r.push(f);}
+  for(i=0;i<n;i+=3)for(j=0;j<3;j++){nb[id[i+j]].push(id[i+(j+1)%3],id[i+(j+2)%3]);}
+  var co=new Float32Array(n*3),no=g.attributes.normal,sm=wear===undefined?0.4:wear;
+  for(i=0;i<n;i++){k=id[i];p.setXYZ(i,U[k][0]*r[k],U[k][1]*r[k],U[k][2]*r[k]);}
+  for(i=0;i<n;i+=3){var ax=p.getX(i),ay=p.getY(i),az=p.getZ(i),ux=p.getX(i+1)-ax,uy=p.getY(i+1)-ay,uz=p.getZ(i+1)-az,vx=p.getX(i+2)-ax,vy=p.getY(i+2)-ay,vz=p.getZ(i+2)-az,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;
+    for(j=0;j<3;j++){no.setXYZ(i+j,nx/l,ny/l,nz/l);c=N[id[i+j]];c[0]+=nx;c[1]+=ny;c[2]+=nz;}}
+  for(i=0;i<n;i++){k=id[i];c=N[k];l=Math.hypot(c[0],c[1],c[2])||1;x=no.getX(i)*(1-sm)+c[0]/l*sm;y=no.getY(i)*(1-sm)+c[1]/l*sm;z=no.getZ(i)*(1-sm)+c[2]/l*sm;var l2=Math.hypot(x,y,z)||1;no.setXYZ(i,x/l2,y/l2,z/l2);
+    var av=0;for(j=0;j<nb[k].length;j++)av+=r[nb[k][j]];av/=nb[k].length;var a=Math.max(0.5,Math.min(1.5,0.80+(r[k]-0.82)*0.9+(r[k]-av)*7));co[i*3]=co[i*3+1]=co[i*3+2]=a;}
+  g.setAttribute('color',new THREE.BufferAttribute(co,3));g.deleteAttribute('uv');return g;
+}
 /* one tiling texture feeds every rock: red is grain, green is the distance to the nearest crack, blue and alpha are the slope of the grain.
    The slope is worked out here, from full-precision heights: taking it in the shader from 8-bit heights drew black dotted contour lines. */
 var wlTex=(function(){
@@ -180,8 +138,8 @@ function wlRockPatch(m,scale){
     for(var k in u)sh.uniforms[k]=u[k];
     sh.vertexShader='varying vec3 wP;varying vec3 wN;uniform float wS;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwP=position*wS;wN=normal;');
     sh.fragmentShader='varying vec3 wP;varying vec3 wN;uniform sampler2D wT;uniform vec4 wC;uniform vec3 wCol,wGlow,wRim;uniform mat3 normalMatrix;\n'+sh.fragmentShader
-      .replace('#include <color_fragment>','#include <color_fragment>\nvec3 ww=abs(normalize(wN));ww*=ww;ww*=ww;ww/=ww.x+ww.y+ww.z;vec4 wx=texture2D(wT,wP.zy),wy=texture2D(wT,wP.xz+.37),wz=texture2D(wT,wP.xy+.71);vec2 wa=wx.rg*ww.x+wy.rg*ww.y+wz.rg*ww.z;\nfloat wk=(1.-smoothstep(0.,wC.x,wa.g))*step(.01,wC.y);wk*=wk*(3.-2.*wk);diffuseColor.rgb*=1.+wC.w*(wa.r-.5)*2.;diffuseColor.rgb=mix(diffuseColor.rgb,wCol,wk*wC.y);')
-      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec3 wg=vec3(0.,wx.a-.5,wx.b-.5)*ww.x+vec3(wy.b-.5,0.,wy.a-.5)*ww.y+vec3(wz.b-.5,wz.a-.5,0.)*ww.z;normal=normalize(normal-normalMatrix*wg*wC.z/length(normalMatrix[0]));}')
+      .replace('#include <color_fragment>','#include <color_fragment>\nvec3 ww=abs(normalize(wN));ww*=ww;ww*=ww;ww/=ww.x+ww.y+ww.z;vec4 wx=texture2D(wT,wP.zy),wy=texture2D(wT,wP.xz+.37),wz=texture2D(wT,wP.xy+.71);vec2 wa=wx.rg*ww.x+wy.rg*ww.y+wz.rg*ww.z;vec4 dx=texture2D(wT,wP.zy*5.3+.21),dy=texture2D(wT,wP.xz*5.3+.53),dz=texture2D(wT,wP.xy*5.3+.87);float wd=dx.r*ww.x+dy.r*ww.y+dz.r*ww.z;wa.r=mix(wa.r,wd,.42);\nfloat wk=(1.-smoothstep(0.,wC.x,wa.g))*step(.01,wC.y);wk*=wk*(3.-2.*wk);diffuseColor.rgb*=1.+wC.w*(wa.r-.5)*2.;diffuseColor.rgb=mix(diffuseColor.rgb,wCol,wk*wC.y);')
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec3 wg=vec3(0.,wx.a-.5,wx.b-.5)*ww.x+vec3(wy.b-.5,0.,wy.a-.5)*ww.y+vec3(wz.b-.5,wz.a-.5,0.)*ww.z;wg+=.75*(vec3(0.,dx.a-.5,dx.b-.5)*ww.x+vec3(dy.b-.5,0.,dy.a-.5)*ww.y+vec3(dz.b-.5,dz.a-.5,0.)*ww.z);normal=normalize(normal-normalMatrix*wg*wC.z/length(normalMatrix[0]));}')
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat hot=smoothstep(.25,.75,texture2D(wT,wP.xz*.31+wP.y*.17).r);totalEmissiveRadiance+=wGlow*(wk*wk*(.35+1.5*hot)+(1.-smoothstep(0.,wC.x*3.5,wa.g))*.16*hot);totalEmissiveRadiance+=wRim*pow(1.-abs(dot(normalize(vViewPosition),normal)),2.5);');
   };
   return m;
@@ -191,11 +149,11 @@ function wlRockSet(m,c,col,glow,gk,rimc,rk){var u=m.userData.wl;u.wC.value.set(c
 
 /* the belt: a field of rocks above, beneath and beyond the play layer. It never touches the game; it is there so that
    moving feels like moving through somewhere. Two draw calls for the lot, and one more for the wrecks of sector 2. */
-var belt=new THREE.Group(),wlBelt=[],wlBeltG=[[],[],[]],wlWreck=null,wlBeltM=wlRockMat({color:0xffffff,flatShading:true},0.42);W.add(belt);
+var belt=new THREE.Group(),wlBelt=[],wlBeltG=[[],[],[]],wlWreck=null,wlBeltM=wlRockMat({color:0xffffff,vertexColors:true},0.42);W.add(belt);
 (function(){
   var o=new THREE.Object3D(),cc=new THREE.Color();
   for(var k=0;k<2;k++){
-    var g=new THREE.IcosahedronGeometry(1,k?1:2);lump(g,0.16,k*3.1+0.8);wlBeltG[0].push(g);
+    var g=wlChunk(k*3+4,k?1:3);wlBeltG[0].push(g);
     var n=k?190:70,im=new THREE.InstancedMesh(g,wlBeltM,n),rl=[];
     for(var i=0;i<n;i++){
       var a=rnd()*Math.PI*2,d=k?14+Math.sqrt(rnd())*105:34+Math.sqrt(rnd())*110,y=-9-rnd()*rnd()*44,sz=k?0.35+rnd()*rnd()*1.7:2+rnd()*rnd()*8;
@@ -216,7 +174,7 @@ function wlBeltShapes(sec){
     g=wlMerge(q);wlBeltG[1]=[g,wlCrystal(0.42,2).translate(0,-0.9,0)];
   }else{
     /* slag: torn, angular lumps */
-    for(i=0;i<2;i++){g=new THREE.IcosahedronGeometry(1,i?1:2);lump(g,0.27,i*2.3+5);var p=g.attributes.position;for(var j=0;j<p.count;j++){var s=1-0.16*Math.abs(Math.sin(p.getX(j)*5.1+p.getY(j)*3.3))*Math.abs(Math.cos(p.getZ(j)*4.7));p.setXYZ(j,p.getX(j)*s,p.getY(j)*s,p.getZ(j)*s);}g.computeVertexNormals();wlBeltG[2].push(g);}
+    for(i=0;i<2;i++)wlBeltG[2].push(wlChunk(i*7+23,i?1:3,20,0.2));
   }
   return wlBeltG[sec];
 }
@@ -239,7 +197,7 @@ function wlWrecks(){
 /* ---------- the asteroid ----------
    Three characters (cratered stone, split ice, plated slag) on one mesh. The form is worked out once per sector, then every level turns it
    to a fresh side and scoops out a bowl exactly where the diamond sits, so what is left behind is a real hole. */
-var rockGeo=new THREE.IcosahedronGeometry(RR,17),wlU=[],wlIx=null,wlForm=[null,null,null],wlX=null,wlShapeKey='',wlPeb=[null,null,null];
+var rockGeo=new THREE.IcosahedronGeometry(RR,23),wlU=[],wlIx=null,wlForm=[null,null,null],wlX=null,wlShapeKey='',wlPeb=[null,null,null];
 (function(){
   var pa=rockGeo.attributes.position,map={},i,k,l;wlIx=new Uint16Array(pa.count);
   for(i=0;i<pa.count;i++){
@@ -254,16 +212,20 @@ rock.scale.set(1,0.62,1);rock.castShadow=true;rock.receiveShadow=true;W.add(rock
 function wlDir(R,ymax){var u=(R()*2-1)*(ymax||1),a=R()*6.283,q=Math.sqrt(1-u*u);return [q*Math.cos(a),u,q*Math.sin(a)];}
 function wlFormOf(sec){
   if(wlForm[sec])return wlForm[sec];
-  var n=wlU.length/3,rad=new Float32Array(n),shd=new Float32Array(n),i,j,c,d,R=wlSeed([1371,2207,3343][sec]),cr=[],pl=[];
-  if(sec===0){for(i=0;i<22;i++){c=wlDir(R,0.85);c.push(i<4?0.42+R()*0.12:0.12+R()*R()*0.24);cr.push(c);}}
+  var n=wlU.length/3,rad=new Float32Array(n),shd=new Float32Array(n),i,j,k,c,d,R=wlSeed([1371,2207,3343][sec]),cr=[],pl=[];
+  if(sec===0){for(i=0;i<18;i++){c=wlDir(R);c.push(0.80+R()*0.24);pl.push(c);}
+    /* craters of three sizes, never two alike side by side: a pair of pits reads as a face */
+    var tr=0;while(cr.length<34&&tr++<900){c=wlDir(R,0.9);k=cr.length;c.push(k<1?0.50:(k<6?0.22+R()*0.11:0.07+R()*R()*0.13));for(j=0;j<cr.length;j++){d=Math.acos(Math.max(-1,Math.min(1,c[0]*cr[j][0]+c[1]*cr[j][1]+c[2]*cr[j][2])));if(d<(c[3]+cr[j][3])*(c[3]<0.2&&cr[j][3]>0.4?0.95:1.5))break;}if(j===cr.length)cr.push(c);}}
   else if(sec===1){for(i=0;i<34;i++){c=wlDir(R);c.push(0.93+R()*0.075);pl.push(c);}}
   else{for(i=0;i<46;i++){c=wlDir(R);c.push(0.95+R()*0.11);pl.push(c);}}
   for(i=0;i<n;i++){
     var x=wlU[i*3],y=wlU[i*3+1],z=wlU[i*3+2],f=1,s=0;
     if(sec===0){
-      f=0.985+0.05*Math.sin(x*4.6+z*3.2)+0.035*Math.sin(y*8+x*4.4)-0.05*Math.pow(1-Math.abs(Math.sin(x*5.2-z*3.1+y*4)),3)+0.018*Math.sin(x*15+y*9)*Math.sin(z*13-x*5);
-      for(j=0;j<cr.length;j++){c=cr[j];d=Math.acos(Math.max(-1,Math.min(1,x*c[0]+y*c[1]+z*c[2])))/c[3];
-        if(d<1.7){var fl=Math.min(1,d/0.62),bowl=d<1?-0.36*(1-Math.pow(d,3)):0,lip=0.13*Math.exp(-Math.pow((d-1.06)/0.17,2)),pk=c[3]>0.4?0.1*Math.exp(-d*d*30):0;f+=(bowl+lip+pk)*c[3];s+=(d<1?-0.42*(1-d*d*0.6):0)+lip*3.6+(d>1.1?0.12*(1.7-d):0);}}
+      f=1.06;for(j=0;j<pl.length;j++){c=pl[j];d=x*c[0]+y*c[1]+z*c[2];if(d>0.3){var fq=c[3]/d;if(fq<f+0.05)f=fq>f?f-0.0:fq+(f-fq)*Math.max(0,1-(f-fq)/0.05)*0.25;}}
+      f=f*0.985+0.022*Math.sin(x*4.6+z*3.2)+0.016*Math.sin(y*8+x*4.4)-0.030*Math.pow(1-Math.abs(Math.sin(x*5.2-z*3.1+y*4)),4)+0.008*Math.sin(x*15+y*9)*Math.sin(z*13-x*5)+0.005*Math.sin(x*31+z*27)*Math.sin(y*29-x*11);
+      s=(f-0.96)*1.6;
+      for(j=0;j<cr.length;j++){c=cr[j];d=x*c[0]+y*c[1]+z*c[2];if(d<0.4)continue;d=Math.acos(Math.min(1,d))/c[3];
+        if(d<2){d*=1+0.06*Math.sin(x*23+j)*Math.sin(z*19+y*17);var bowl=d<1?-0.30*(1-d*d*d*d):0,lip=0.115*Math.exp(-Math.pow((d-1.05)/(d<1.05?0.11:0.24),2)),pk=c[3]>0.4?0.07*Math.exp(-d*d*34):0;f+=(bowl+lip+pk)*c[3];s+=(d<1?-0.30*(1-d*d*0.4):0)+lip*3.2+(d>1.1?0.10*(2-d)*(0.6+0.8*Math.max(0,Math.sin(Math.atan2(y-c[1],x-c[0])*9+j))):0);}}
     }else if(sec===1){
       /* the nearest of a set of random planes: broad flat faces that meet at hard edges */
       f=9;for(j=0;j<pl.length;j++){c=pl[j];d=x*c[0]+y*c[1]+z*c[2];if(d>0.2&&c[3]/d<f){f=c[3]/d;s=((j*7)%5)*0.17-0.38+Math.max(0,c[1])*0.75;}}
@@ -277,7 +239,7 @@ function wlFormOf(sec){
   }
   return wlForm[sec]={r:rad,s:shd};
 }
-var wlTint=[[0.36,0.225,0.145],[0.10,0.29,0.44],[0.070,0.066,0.078]],wlSmooth=[0.62,0.1,0.35];
+var wlTint=[[0.36,0.215,0.135],[0.055,0.185,0.31],[0.070,0.060,0.070]],wlSmooth=[0.62,0.1,0.35];
 function wlShape(sec,turn,r){
   var key=sec+'_'+turn+'_'+r;if(key===wlShapeKey)return;wlShapeKey=key;
   var F=wlFormOf(sec),n=wlU.length/3,X=new Float32Array(n*3),S=new Float32Array(n),NN=new Float32Array(n*3),i,k,ca=Math.cos(turn),sa=Math.sin(turn),
@@ -308,22 +270,39 @@ function wlShape(sec,turn,r){
   rockGeo.computeBoundingSphere();rockGeo.boundingBox=null;
   wlPebbles(sec,F,turn);
 }
-/* how far out the surface is along a direction (unit, in the rock's own space) */
-function wlSurf(x,y,z){for(var i=0,w=0,s=0;i<wlU.length;i+=3){var d=x*wlU[i]+y*wlU[i+1]+z*wlU[i+2];if(d>0.996){var q=Math.exp((d-1)*1600);w+=q;s+=q*Math.hypot(wlX[i],wlX[i+1],wlX[i+2]);}}return w?s/w:RR;}
-/* a crack: a low ridge of light that lies on the surface and tapers to a point at both ends. P: list of [angle, height] */
-function wlCrack(P,wid){
-  var q=[],n=(P.length-1)*4,i,k,v=[],g=new THREE.BufferGeometry(),a=new THREE.Vector3(),b=new THREE.Vector3();
-  for(i=0;i<=n;i++){var u=i/4,j=Math.min(P.length-2,Math.floor(u)),f=u-j,aa=P[j][0]+(P[j+1][0]-P[j][0])*f,ly=(P[j][1]+(P[j+1][1]-P[j][1])*f)/(RR*0.62),h=Math.sqrt(Math.max(0.05,1-ly*ly)),x=h*Math.sin(aa),z=-h*Math.cos(aa),s=wlSurf(x,ly,z);
-    q.push({p:new THREE.Vector3(x*s,ly*s*0.62,z*s),n:new THREE.Vector3(x,ly/0.62,z).normalize(),w:wid*Math.pow(Math.sin(Math.PI*Math.min(1,0.06+0.94*i/n)),0.6)*(0.8+0.35*Math.sin(i*2.1))});}
-  for(i=0;i<=n;i++){a.subVectors(q[Math.min(n,i+1)].p,q[Math.max(0,i-1)].p);b.crossVectors(a,q[i].n).normalize().multiplyScalar(q[i].w);q[i].l=q[i].p.clone().add(b).addScaledVector(q[i].n,-0.03);q[i].r=q[i].p.clone().sub(b).addScaledVector(q[i].n,-0.03);q[i].t=q[i].p.clone().addScaledVector(q[i].n,0.05+q[i].w*0.3);}
-  for(i=0;i<n;i++)[['l','t'],['t','r']].forEach(function(e){var A=q[i][e[0]],B=q[i][e[1]],C=q[i+1][e[0]],E=q[i+1][e[1]];[A,B,C,B,E,C].forEach(function(o){v.push(o.x,o.y,o.z);});});
-  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(v),3));g.computeVertexNormals();return g;
+/* exactly where a line from the middle of the rock leaves the surface. near: only the triangles facing one way are searched */
+var wlNear=[];
+function wlNearTo(ax,ay,az){var p=rockGeo.attributes.position.array,i;wlNear=[];for(i=0;i<p.length;i+=9){var x=p[i]+p[i+3]+p[i+6],y=p[i+1]+p[i+4]+p[i+7],z=p[i+2]+p[i+5]+p[i+8];if((x*ax+y*ay+z*az)/Math.hypot(x,y,z)>0.86)wlNear.push(i);}}
+function wlSurf(x,y,z){
+  var p=rockGeo.attributes.position.array,k,best=0;
+  for(k=0;k<wlNear.length;k++){var i=wlNear[k],ax=p[i],ay=p[i+1],az=p[i+2],ux=p[i+3]-ax,uy=p[i+4]-ay,uz=p[i+5]-az,vx=p[i+6]-ax,vy=p[i+7]-ay,vz=p[i+8]-az,
+    hx=y*vz-z*vy,hy=z*vx-x*vz,hz=x*vy-y*vx,d=ux*hx+uy*hy+uz*hz;if(Math.abs(d)<1e-9)continue;d=1/d;
+    var a=-(ax*hx+ay*hy+az*hz)*d;if(a<-1e-4||a>1.0001)continue;var qx=-ay*uz+az*uy,qy=-az*ux+ax*uz,qz=-ax*uy+ay*ux,b=(x*qx+y*qy+z*qz)*d;if(b<-1e-4||a+b>1.0001)continue;
+    var t=(vx*qx+vy*qy+vz*qz)*d;if(t>best)best=t;}
+  return best||RR;
+}
+/* a crack: a strip that follows the surface exactly; the jagged line, the heat round it and the charring are drawn in its shader. P: list of [angle, height] */
+function wlCrack(P,wid,len){
+  var q=[],n=(P.length-1)*3,i,j,k,v=[],uv=[],g=new THREE.BufferGeometry(),pt=[],a=new THREE.Vector3(),b=new THREE.Vector3(),L=0,M=4;
+  for(i=0;i<=n;i++){var u=i/3,s=Math.min(P.length-2,Math.floor(u)),f=u-s,aa=P[s][0]+(P[s+1][0]-P[s][0])*f,ly=(P[s][1]+(P[s+1][1]-P[s][1])*f)/(RR*0.62),h=Math.sqrt(Math.max(0.05,1-ly*ly));pt.push(new THREE.Vector3(h*Math.sin(aa),ly,-h*Math.cos(aa)));}
+  for(i=0;i<=n;i++){a.subVectors(pt[Math.min(n,i+1)],pt[Math.max(0,i-1)]);b.crossVectors(a,pt[i]).normalize();if(i)L+=pt[i].distanceTo(pt[i-1])*RR;var row=[];
+    for(j=0;j<=M;j++){var w=(j/M*2-1)*wid/RR,d=pt[i].clone().addScaledVector(b,w).normalize(),r=wlSurf(d.x,d.y,d.z)+0.012;row.push([d.x*r,d.y*r*0.62,d.z*r,L,j/M*2-1,i/n]);}q.push(row);}
+  for(i=0;i<n;i++)for(j=0;j<M;j++)[q[i][j],q[i][j+1],q[i+1][j],q[i][j+1],q[i+1][j+1],q[i+1][j]].forEach(function(o){v.push(o[0],o[1],o[2]);uv.push(o[3],o[4],o[5]);});
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(v),3));g.setAttribute('cu',new THREE.BufferAttribute(new Float32Array(uv),3));return g;
+}
+function wlCrackMat(){
+  var m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+    uniforms:{T:{value:wlTex},c:{value:null},h:{value:0},t:fxT,pr:{value:0}},vertexShader:'attribute vec3 cu;varying vec3 u;void main(){u=cu;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:['varying vec3 u;uniform sampler2D T;uniform vec3 c;uniform float h,t,pr;','void main(){float a=texture2D(T,vec2(u.x*.16,.3)).r,b=texture2D(T,vec2(u.x*.55,.7)).r,d=texture2D(T,vec2(u.x*.3,u.y*.22+.1)).r;float y=u.y+(a-.5)*.75+(b-.5)*.42;float e=smoothstep(0.,.10,u.z)*(1.-smoothstep(.82,1.,u.z)),w=(.05+.10*b+.05*h)*e;',
+      ' float g=abs(y),core=1.-smoothstep(w*.55,w+.02,g),hot=exp(-max(0.,g-w)*(6.5-2.*h))*e*(1.-smoothstep(.55,1.,abs(u.y))),ch=(1.-smoothstep(w,w+.26+.2*(d-.5),g))*e;float fl=.75+.25*sin(t*3.+u.x*2.)+.35*h*sin(t*31.+u.x*7.);float live=1.-smoothstep(.7,1.,pr);',
+      ' vec3 o=(c*hot*.55+mix(c,vec3(1.,.97,.85),.55)*core*1.25)*fl*(.12+.88*live);gl_FragColor=vec4(o,clamp(ch*.75+core,0.,1.)*(1.-core*live));}'].join('\n')});
+  m.color=new THREE.Color();m.uniforms.c.value=m.color;return m;
 }
 /* boulders, ice spires or slag lying on the surface, clear of the working face. One draw call. */
-var wlStone=wlRockMat({color:0xffffff,flatShading:true},0.3);
+var wlStone=wlRockMat({color:0xffffff,vertexColors:true},0.3);
 function wlPebbles(sec,F,turn){
   var i,im=wlPeb[sec],N=sec===1?26:24,R=wlSeed(611+sec*13+Math.round(turn*50)),up=new THREE.Vector3(0,1,0),n=new THREE.Vector3(),o=wlObj;
-  if(!im){im=wlPeb[sec]=new THREE.InstancedMesh(sec===1?wlCrystal(0.3,1.5):(function(){var g=new THREE.IcosahedronGeometry(0.42,1);lump(g,0.2,sec*2+1);return g;})(),wlStone,N);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;rock.add(im);}
+  if(!im){im=wlPeb[sec]=new THREE.InstancedMesh(sec===1?wlCrystal(0.3,1.5):wlChunk(sec*2+9,2).scale(0.42,0.42,0.42),wlStone,N);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;rock.add(im);}
   for(i=0;i<3;i++)if(wlPeb[i])wlPeb[i].visible=i===sec;
   for(i=0;i<N;i++){
     var d,k=0,best=-2,bi=0,j;do{d=wlDir(R);}while((d[2]<-0.45&&Math.abs(d[1])<0.75)&&k++<20);
@@ -340,8 +319,8 @@ function wlPebbles(sec,F,turn){
 /* bits of the asteroid drifting off into space (visual only for now) */
 var debris=[],emitAcc=0,debrisM=null,ZEROM=new THREE.Matrix4().makeScale(0,0,0);
 (function(){
-  var dmat=new THREE.MeshStandardMaterial({color:0x8a7867,flatShading:true});
-  var dg=new THREE.DodecahedronGeometry(0.36,0);lump(dg,0.3,2.2);debrisM=new THREE.InstancedMesh(dg,dmat,56);debrisM.castShadow=true;debrisM.receiveShadow=true;debrisM.frustumCulled=false;W.add(debrisM);
+  var dmat=wlRockMat({color:0x8a7867,vertexColors:true},0.5);
+  var dg=wlChunk(31,1).scale(0.4,0.4,0.4);debrisM=new THREE.InstancedMesh(dg,dmat,56);debrisM.castShadow=true;debrisM.receiveShadow=true;debrisM.frustumCulled=false;W.add(debrisM);
   for(var i=0;i<56;i++){
     var m=new THREE.Object3D();m.visible=false;
     debris.push({m:m,on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,rx:0,ry:0,rz:0});
@@ -382,12 +361,12 @@ function scatterDebris(){
 }
 /* ---------- sectors ----------
    Everything that makes one place different from another is a number in this table. */
-var wlSec=-1,wlSkyT=[null,null,null],WLS=[
-  {bg:0x05060d,fog:[0x141c3e,38,210],sun:[0xffdcb0,2.25],rim:[0x5f9cff,1.15],hemi:[0x7f97ff,0x2a1c30,0.32],dome:0x9696a4,
+var wlRockTone=[0.5,0.38,0.28],wlSec=-1,WLS=[
+  {bg:0x05060d,fog:[0x141c3e,38,210],sun:[0xffe0b8,2.3],rim:[0x5f9cff,1.0],hemi:[0x6f8cff,0x2a1c30,0.24],dome:0x9696a4,
    sky:['#070920','#0d1238','#130f38','#060716'],neb:['50,80,220','120,60,190','200,90,110','35,120,190'],
    dust:[0.8,0.9,1,1],belt:[0.055,0.05,0.3,0.2,0.15,0.17],rock:[[0.1,0,1.5,0.45],0x1c100a,0,0,0x3a5cff,0.10],bits:0x7a5438,stone:0x6b4a34,inc:0x7d5a42,
    gem:[0x0453d8,0x16b4ff,0xc8f6ff],seam:[1,0.6,0.1],seamHot:[1,0.95,0.7]},
-  {bg:0x04161c,fog:[0x1b6a7c,46,250],sun:[0xf2fbff,1.85],rim:[0x35e6e0,1.25],hemi:[0xa8f0ff,0x0c3a4c,0.38],dome:0xa2b0b2,
+  {bg:0x04161c,fog:[0x1b6a7c,46,250],sun:[0xfff4e2,1.75],rim:[0x2fd0d8,0.9],hemi:[0x7fd4ff,0x08303f,0.26],dome:0xa2b0b2,
    sky:['#04202a','#064650','#04303e','#021420'],neb:['30,180,170','20,120,160','90,210,190','10,80,130'],
    dust:[0.75,1,1,0.5],belt:[0.52,0.04,0.35,0.2,0.5,0.22],rock:[[0.13,0.5,0.45,0.22],0xb8f0ff,0x3fd8ff,0.03,0x30c8ff,0.3],bits:0x9fd6e6,stone:0x4aa6cc,inc:0x4f7f98,
    gem:[0x9a0a8c,0xff3f9e,0xffd9f0],seam:[1,0.5,0.05],seamHot:[1,0.92,0.6]},
@@ -396,81 +375,23 @@ var wlSec=-1,wlSkyT=[null,null,null],WLS=[
    dust:[1.3,0.5,0.14,0.35],belt:[0.99,0.05,0.12,0.1,0.10,0.10],rock:[[0.13,0.6,1.5,0.4],0x0a0405,0xff5410,1.7,0xff3a58,0.16],bits:0x3a2e30,stone:0x2b2224,inc:0x4a3634,
    gem:[0x007a4a,0x12f08a,0xe0ffec],seam:[0.12,0.85,1],seamHot:[0.75,1,1]}
 ];
-function wlPaintSky(sec){
-  if(wlSkyT[sec])return wlSkyT[sec];
-  var q=WLS[sec],cv=document.createElement('canvas');cv.width=1024;cv.height=512;var cx=cv.getContext('2d'),i,x,y,r,g,w;
-  g=cx.createLinearGradient(0,0,0,512);q.sky.forEach(function(c,k){g.addColorStop([0,0.42,0.64,1][k],c);});cx.fillStyle=g;cx.fillRect(0,0,1024,512);
-  cx.globalCompositeOperation='lighter';cx.globalAlpha=0.75;
-  function blob(x,y,r,c,a){for(w=-1;w<=1;w++){if(x+w*1024+r<0||x+w*1024-r>1024)continue;g=cx.createRadialGradient(x+w*1024,y,0,x+w*1024,y,r);g.addColorStop(0,'rgba('+c+','+a+')');g.addColorStop(1,'rgba('+c+',0)');cx.fillStyle=g;cx.fillRect(x+w*1024-r,y-r,r*2,r*2);}}
-  for(i=0;i<110;i++){x=rnd()*1024;y=285+Math.sin(x/1024*Math.PI*2)*70+(rnd()+rnd()-1)*150;blob(x,y,40+rnd()*110,q.neb[i%4],0.12);}
-  if(sec===1){/* curtains of light */
-    for(i=0;i<512;i++){x=i*2;y=250+46*Math.sin(x/1024*6.283*2)+20*Math.sin(x/1024*6.283*5+1);r=(60+70*Math.abs(Math.sin(x*0.021)*Math.sin(x*0.047+2)));var al=0.10+0.16*Math.abs(Math.sin(x/1024*6.283*9)*Math.sin(x/1024*6.283*4));
-      g=cx.createLinearGradient(0,y-r,0,y+14);g.addColorStop(0,'rgba(90,255,220,0)');g.addColorStop(0.85,'rgba(120,255,225,'+al+')');g.addColorStop(1,'rgba(160,255,255,0)');cx.fillStyle=g;cx.fillRect(x,y-r,2,r+14);}
-  }
-  if(sec===2){/* smoke lanes across the fire */
-    cx.globalCompositeOperation='source-over';for(i=0;i<70;i++){x=rnd()*1024;y=300+Math.sin(x/1024*6.283*2+1)*60+(rnd()-0.5)*90;blob(x,y,24+rnd()*60,'28,6,18',0.26);}
-    cx.globalCompositeOperation='lighter';for(i=0;i<160;i++){x=rnd()*1024;y=230+rnd()*230;blob(x,y,1.5+rnd()*2.5,'255,150,60',0.7);}
-  }
-  /* a pinch of grain stops the slow gradients banding */
-  var im=cx.getImageData(0,0,1024,512),d=im.data;for(i=0;i<d.length;i+=4){w=(rnd()-0.5)*5;d[i]+=w;d[i+1]+=w;d[i+2]+=w;}cx.putImageData(im,0,0);
-  var tx=new THREE.CanvasTexture(cv);tx.generateMipmaps=false;tx.minFilter=THREE.LinearFilter;return wlSkyT[sec]=tx;
-}
-/* a soft shell of light round a planet */
-function wlAir(r,col){var c=new THREE.Color(col);return new THREE.Mesh(new THREE.SphereGeometry(r,40,24),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,uniforms:{c:{value:c}},
-  vertexShader:'varying vec3 n;varying vec3 v;void main(){vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(m.xyz);gl_Position=projectionMatrix*m;}',
-  fragmentShader:'varying vec3 n;varying vec3 v;uniform vec3 c;void main(){float f=pow(clamp(dot(normalize(n),normalize(v)),0.,1.)*1.9,2.4);gl_FragColor=vec4(c,1.)*f*.6;}'}));}
-function wlPlanetTex(w,h,f){var cv=document.createElement('canvas');cv.width=w;cv.height=h;var cx=cv.getContext('2d'),im=cx.createImageData(w,h),x,y,o,c=[0,0,0];for(y=0;y<h;y++)for(x=0;x<w;x++){f(x,y,c);o=(y*w+x)*4;im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;}cx.putImageData(im,0,0);return new THREE.CanvasTexture(cv);}
-function wlTexAt(x,y,ch){var d=wlTex.image.data;return d[(((y|0)&255)*256+((x|0)&255))*4+ch]/255;}
-var wlMoon=false;
-function wlSkyThings(sec){
-  if(sec===0&&!wlMoon){wlMoon=true;
-  /* the ringed planet's moon, on the side you see while drilling */
-  var mo=new THREE.Mesh(new THREE.SphereGeometry(13,24,16),new THREE.MeshLambertMaterial({color:0x8f8698,map:wlPlanetTex(256,128,function(x,y,c){var h=wlTexAt(x,y*2,0),k=wlTexAt(x*2,y*4,0);h=h*h*1.1+0.3*k+0.15;c[0]=c[1]=Math.min(255,235*h);c[2]=Math.min(255,250*h);}),fog:false}));mo.position.set(-265,-52,-130);wlSkyG[0].add(mo);}
-  if(wlSkyG[sec])return;
-  var G=wlSkyG[sec]=new THREE.Group(),i,P=new THREE.Group();sky.add(G);G.add(P);
-  if(sec===1){
-    /* a pale ice world, split by blue canyons */
-    P.position.set(-88,-14,-290);
-    P.add(new THREE.Mesh(new THREE.SphereGeometry(44,40,26),new THREE.MeshLambertMaterial({fog:false,map:wlPlanetTex(512,256,function(x,y,c){var h=wlTexAt(x*0.5,y*0.5,0),k=wlTexAt(x*0.5+h*20,y*0.7,1),e=Math.max(0,1-k*5),cap=Math.max(0,Math.abs(y/256-0.5)*2.6-0.75);h=0.62+h*0.4+cap*0.3;c[0]=Math.min(255,175*h*(1-e*0.7));c[1]=Math.min(255,232*h*(1-e*0.35));c[2]=Math.min(255,240*h);})})),wlAir(47.5,0x5ff5e8));
-    /* the comet: a white-hot head and two tails, one of dust, one of gas */
-    var cv=document.createElement('canvas');cv.width=512;cv.height=128;var cx=cv.getContext('2d'),im=cx.createImageData(512,128),x,y,o;
-    for(y=0;y<128;y++)for(x=0;x<512;x++){var u=x/512,v=(y-64)/64,wd=0.05+0.75*Math.pow(u,0.8),a=Math.exp(-Math.pow((v-0.22*u*u)/wd,2)*3.2)*Math.pow(1-u,1.5)*(0.65+0.5*wlTexAt(y*2.2,x*0.12,0)),b=Math.exp(-Math.pow((v+0.42*u)/(0.03+0.10*u),2)*3)*Math.pow(1-u,1.1)*0.75;a*=Math.min(1,u*18);b*=Math.min(1,u*18);
-      o=(y*512+x)*4;im.data[o]=Math.min(255,235*a+60*b);im.data[o+1]=Math.min(255,250*a+210*b);im.data[o+2]=Math.min(255,240*a+255*b);im.data[o+3]=255;}
-    cx.putImageData(im,0,0);
-    var tm=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,side:THREE.DoubleSide,toneMapped:false,opacity:0.95}),tl=new THREE.Mesh(new THREE.PlaneGeometry(330,84).translate(165,0,0),tm),C=new THREE.Group();
-    C.add(tl);var h1=mkGlow(0xd8fffa,40,0.9),h2=mkGlow(0xffffff,13,1);C.add(h1,h2);C.position.set(-262,-34,-190);C.lookAt(0,0,0);C.rotateZ(0.08);G.add(C);
-  }else{
-    /* a broken world: black crust, burning seams, and a side blown clean off */
-    P.position.set(-122,-20,-265);P.rotation.set(0.2,-0.5,0.25);
-    var g=new THREE.SphereGeometry(66,52,34),p=g.attributes.position,n=new THREE.Vector3(),hit=new THREE.Vector3(0.62,0.42,0.66).normalize(),heat=new Float32Array(p.count*3);
-    for(i=0;i<p.count;i++){n.fromBufferAttribute(p,i).normalize();var d=Math.acos(Math.min(1,n.dot(hit)))+0.09*Math.sin(n.x*13+n.y*9)+0.06*Math.sin(n.z*21-n.y*17),k=d<0.62?Math.min(1,(0.62-d)*7):0,r=66*(1-0.30*k+0.05*k*Math.sin(n.x*30)*Math.sin(n.y*27));p.setXYZ(i,n.x*r,n.y*r,n.z*r);heat[i*3]=1;heat[i*3+1]=heat[i*3+2]=k;}
-    g.setAttribute('color',new THREE.BufferAttribute(heat,3));g.computeVertexNormals();
-    var pt=wlPlanetTex(512,256,function(x,y,c){var h=wlTexAt(x*0.5,y*0.5,0),k=wlTexAt(x*0.5+h*24,y*0.75+h*18,1),e=Math.max(0,1-k*4.2)*(0.4+h);c[0]=Math.min(255,34+40*h+300*e*e);c[1]=Math.min(255,18+22*h+130*e*e*e);c[2]=Math.min(255,26+22*h+30*e*e*e);});
-    var pm0=new THREE.MeshLambertMaterial({map:pt,emissive:0xffffff,emissiveMap:pt,emissiveIntensity:0.75,vertexColors:false,fog:false});
-    pm0.onBeforeCompile=function(sh){sh.vertexShader='attribute vec3 color;varying float vHe;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvHe=color.g;');sh.fragmentShader='varying float vHe;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vHe*vec3(1.1,.28,.04)*(.45+2.*totalEmissiveRadiance.r);');};
-    P.add(new THREE.Mesh(g,pm0),wlAir(70,0xff5a2a));
-    var ch=new THREE.InstancedMesh(wlBeltShapes(2)[1],new THREE.MeshLambertMaterial({color:0x5a3034,emissive:0x3a0c04,fog:false}),26),o2=new THREE.Object3D(),R=wlSeed(55),q=new THREE.Vector3();
-    for(i=0;i<26;i++){q.copy(hit).multiplyScalar(58+R()*62);q.x+=(R()-0.5)*(30+i*2);q.y+=(R()-0.5)*(30+i*2);q.z+=(R()-0.5)*30;o2.position.copy(q);o2.rotation.set(R()*6,R()*6,R()*6);o2.scale.setScalar(1.5+R()*R()*10);o2.updateMatrix();ch.setMatrixAt(i,o2.matrix);}
-    ch.frustumCulled=false;P.add(ch);
-    var gl=mkGlow(0xff6a20,120,0.55);gl.position.copy(hit).multiplyScalar(48);P.add(gl);
-  }
-}
 /* called when a level loads: dress the world for sector 0, 1 or 2. Asking for the same sector again costs nothing. */
 function applySector(sec){
   sec=sec===1||sec===2?sec:0;if(sec===wlSec)return;wlSec=sec;
   var q=WLS[sec],i,k,cc=new THREE.Color(),b=q.belt,r=q.rock,im,rl;
   scene.background.setHex(q.bg);scene.fog.color.setHex(q.fog[0]);scene.fog.near=q.fog[1];scene.fog.far=q.fog[2];
   sun.color.setHex(q.sun[0]);sun.intensity=q.sun[1];rim.color.setHex(q.rim[0]);rim.intensity=q.rim[1];wlHemi.color.setHex(q.hemi[0]);wlHemi.groundColor.setHex(q.hemi[1]);wlHemi.intensity=q.hemi[2];
-  var had=!!wlDome.material.map;wlDome.material.map=wlPaintSky(sec);wlDome.material.color.setHex(q.dome);if(!had)wlDome.material.needsUpdate=true;
+  wlDome.material.uniforms.T.value=skyPaint(sec);
   wlSkyThings(sec);for(i=0;i<3;i++)if(wlSkyG[i])wlSkyG[i].visible=i===sec;
   wlDust=q.dust;
   var bg=wlBeltShapes(sec);
   for(k=0;k<2;k++){im=wlBelt[k];im.geometry=bg[k];rl=im.userData.rl;for(i=0;i<im.count;i++)im.setColorAt(i,cc.setHSL((b[0]+rl[i*3]*b[1])%1,b[2]*(0.5+rl[i*3+1]),b[4]+rl[i*3+2]*b[5]));im.instanceColor.needsUpdate=true;}
   if(sec===2&&!wlWreck)wlWreck=wlWrecks();if(wlWreck)wlWreck.visible=sec===2;
   var im0=inc[0].m.material;if(!im0.userData.wl){wlRockPatch(im0,0.36);im0.needsUpdate=true;}
-  [rock.material,wlBeltM,wlStone,im0].forEach(function(m){wlRockSet(m,r[0],r[1],r[2],r[3],r[4],r[5]);});
+  [rock.material,wlBeltM,wlStone,im0,debrisM.material].forEach(function(m){wlRockSet(m,r[0],r[1],r[2],r[3],r[4],r[5]);});
   rock.material.roughness=sec===1?0.42:0.95;
   debrisM.material.color.setHex(q.bits);wlStone.color.setHex(q.stone);im0.color.setHex(q.inc);
+  wlRockTone=[[0.50,0.37,0.27],[0.62,0.80,0.86],[0.30,0.20,0.19]][sec];
   wlGemTint(q);
 }
 

@@ -70,11 +70,11 @@ function tellP(p,text,sh,slow){
   else if(p.remote&&NET.role==='host')send({t:'m',s:players.indexOf(p),x:text,h:sh,w:slow});
 }
 function doFx(k,x,y,z){
-  if(k===1){sfx('crunch',x,z);burst(x,y,z,14,5,0.6,0.7,0.6,0.5);var me=ME();shake=Math.max(shake,0.25*Math.max(0,1-Math.hypot(x-me.pos.x,z-me.pos.z)/30));}
+  if(k===1){sfx('crunch',x,z);burst(x,y,z,10,6,0.6,1,0.7,0.4);puffs(x,y,z,8,3.2,1.1,wlRockTone[0],wlRockTone[1],wlRockTone[2],1.3);var me=ME();shake=Math.max(shake,0.25*Math.max(0,1-Math.hypot(x-me.pos.x,z-me.pos.z)/30));}
   else if(k===2){sfx('thump',x,z);burst(x,y,z,16,6,0.5,1,0.75,0.4);}
   else if(k===3){sfx('ping',x,z);burst(x,y,z,18,7,0.55,0.5,0.95,1);}
   else if(k===4){sfx('snap',x,z);burst(x,y,z,22,8,0.6,1,0.85,0.3);}
-  else if(k===6){sfx('crunch',x,z);burst(x,y,z,24,7,0.7,1,0.8,0.35);}
+  else if(k===6){sfx('crunch',x,z);puffs(x,y,z,7,2.6,0.9,wlRockTone[0],wlRockTone[1],wlRockTone[2],1.2);burst(x,y,z,24,7,0.7,1,0.8,0.35);}
   else if(k===5){sfx('clang',x,z);burst(x,y,z,22,8,0.6,1,0.85,0.3);}
   if(NET.role==='host'&&evq.length<10)evq.push([k,r2(x),r2(y),r2(z)]);
 }

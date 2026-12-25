@@ -188,6 +188,7 @@ function breakFree(){
 function freeFx(){
   var a,k;sfx('crunch',D.pos.x,D.pos.z);sfx('free',D.pos.x,D.pos.z);shake=Math.max(shake,1.3);slowT=0.25;
   burst(D.pos.x,1,D.pos.z,40,9,0.9,1,0.75,0.35);burst(D.pos.x,1,D.pos.z,26,6,1.1,dLight.color.r,dLight.color.g,dLight.color.b);
+  puffs(D.pos.x,1,D.pos.z+1,16,5,1.7,wlRockTone[0],wlRockTone[1],wlRockTone[2],1.7);
   for(k=0;k<8;k++)spawnDebris(false,D.pos.x,D.pos.z);
   toast('It\'s loose! Harpoon it',2.6);
 }

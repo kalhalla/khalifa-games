@@ -15,21 +15,18 @@ function sync(dt){
   shipG.position.set(SH.x,0.15*Math.sin(camClock*0.45),SH.z);shipG.rotation.order='YXZ';shipG.rotation.set(shTx+0.03*Math.sin(camClock*0.4),SH.ang,shTz+0.04*Math.sin(camClock*0.33+2));
   for(i=0;i<players.length;i++){
     p=players[i];
-    p.g.position.set(p.pos.x,0,p.pos.z);
-    var sp=Math.hypot(p.vel.x,p.vel.z);
     var dq=D.lock&&p.drill>=0?SEAM[p.drill]:null;
-    if(dq)p.g.rotation.y=Math.atan2(dq.x*0.8-p.pos.x,dq.z*0.8-p.pos.z);
-    else if(sp>0.3)p.g.rotation.y=Math.atan2(p.vel.x,p.vel.z);
-    p.dr.visible=!!D.lock;p.dr.userData.bit.rotation.z+=dt*(dq?26:1.5);p.dr.position.z=0.62+(dq?0.05*Math.sin(camClock*60):0);
     if(dq&&state==='play'){
-      if(p===ME())shake=Math.max(shake,0.10);
-      for(var sk0=0;sk0<2;sk0++)emit(dq.x*1.04,0.95+(rnd()-0.5)*0.4,dq.z*1.04,dq.x/RR*(2+rnd()*6)+(rnd()-0.5)*7,(rnd()-0.2)*6,dq.z/RR*(2+rnd()*6)+(rnd()-0.5)*7,0.35,1,0.8,0.3);
+      /* sparks fly back off the rock, with grit and dust among them */
+      if(p===ME())shake=Math.max(shake,0.07);
+      for(var sk0=0;sk0<2;sk0++)emit(dq.x*1.02,0.95+(Math.random()-0.5)*0.3,dq.z*1.02,dq.x/RR*(3+Math.random()*8)+(Math.random()-0.5)*9,(Math.random()-0.3)*8,dq.z/RR*(3+Math.random()*8)+(Math.random()-0.5)*9,0.25+Math.random()*0.35,1,0.62,0.2,0.04+Math.random()*0.05);
+      if(Math.random()<dt*22){var rk=wlRockTone;emit(dq.x*1.02,0.9,dq.z*1.02,dq.x/RR*(1.5+Math.random()*2.5)+(Math.random()-0.5)*2.5,(Math.random()-0.35)*2.5,dq.z/RR*(1.5+Math.random()*2.5)+(Math.random()-0.5)*2.5,0.9+Math.random()*0.6,rk[0],rk[1],rk[2],0.28+Math.random()*0.22,1);}
     }
-    /* everyone rides at their own drifting height and leans into the thrust (looks only: the physics stays in its layer) */
-    var py=p.hy=0.55*Math.sin(camClock*0.8+i*2.1)+0.25*Math.sin(camClock*1.7+i);
-    p.g.position.y=py;p.lean=(p.lean||0)+((p.thrusting?0.5:0.12)*Math.min(1,sp/6)-(p.lean||0))*Math.min(1,4*dt);
-    p.g.rotation.order='YXZ';p.g.rotation.x=p.lean;
-    var arr=p.line.userData.pts,show=false,ex=0,ey=0.95,ez=0,gr=1,slack=0,sx0=p.pos.x,sy0=1.0+py,sz0=p.pos.z,whip=0,o=p.rope;
+    /* everyone rides at their own drifting height (looks only: the physics stays in its layer) */
+    var py=p.hy=(0.55*Math.sin(camClock*0.8+i*2.1)+0.25*Math.sin(camClock*1.7+i))*(dq?0.25:1);
+    p.hyS=p.hyS===undefined?py:p.hyS+(py-p.hyS)*Math.min(1,4*dt);py=p.hy=p.hyS;
+    crewPose(p,i,dt);
+    var arr=p.line.userData.pts,show=false,ex=0,ey=0.95,ez=0,gr=1,slack=0,sx0=p.waist.x,sy0=p.waist.y,sz0=p.waist.z,whip=0,o=p.rope;
     if(o&&p.respawn<=0){
       var an=ropeAnchor(p);ex=an[0];ez=an[1];ey=o.type==='d'?1:0.9;
       if(o.type==='d'){/* bury the harpoon just inside the gem's widest edge, following its tilt */
@@ -55,34 +52,16 @@ function sync(dt){
         }
         arr[k2*3]=x2;arr[k2*3+1]=y2;arr[k2*3+2]=z2;
       }
-      skinRope(p.line,0.075);
+      skinRope(p.line,0.055);
       p.tip.position.set(arr[45],arr[46],arr[47]);
       var tdx=arr[45]-arr[42],tdy=arr[46]-arr[43],tdz=arr[47]-arr[44],tl=Math.hypot(tdx,tdy,tdz)||1;
       p.tip.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(tdx/tl,tdy/tl,tdz/tl));
     }
     p.tip.visible=show;
     p.line.visible=show;
-    if(p.mixer){
-      var ftar=(state==='play'&&p.respawn<=0)?Math.max(p.thrusting?1:0,Math.min(1,sp/5)):0.12;
-      p.flail+=(ftar-p.flail)*Math.min(1,2*dt);
-      p.mixer.update(dt);
-      if(p.limbs){
-        for(var li=0;li<p.limbs.length;li++){
-          var lb=p.limbs[li],am=(lb.k<4?1:0.8)*p.flail*0.3,wq=0.9+lb.k*0.17,ph=lb.k*1.9+i*2.3;
-          eul.set(am*0.95*Math.sin(camClock*wq+ph),am*0.7*Math.sin(camClock*wq*0.8+ph*1.3),am*0.95*Math.sin(camClock*wq*1.2+ph*0.7));
-          qo.setFromEuler(eul);
-          if(lb.driven)lb.b.quaternion.multiply(qo);else lb.b.quaternion.copy(lb.rest).multiply(qo);
-        }
-        p.g.rotation.z=0.22*Math.sin(camClock*0.55+i*1.7)*p.flail;
-      }
-    }
-    var fl=p.flame;
-    if(p.thrusting&&p.respawn<=0&&state==='play'){
-      var il=Math.hypot(p.input.x,p.input.z)||1,fx=-p.input.x/il,fz=-p.input.z/il,mag=Math.min(1,il);
-      fl.visible=true;fl.position.set(p.pos.x+fx*0.6,1.3+py,p.pos.z+fz*0.6);fl.rotation.y=Math.atan2(fx,fz);
-      fl.scale.set(1,1,(0.55+0.9*mag)*(0.85+0.2*Math.sin(t*55+i*2)));
-      emit(p.pos.x+fx*1.1,1.25+py,p.pos.z+fz*1.1,fx*4+(rnd()-0.5)*1.4,(rnd()-0.5)*1.2,fz*4+(rnd()-0.5)*1.4,0.55,1,0.62,0.22);
-    }else fl.visible=false;
+    var jon=p.thrusting&&p.respawn<=0&&state==='play',mag=jon?Math.min(1,Math.hypot(p.input.x,p.input.z)):0;p.jet=(p.jet||0)+(mag-(p.jet||0))*Math.min(1,(mag>0?16:9)*dt);
+    for(k2=0;k2<2;k2++)setJet(i*2+k2,p.noz[k2],p.nozD,0.105,p.respawn>0||p.jet<0.03?0:(0.3+1.05*p.jet)*(0.92+0.1*Math.sin(camClock*57+i*2+k2)),1.0*p.jet,0.42*p.jet,0.12*p.jet);
+    if(jon&&Math.random()<dt*26){k2=Math.random()<0.5?0:1;emit(p.noz[k2].x+p.nozD.x*0.9,p.noz[k2].y+p.nozD.y*0.9,p.noz[k2].z+p.nozD.z*0.9,p.vel.x*0.4+p.nozD.x*5+(Math.random()-0.5),p.nozD.y*5+(Math.random()-0.5),p.vel.z*0.4+p.nozD.z*5+(Math.random()-0.5),0.55,0.42,0.40,0.46,0.3,1);}
   }
   if(!D.lock)rock.rotation.y+=dt*0.06;
   updateDebris(dt,state==='play');
@@ -149,7 +128,7 @@ function sync(dt){
   /* key light always comes across the picture from one side, so every shape has a lit face and a dark one */
   var sa=camYaw*0.5+0.35*Math.sin(camClock*0.07)-0.25;
   sun.position.set(tgtW.x+Math.cos(sa)*26,tgtW.y+17,tgtW.z+Math.sin(sa)*-26+8);sun.target.position.copy(tgtW);
-  rim.position.set(tgtW.x-Math.cos(sa)*22,tgtW.y+5,tgtW.z-18);rim.target.position.copy(tgtW);
+  rim.position.set(tgtW.x-Math.cos(sa)*22,tgtW.y+5,tgtW.z-18);rim.target.position.copy(tgtW);skySun.value.copy(sun.position).sub(tgtW).normalize();
   if(dockMat){var dd2=Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z);dockMat.opacity=0.18+0.3*Math.max(0,1-dd2/12)+0.06*Math.sin(camClock*4);for(var pl2=0;pl2<portLights.length;pl2++)portLights[pl2].scale.setScalar(1+0.25*Math.sin(camClock*5+pl2*3));}
   syncDrill(dt);hazSync(dt);updDust(dt,hsp);
   if(camClock-lastSpark>0.16){lastSpark=camClock;var sa2=rnd()*Math.PI*2;emit(D.pos.x+Math.cos(sa2)*D.r*0.8,1+(rnd()-0.5)*D.r*1.4,D.pos.z+Math.sin(sa2)*D.r*0.8,(rnd()-0.5)*0.6,0.8,(rnd()-0.5)*0.6,0.7,dLight.color.r,dLight.color.g,dLight.color.b);}
@@ -183,7 +162,7 @@ function govern(now){
   if(ms<24||GOV.lvl>=3)return;
   GOV.lvl++;var pr=Math.min(window.devicePixelRatio||1,2);
   if(GOV.lvl<3){renderer.setPixelRatio(Math.min(pr,GOV.lvl===1?1.5:1.1));resize();}
-  else{renderer.shadowMap.autoUpdate=false;sun.castShadow=false;}
+  else{if(POST)POST.on=false;renderer.shadowMap.autoUpdate=false;sun.castShadow=false;}
 }
 function frame(now){
   requestAnimationFrame(frame);govern(now);
@@ -197,7 +176,7 @@ function frame(now){
     if(NET.role==='host')hostTick(now);
   }
   sync(dt);sndFrame(dt);coachTick(dt);
-  renderer.render(scene,cam);
+  draw();
 }
 if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.__dbg=function(c){return eval(c);};
 /* start: a new player lands straight in level 1; everyone else gets the home screen */
