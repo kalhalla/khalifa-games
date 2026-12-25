@@ -1,0 +1,4 @@
+// rough cost: average ms for step+sync, and for a full draw (software drawing here, so only good for comparing versions)
+const {start,BOTS}=require('./kit');(async()=>{const k=await start(),p=await k.open({w:800,h:450,save:{unlocked:15,stars:[],tut:1}});await p.d(BOTS);
+for(const l of [1,7,13])console.log('L'+l,await p.d(`(function(){playLevel(${l-1});var D0=typeof draw==='function'?draw:function(){renderer.render(scene,cam)},gl=renderer.getContext(),b=new Uint8Array(4),i;for(i=0;i<200;i++){if(state==='play')step(FIXED);sync(FIXED);}D0();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,b);
+var a=performance.now();for(i=0;i<300;i++){if(state==='play')step(FIXED);sync(FIXED);}var j=(performance.now()-a)/300;a=performance.now();for(i=0;i<12;i++){sync(FIXED);D0();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,b);}return 'logic '+j.toFixed(2)+' ms, draw '+((performance.now()-a)/12).toFixed(0)+' ms'})()`));await k.close();})();

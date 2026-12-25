@@ -1,13 +1,14 @@
 /* ---------- renderer, camera, lights ---------- */
-var renderer=new THREE.WebGLRenderer({antialias:true});
+var DPRCAP=2;try{if(window.matchMedia("(pointer:coarse)").matches)DPRCAP=1.75;}catch(_){}
+var renderer;try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){$('nogl').hidden=false;throw e;}
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,DPRCAP));
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
 document.body.prepend(renderer.domElement);
 var scene=new THREE.Scene();
 scene.background=new THREE.Color(0x05060d);
 scene.fog=new THREE.Fog(0x141c3e,38,210); /* blue haze: far things fade and cool, which is how the eye reads distance */
-var camBaseFov=90,shake=0,slowT=0,swoopT=0,camZoomU=1;
+var fxT={value:0},camBaseFov=90,shake=0,slowT=0,swoopT=0,camZoomU=1;
 var cam=new THREE.PerspectiveCamera(90,1,0.3,600);
 /* a normal lens, low and behind the haul: near things are big, far things are small, and hulls have sides */
 function resize(){
@@ -132,15 +133,16 @@ function wlRockMat(opt,scale){
   var m=new THREE.MeshStandardMaterial(opt);m.roughness=0.95;return wlRockPatch(m,scale);
 }
 function wlRockPatch(m,scale){
-  var u={wT:{value:wlTex},wS:{value:scale},wY:{value:1},wDp:{value:0},wC:{value:new THREE.Vector4(0.1,0.3,0.3,0.4)},wCol:{value:new THREE.Color(0x000000)},wGlow:{value:new THREE.Color(0x000000)},wRim:{value:new THREE.Color(0x000000)}};
+  var u={wT:{value:wlTex},wS:{value:scale},wY:{value:1},wDp:{value:0},wFar:{value:0},wSp:{value:0},wTm:fxT,wSky:{value:new THREE.Color(0x05060d)},wC:{value:new THREE.Vector4(0.1,0.3,0.3,0.4)},wCol:{value:new THREE.Color(0x000000)},wGlow:{value:new THREE.Color(0x000000)},wRim:{value:new THREE.Color(0x000000)}};
   m.userData.wl=u;
   m.onBeforeCompile=function(sh){
     for(var k in u)sh.uniforms[k]=u[k];
-    sh.vertexShader='varying vec3 wP;varying vec3 wN;varying vec3 wV;uniform float wS,wY;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwP=position*wS*vec3(1.,wY,1.);wN=normal;wV=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz-position;');
-    sh.fragmentShader='varying vec3 wP;varying vec3 wN;uniform sampler2D wT;uniform vec4 wC;uniform vec3 wCol,wGlow,wRim;uniform float wDp;varying vec3 wV;uniform mat3 normalMatrix;\n'+sh.fragmentShader
-      .replace('#include <color_fragment>','#include <color_fragment>\nvec3 ww=abs(normalize(wN));ww*=ww;ww*=ww;ww/=ww.x+ww.y+ww.z;vec4 wx=texture2D(wT,wP.zy),wy=texture2D(wT,wP.xz+.37),wz=texture2D(wT,wP.xy+.71);vec2 wa=wx.rg*ww.x+wy.rg*ww.y+wz.rg*ww.z;vec4 dx=texture2D(wT,wP.zy*5.3+.21),dy=texture2D(wT,wP.xz*5.3+.53),dz=texture2D(wT,wP.xy*5.3+.87);float wd=dx.r*ww.x+dy.r*ww.y+dz.r*ww.z;wa.r=mix(wa.r,wd,.42);\nfloat wk=(1.-smoothstep(0.,wC.x,wa.g))*step(.01,wC.y);wk*=wk*(3.-2.*wk);diffuseColor.rgb*=1.+wC.w*(wa.r-.5)*2.;diffuseColor.rgb=mix(diffuseColor.rgb,wCol,wk*wC.y);if(wDp>0.){vec3 vd=normalize(wV);for(int i=1;i<3;i++){vec3 q=(wP-vd*wDp*float(i)*.5)*(1.+.35*float(i))+float(i)*.31;float g=texture2D(wT,q.zy).g*ww.x+texture2D(wT,q.xz).g*ww.y+texture2D(wT,q.xy).g*ww.z;float k=1.-smoothstep(0.,.10+.08*float(i),g);diffuseColor.rgb+=vec3(.05,.17,.22)*k*k/float(i);}float th=pow(1.-abs(dot(vd,normalize(wN))),2.);diffuseColor.rgb+=vec3(.02,.16,.17)*th;}')
+    sh.vertexShader='varying vec3 wP;varying vec3 wN;varying vec3 wV;uniform float wS,wY,wSp,wTm;\nmat3 wTurn(vec3 o){float h=fract(dot(o,vec3(.37,.71,.53)));float a=wSp*wTm*(.25+h)*(h>.5?1.:-1.);float c=cos(a),s=sin(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}\n'+sh.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\nif(wSp>0.)objectNormal=wTurn(instanceMatrix[3].xyz)*objectNormal;\n#endif').replace('#include <begin_vertex>','#include <begin_vertex>\n#ifdef USE_INSTANCING\nif(wSp>0.)transformed=wTurn(instanceMatrix[3].xyz)*transformed;\n#endif\nwP=position*wS*vec3(1.,wY,1.);wN=normal;wV=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz-position;');
+    sh.fragmentShader='#if __VERSION__>=300\n#define WG(u,a,b) textureGrad(wT,u,a,b)\n#else\n#define WG(u,a,b) texture2D(wT,u)\n#endif\nvarying vec3 wP;varying vec3 wN;uniform sampler2D wT;uniform vec4 wC;uniform vec3 wCol,wGlow,wRim;uniform float wDp,wFar;uniform vec3 wSky;varying vec3 wV;uniform mat3 normalMatrix;\n'+sh.fragmentShader
+      .replace('#include <color_fragment>','#include <color_fragment>\nvec3 ww=abs(normalize(wN));ww*=ww;ww*=ww;ww/=ww.x+ww.y+ww.z;ww=max(ww-.05,0.);ww/=ww.x+ww.y+ww.z;vec3 gx=dFdx(wP),gy=dFdy(wP);vec4 wx=vec4(.5),wy=wx,wz=wx,dx=wx,dy=wx,dz=wx;\nif(ww.x>0.){wx=WG(wP.zy,gx.zy,gy.zy);dx=WG(wP.zy*5.3+.21,gx.zy*5.3,gy.zy*5.3);}if(ww.y>0.){wy=WG(wP.xz+.37,gx.xz,gy.xz);dy=WG(wP.xz*5.3+.53,gx.xz*5.3,gy.xz*5.3);}if(ww.z>0.){wz=WG(wP.xy+.71,gx.xy,gy.xy);dz=WG(wP.xy*5.3+.87,gx.xy*5.3,gy.xy*5.3);}\nvec2 wa=wx.rg*ww.x+wy.rg*ww.y+wz.rg*ww.z;float wd=dx.r*ww.x+dy.r*ww.y+dz.r*ww.z;wa.r=mix(wa.r,wd,.42);\nfloat wk=(1.-smoothstep(0.,wC.x,wa.g))*step(.01,wC.y);wk*=wk*(3.-2.*wk);diffuseColor.rgb*=1.+wC.w*(wa.r-.5)*2.;diffuseColor.rgb=mix(diffuseColor.rgb,wCol,wk*wC.y);if(wDp>0.){vec3 vd=normalize(wV);for(int i=1;i<3;i++){vec3 q=(wP-vd*wDp*float(i)*.5)*(1.+.35*float(i))+float(i)*.31;float g=0.;if(ww.x>0.)g+=WG(q.zy,gx.zy*1.7,gy.zy*1.7).g*ww.x;if(ww.y>0.)g+=WG(q.xz,gx.xz*1.7,gy.xz*1.7).g*ww.y;if(ww.z>0.)g+=WG(q.xy,gx.xy*1.7,gy.xy*1.7).g*ww.z;float k=1.-smoothstep(0.,.05+.04*float(i),g);diffuseColor.rgb+=vec3(.02,.09,.13)*k*k/float(i);}float fro=smoothstep(.62,1.15,normalize(wN).y+(wa.r-.5)*1.25);diffuseColor.rgb=mix(diffuseColor.rgb*(.70+.55*wa.r),vec3(.40,.60,.70),fro*.55);float th=pow(1.-abs(dot(vd,normalize(wN))),2.);diffuseColor.rgb+=vec3(.02,.16,.17)*th;}')
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec3 wg=vec3(0.,wx.a-.5,wx.b-.5)*ww.x+vec3(wy.b-.5,0.,wy.a-.5)*ww.y+vec3(wz.b-.5,wz.a-.5,0.)*ww.z;wg+=.75*(vec3(0.,dx.a-.5,dx.b-.5)*ww.x+vec3(dy.b-.5,0.,dy.a-.5)*ww.y+vec3(dz.b-.5,dz.a-.5,0.)*ww.z);normal=normalize(normal-normalMatrix*wg*wC.z/length(normalMatrix[0]));}')
-      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat hot=smoothstep(.25,.75,texture2D(wT,wP.xz*.31+wP.y*.17).r);totalEmissiveRadiance+=wGlow*(wk*wk*(.35+1.5*hot)+(1.-smoothstep(0.,wC.x*3.5,wa.g))*.16*hot);totalEmissiveRadiance+=wRim*pow(1.-abs(dot(normalize(vViewPosition),normal)),2.5);');
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat hot=smoothstep(.25,.75,texture2D(wT,wP.xz*.31+wP.y*.17).r);totalEmissiveRadiance+=wGlow*(wk*wk*(.35+1.5*hot)+(1.-smoothstep(0.,wC.x*3.5,wa.g))*.16*hot);totalEmissiveRadiance+=wRim*pow(1.-abs(dot(normalize(vViewPosition),normal)),2.5);')
+      .replace('#include <fog_fragment>','#include <fog_fragment>\nif(wFar>0.){float l=dot(gl_FragColor.rgb,vec3(.3,.55,.15));gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,vec3(l),.35),wSky,wFar);}');
   };
   return m;
 }
@@ -154,7 +156,7 @@ var belt=new THREE.Group(),wlBelt=[],wlBeltG=[[],[],[]],wlWreck=null,wlBeltM=wlR
   var o=new THREE.Object3D(),cc=new THREE.Color();
   for(var k=0;k<3;k++){
     var g=wlChunk(k*3+4,[3,1,1][k]);wlBeltG[0].push(g);
-    var n=[24,190,46][k],im=new THREE.InstancedMesh(g,wlBeltM,n),rl=[];
+    var n=[18,120,34][k],im=new THREE.InstancedMesh(g,wlBeltM,n),rl=[];
     for(var i=0;i<n;i++){
       var a=rnd()*Math.PI*2,d=k===1?14+Math.sqrt(rnd())*105:k?72+Math.sqrt(rnd())*78:32+Math.sqrt(rnd())*40,y=-9-rnd()*rnd()*44,sz=k===1?0.35+rnd()*rnd()*1.7:2+rnd()*rnd()*8;
       if(d>62&&rnd()<0.45)y=(rnd()-0.5)*46;
@@ -228,7 +230,7 @@ function wlFormOf(sec){
         if(d<2){d*=1+0.06*Math.sin(x*23+j)*Math.sin(z*19+y*17);var bowl=d<1?-0.30*(1-d*d*d*d):0,lip=0.115*Math.exp(-Math.pow((d-1.05)/(d<1.05?0.11:0.24),2)),pk=c[3]>0.4?0.07*Math.exp(-d*d*34):0;f+=(bowl+lip+pk)*c[3];s+=(d<1?-0.30*(1-d*d*0.4):0)+lip*3.2+(d>1.1?0.10*(2-d)*(0.6+0.8*Math.max(0,Math.sin(Math.atan2(y-c[1],x-c[0])*9+j))):0);}}
     }else if(sec===1){
       /* the nearest of a set of random planes: broad flat faces that meet at hard edges */
-      f=9;for(j=0;j<pl.length;j++){c=pl[j];d=x*c[0]+y*c[1]+z*c[2];if(d>0.2&&c[3]/d<f){f=c[3]/d;s=((j*7)%5)*0.17-0.38+Math.max(0,c[1])*0.75;}}
+      f=9;for(j=0;j<pl.length;j++){c=pl[j];d=x*c[0]+y*c[1]+z*c[2];if(d>0.2&&c[3]/d<f){f=c[3]/d;s=((j*7)%5)*0.05-0.16+Math.max(0,c[1])*0.35;}}
       f=Math.min(1.09,f);
     }else{
       /* plates that have pulled apart, each at its own height */
@@ -239,7 +241,7 @@ function wlFormOf(sec){
   }
   return wlForm[sec]={r:rad,s:shd};
 }
-var wlTint=[[0.36,0.215,0.135],[0.055,0.185,0.31],[0.070,0.060,0.070]],wlSmooth=[0.62,0.1,0.35];
+var wlTint=[[0.36,0.215,0.135],[0.045,0.150,0.255],[0.052,0.048,0.062]],wlSmooth=[0.62,0.62,0.35];
 function wlShape(sec,turn,r){
   var key=sec+'_'+turn+'_'+r;if(key===wlShapeKey)return;wlShapeKey=key;
   var F=wlFormOf(sec),n=wlU.length/3,X=new Float32Array(n*3),S=new Float32Array(n),NN=new Float32Array(n*3),i,k,ca=Math.cos(turn),sa=Math.sin(turn),
@@ -260,7 +262,7 @@ function wlShape(sec,turn,r){
     A=wlIx[t]*3;B=wlIx[t+1]*3;C=wlIx[t+2]*3;
     var ux=X[B]-X[A],uy=X[B+1]-X[A+1],uz=X[B+2]-X[A+2],vx=X[C]-X[A],vy=X[C+1]-X[A+1],vz=X[C+2]-X[A+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
     var sh=Math.max(0.22,1+(S[A/3]+S[B/3]+S[C/3])/3);
-    for(k=0;k<3;k++){var o=(t+k)*3,q0=wlIx[t+k],sv=sec===1?sh:Math.max(0.2,1+S[q0]);
+    for(k=0;k<3;k++){var o=(t+k)*3,q0=wlIx[t+k],sv=Math.max(0.2,1+S[q0]);
       pa[o]=X[q0*3];pa[o+1]=X[q0*3+1];pa[o+2]=X[q0*3+2];na[o]=nx;na[o+1]=ny;na[o+2]=nz;
       NN[q0*3]+=nx;NN[q0*3+1]+=ny;NN[q0*3+2]+=nz;co[o]=tc[0]*sv;co[o+1]=tc[1]*sv;co[o+2]=tc[2]*sv;}
   }
@@ -368,11 +370,11 @@ var wlRockTone=[0.5,0.38,0.28],wlSec=-1,WLS=[
    gem:[0x0453d8,0x16b4ff,0xc8f6ff],seam:[1,0.6,0.1],seamHot:[1,0.95,0.7]},
   {bg:0x04161c,fog:[0x1b6a7c,46,250],sun:[0xfff4e2,1.75],rim:[0x2fd0d8,0.9],hemi:[0x7fd4ff,0x08303f,0.26],dome:0xa2b0b2,
    sky:['#04202a','#064650','#04303e','#021420'],neb:['30,180,170','20,120,160','90,210,190','10,80,130'],
-   dust:[0.75,1,1,0.5],belt:[0.52,0.04,0.35,0.2,0.5,0.22],rock:[[0.13,0.5,0.45,0.22],0xb8f0ff,0x3fd8ff,0.03,0x30c8ff,0.3],bits:0x9fd6e6,stone:0x4aa6cc,inc:0x4f7f98,
+   dust:[0.75,1,1,0.5],belt:[0.52,0.04,0.35,0.2,0.5,0.22],rock:[[0.07,0.5,0.7,0.30],0x9fe0f4,0x3fd8ff,0.0,0x30c8ff,0.3],bits:0x9fd6e6,stone:0x4aa6cc,inc:0x4f7f98,
    gem:[0x9a0a8c,0xff3f9e,0xffd9f0],seam:[1,0.5,0.05],seamHot:[1,0.92,0.6]},
-  {bg:0x12040a,fog:[0x5a1a2c,42,230],sun:[0xffd0a8,2.4],rim:[0xff3a7c,1.6],hemi:[0xb87a9a,0x3a1010,0.42],dome:0xa89494,
+  {bg:0x12040a,fog:[0x2c1430,42,230],sun:[0xffd0a8,2.4],rim:[0x8a5cff,1.15],hemi:[0x8a86c0,0x2a1014,0.30],dome:0xa89494,
    sky:['#1c0620','#3c0c28','#3c1012','#1a060c'],neb:['220,60,40','200,30,110','235,100,30','120,20,80'],
-   dust:[1.3,0.5,0.14,0.35],belt:[0.99,0.05,0.12,0.1,0.10,0.10],rock:[[0.13,0.6,1.5,0.4],0x0a0405,0xff5410,1.7,0xff3a58,0.16],bits:0x3a2e30,stone:0x2b2224,inc:0x4a3634,
+   dust:[1.3,0.5,0.14,0.35],belt:[0.99,0.05,0.12,0.1,0.10,0.10],rock:[[0.13,0.6,1.5,0.4],0x0a0405,0xff5410,1.05,0x7a50ff,0.16],bits:0x3a2e30,stone:0x2b2224,inc:0x4a3634,
    gem:[0x007a4a,0x12f08a,0xe0ffec],seam:[0.12,0.85,1],seamHot:[0.75,1,1]}
 ];
 /* called when a level loads: dress the world for sector 0, 1 or 2. Asking for the same sector again costs nothing. */
@@ -390,6 +392,9 @@ function applySector(sec){
   var im0=inc[0].m.material;if(!im0.userData.wl){wlRockPatch(im0,0.36);im0.needsUpdate=true;}
   [rock.material,wlBeltM,wlStone,im0,debrisM.material].forEach(function(m){wlRockSet(m,r[0],r[1],r[2],r[3],r[4],r[5]);});
   rock.material.roughness=sec===1?0.46:0.95;rock.material.userData.wl.wDp.value=sec===1?0.16:0;
+  /* scenery is dulled towards the sky and turns lazily; anything that can hit you keeps its colour and wears a hot rim */
+  var bu=wlBeltM.userData.wl;bu.wFar.value=0.50;bu.wSp.value=CALM?0:0.35;bu.wSky.value.setHex([0x0c1024,0x04181c,0x160609][sec]);
+  im0.userData.wl.wRim.value.setHex(0xff3a10).multiplyScalar(0.85);
   debrisM.material.color.setHex(q.bits);wlStone.color.setHex(q.stone);im0.color.setHex(q.inc);
   wlRockTone=[[0.50,0.37,0.27],[0.62,0.80,0.86],[0.30,0.20,0.19]][sec];
   wlGemTint(q);

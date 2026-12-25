@@ -1,6 +1,7 @@
 /* ---------- render sync ---------- */
 var camOff=1.15,DCAM=1.15,camYawA=0,camEl=0.6,camR=26,camUp=new THREE.Vector3();
 var eul=new THREE.Euler(),qo=new THREE.Quaternion(),camT=V(0,-8),clock=null,acc=0,FIXED=1/60,camYaw=0,camRoll=0,camH=16,camClock=0,camYawM=0,camPitchM=0,camZoom=1,camManual=0,tgtW=new THREE.Vector3(),fovK=0,lastSpark=0;
+var homeK=0;
 var ropeV=new THREE.Vector3(),dTx=0,dTz=0,shTx=0,shTz=0;
 function sync(dt){
   var i,p;
@@ -19,7 +20,7 @@ function sync(dt){
     if(dq&&state==='play'){
       /* sparks fly back off the rock, with grit and dust among them */
       if(p===ME())shake=Math.max(shake,0.07);
-      for(var sk0=0;sk0<2;sk0++)emit(dq.x*1.02,0.95+(Math.random()-0.5)*0.3,dq.z*1.02,dq.x/RR*(3+Math.random()*8)+(Math.random()-0.5)*9,(Math.random()-0.3)*8,dq.z/RR*(3+Math.random()*8)+(Math.random()-0.5)*9,0.25+Math.random()*0.35,1,0.62,0.2,0.04+Math.random()*0.05);
+      for(var sk0=0;sk0<(Math.random()<dt*75?1:0);sk0++)emit(dq.x*1.02,0.95+(Math.random()-0.5)*0.3,dq.z*1.02,dq.x/RR*(3+Math.random()*8)+(Math.random()-0.5)*9,(Math.random()-0.3)*8,dq.z/RR*(3+Math.random()*8)+(Math.random()-0.5)*9,0.25+Math.random()*0.35,1,0.62,0.2,0.04+Math.random()*0.05);
       if(Math.random()<dt*22){var rk=wlRockTone;emit(dq.x*1.02,0.9,dq.z*1.02,dq.x/RR*(1.5+Math.random()*2.5)+(Math.random()-0.5)*2.5,(Math.random()-0.35)*2.5,dq.z/RR*(1.5+Math.random()*2.5)+(Math.random()-0.5)*2.5,0.9+Math.random()*0.6,rk[0],rk[1],rk[2],0.28+Math.random()*0.22,1);}
     }
     /* everyone rides at their own drifting height (looks only: the physics stays in its layer) */
@@ -59,7 +60,7 @@ function sync(dt){
     }
     p.tip.visible=show;
     p.line.visible=show;
-    var jon=p.thrusting&&p.respawn<=0&&state==='play',mag=jon?Math.min(1,Math.hypot(p.input.x,p.input.z)):0;p.jet=(p.jet||0)+(mag-(p.jet||0))*Math.min(1,(mag>0?16:9)*dt);
+    var jon=p.thrusting&&p.respawn<=0&&(state==='play'||state==='menu'),mag=jon?Math.min(1,Math.hypot(p.input.x,p.input.z)):0;p.jet=(p.jet||0)+(mag-(p.jet||0))*Math.min(1,(mag>0?16:9)*dt);
     for(k2=0;k2<2;k2++)setJet(i*2+k2,p.noz[k2],p.nozD,0.105,p.respawn>0||p.jet<0.03?0:(0.3+1.05*p.jet)*(0.92+0.1*Math.sin(camClock*57+i*2+k2)),1.0*p.jet,0.42*p.jet,0.12*p.jet);
     if(jon&&Math.random()<dt*26){k2=Math.random()<0.5?0:1;emit(p.noz[k2].x+p.nozD.x*0.9,p.noz[k2].y+p.nozD.y*0.9,p.noz[k2].z+p.nozD.z*0.9,p.vel.x*0.4+p.nozD.x*5+(Math.random()-0.5),p.nozD.y*5+(Math.random()-0.5),p.vel.z*0.4+p.nozD.z*5+(Math.random()-0.5),0.55,0.42,0.40,0.46,0.3,1);}
   }
@@ -88,7 +89,7 @@ function sync(dt){
   if(swoopT>0){tx=SH.x;tz=SH.z;}
   var k=Math.min(1,3*dt);camT.x+=(tx-camT.x)*k;camT.z+=(tz-camT.z)*k;
   var cyw=Math.cos(camYaw),syw=Math.sin(camYaw),tV=Math.tan(camBaseFov*Math.PI/360),tH=tV*cam.aspect,fitP=swoopT>0?[[SH.x,SH.z,SH.r+1]]:[[h.x,h.z,1.3],[D.pos.x,D.pos.z,D.r+0.4]];
-  if(swoopT<=0){if(D.lock){for(i=0;i<SEAM.length;i++)if(SEAM[i].pr<1)fitP.push([SEAM[i].x,SEAM[i].z,0.9]);}else fitP.push([SH.x,SH.z,SH.r*0.75]);}
+  if(swoopT<=0){if(D.lock){/* only the two nearest seams: showing all four makes everyone tiny */var sn=SEAM.filter(function(q){return q.pr<1;}).sort(function(a,b){return Math.hypot(a.x-h.x,a.z-h.z)-Math.hypot(b.x-h.x,b.z-h.z);});for(i=0;i<Math.min(state==='menu'?0:2,sn.length);i++)fitP.push([sn[i].x,sn[i].z,0.9]);}else fitP.push([SH.x,SH.z,SH.r*(state==='menu'?1.25:0.75)]);}
   /* danger counts as part of the shot: the camera pulls back to take in any rock about to cross near you */
   if(state==='play'&&swoopT<=0)for(i=0;i<inc.length;i++){var ie0=inc[i];if(!ie0.on||!ie0.vy)continue;var tq=-ie0.y/ie0.vy;if(tq<-0.1||tq>3.4)continue;
     var rx0=ie0.x+ie0.vx*Math.max(0,tq),rz0=ie0.z+ie0.vz*Math.max(0,tq);if(Math.hypot(rx0-h.x,rz0-h.z)<9||Math.hypot(rx0-D.pos.x,rz0-D.pos.z)<D.r+4)fitP.push([rx0,rz0,ie0.r*0.6]);}
@@ -124,6 +125,7 @@ function sync(dt){
   var rl=camRoll+shk*0.03*Math.sin(camClock*59+3);cam.up.copy(camUp.set(Math.sin(rl)*cyw,Math.cos(rl),-Math.sin(rl)*syw).transformDirection(W.matrixWorld));
   cam.lookAt(tgtW);
   fovK+=((Math.min(1,hsp/9)*9*(state==='play'?1:0)+shake*5+(swoopT>0?10:0))-fovK)*Math.min(1,6*dt);
+  var home=state==='menu'?1:0;homeK+=(home-homeK)*Math.min(1,4*dt);if(homeK>0.01){var vw=window.innerWidth,vh=window.innerHeight,ls=vw>vh;cam.setViewOffset(vw,vh,ls?-vw*0.17*homeK:0,ls?0:vh*0.20*homeK,vw,vh);}else if(cam.view&&cam.view.enabled)cam.clearViewOffset();
   cam.fov=camBaseFov+fovK;cam.updateProjectionMatrix();
   meMark.visible=state==='play'&&ME().respawn<=0;meMark.position.set(h.x,(ME().hy||0)+2.75+0.12*Math.sin(camClock*4),h.z);W.localToWorld(meMark.position);meMark.quaternion.copy(cam.quaternion);meMark.scale.setScalar(Math.max(0.35,cam.position.distanceTo(meMark.position)/26));meMark.material.color.setHex(ME().color);
   /* key light always comes across the picture from one side, so every shape has a lit face and a dark one */
@@ -131,7 +133,7 @@ function sync(dt){
   sun.position.set(tgtW.x+Math.cos(sa)*26,tgtW.y+17,tgtW.z+Math.sin(sa)*-26+8);sun.target.position.copy(tgtW);
   rim.position.set(tgtW.x-Math.cos(sa)*22,tgtW.y+5,tgtW.z-18);rim.target.position.copy(tgtW);skySun.value.copy(sun.position).sub(tgtW).normalize();
   if(dockMat){var dd2=Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z);dockMat.opacity=0.18+0.3*Math.max(0,1-dd2/12)+0.06*Math.sin(camClock*4);for(var pl2=0;pl2<portLights.length;pl2++)portLights[pl2].scale.setScalar(1+0.25*Math.sin(camClock*5+pl2*3));}
-  syncDrill(dt);hazSync(dt);updDust(dt,hsp);
+  shipArrow();syncDrill(dt);hazSync(dt);updDust(dt,hsp);
   if(camClock-lastSpark>0.16){lastSpark=camClock;var sa2=rnd()*Math.PI*2;emit(D.pos.x+Math.cos(sa2)*D.r*0.8,1+(rnd()-0.5)*D.r*1.4,D.pos.z+Math.sin(sa2)*D.r*0.8,(rnd()-0.5)*0.6,0.8,(rnd()-0.5)*0.6,0.7,dLight.color.r,dLight.color.g,dLight.color.b);}
   updParticles(dt);
   for(i=0;i<inc.length;i++){
@@ -140,7 +142,7 @@ function sync(dt){
     var tcr=ee.vy?-ee.y/ee.vy:99,appr=tcr>-ee.r*0.85/Math.abs(ee.vy||1);
     if(ee.inPlane||(tcr>0&&tcr<7)){
       var cxp=ee.x+ee.vx*Math.max(0,tcr),czp=ee.z+ee.vz*Math.max(0,tcr),warn=Math.max(0,Math.min(1,1-tcr/4.5));
-      ee.ring.visible=true;ee.ring.position.set(cxp,0.06,czp);ee.ring.scale.set(ee.r*1.05,ee.r*1.05,1);
+      ee.ring.visible=true;ee.ring.position.set(cxp,0.06,czp);ee.ring.scale.set(ee.r*1.05,ee.r*1.05,1);ee.ring.userData.cl.visible=!ee.inPlane;ee.ring.userData.cl.scale.setScalar(1+Math.max(0,tcr)*0.42);
       ee.ring.material.opacity=ee.inPlane?0.9:(0.15+0.6*warn)*(0.65+0.35*Math.sin(camClock*(10+16*warn)));
       var la=ee.ln.geometry.attributes.position.array;la[0]=ee.x;la[1]=ee.y;la[2]=ee.z;la[3]=cxp;la[4]=0.06;la[5]=czp;ee.ln.geometry.attributes.position.needsUpdate=true;
       ee.ln.visible=!ee.inPlane&&tcr>0;
@@ -153,6 +155,15 @@ function sync(dt){
   if(toastT>0){placeToast();toastT-=dt;if(toastT<=0)$('toast').classList.remove('on');}
 }
 
+/* when the ship is out of the picture, a small arrow at the edge says which way home is */
+var saV=new THREE.Vector3(),saOn=false;
+function shipArrow(){
+  var e=$('shipArrow'),on=false,x=0,y=0,a=0;
+  if(state==='play'&&!PAUSED){saV.set(SH.x,2,SH.z);W.localToWorld(saV);saV.project(cam);var b=saV.z>1;x=b?-saV.x:saV.x;y=b?-saV.y:saV.y;
+    if(b||Math.abs(x)>1.02||Math.abs(y)>1.02){on=true;var w=window.innerWidth,h=window.innerHeight,mx=1-64/w,my=1-(h>w?230:90)/h,k=Math.min(mx/Math.max(1e-3,Math.abs(x)),my/Math.max(1e-3,Math.abs(y)));x*=k;y*=k;a=Math.atan2(-y*h,x*w);}}
+  if(on!==saOn){saOn=on;e.classList.toggle('on',on);}
+  if(on){e.style.transform='translate('+((x+1)/2*window.innerWidth).toFixed(1)+'px,'+((1-y)/2*window.innerHeight).toFixed(1)+'px)';e.firstElementChild.style.transform='rotate('+a.toFixed(3)+'rad)';}
+}
 /* if a phone cannot keep up, trade sharpness first and shadows last. Judged on two-second averages while playing. */
 var GOV={t:0,n:0,last:0,lvl:0};
 function govern(now){
@@ -160,8 +171,8 @@ function govern(now){
   if(state!=='play'||d>250||d<=0){GOV.t=GOV.n=0;return;}
   GOV.t+=d;GOV.n++;if(GOV.t<2000)return;
   var ms=GOV.t/GOV.n;GOV.t=GOV.n=0;
-  if(ms<24||GOV.lvl>=3)return;
-  GOV.lvl++;var pr=Math.min(window.devicePixelRatio||1,2);
+  if(ms<22||GOV.lvl>=3)return;
+  GOV.lvl++;var pr=Math.min(window.devicePixelRatio||1,DPRCAP);
   if(GOV.lvl<3){renderer.setPixelRatio(Math.min(pr,GOV.lvl===1?1.5:1.1));resize();}
   else{if(POST)POST.on=false;renderer.shadowMap.autoUpdate=false;sun.castShadow=false;}
 }

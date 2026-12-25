@@ -19,7 +19,7 @@ var SKYQ=[
   /* black-green water, with a pale shoal of light */
   {s:'11.4,2.2,6.1',b:'-.30,.90,.25,.40',c:['.001,.010,.015','.004,.060,.078','.030,.215,.205','.45,.85,.75']},
   /* smoke, lit from below by something burning */
-  {s:'5.5,13.8,8.3',b:'.15,.95,.20,.36',c:['.014,.003,.006','.095,.012,.028','.42,.070,.026','1.,.46,.16']}
+  {s:'5.5,13.8,8.3',b:'.15,.95,.20,.36',c:['.007,.004,.012','.045,.014,.050','.27,.048,.030','.95,.42,.15']}
 ];
 function skyPaint(sec){
   if(wlSkyT[sec])return wlSkyT[sec];var q=SKYQ[sec],v=function(i){return 'vec3('+q.c[i]+')';};

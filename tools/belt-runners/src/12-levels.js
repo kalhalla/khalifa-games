@@ -77,11 +77,19 @@ function hzMat(){
 function hzSteam(col,hot){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{T:{value:wlTex},c:{value:new THREE.Color(col)},t:fxT,a:{value:1},hot:{value:hot?1:0}},
   vertexShader:'varying vec2 q;varying float s,z;void main(){q=position.xy;vec4 o=instanceMatrix[3];float r=length(instanceMatrix[0].xyz);s=fract(o.x*3.7+o.y*5.1);z=o.z;vec4 m=modelViewMatrix*vec4(o.xyz,1.);m.xy+=position.xy*r;gl_Position=projectionMatrix*m;}',
   fragmentShader:'varying vec2 q;varying float s,z;uniform sampler2D T;uniform vec3 c;uniform float t,a,hot;void main(){float d=length(q);float n=texture2D(T,q*.20+vec2(z*.05-t*.35,z*.03)).r;float f=smoothstep(1.,.05,d+(.5-n)*1.1);f*=f;float near=exp(-max(z,0.)*.16);vec3 k=mix(c*(.45+.5*n),mix(vec3(1.),vec3(1.,.85,.5),hot),near*.55*n*1.4)*(.75+.25*q.y);gl_FragColor=vec4(k*f*a*.55,f*a*mix(.30,.12,hot));}'});}
+/* where a geyser will blow: chevrons running along a lane with no hard edge anywhere */
+function hzLaneMat(col){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.AdditiveBlending,uniforms:{o:{value:0},s:{value:0},L:{value:15},c:{value:new THREE.Color(col)}},
+  vertexShader:'varying vec2 p;uniform float L;void main(){float z=position.z*L+.8*(1.-position.z),w=1.1+.09*z;p=vec2(position.x*1.25,z);gl_Position=projectionMatrix*modelViewMatrix*vec4(position.x*1.25*w,0.,z,1.);}',
+  fragmentShader:'varying vec2 p;uniform float o,s,L;uniform vec3 c;void main(){float x=abs(p.x),v=p.y/L,e=smoothstep(.0,.10,v)*(1.-smoothstep(.62,1.,v));float y=p.y*.40+x*.55-s,f=abs(fract(y)-.5)*2.;float w=fwidth(y)*2.;float ch=smoothstep(.62-w,.62+w,f)*(1.-smoothstep(.62,.80,x));float ed=exp(-pow((x-.98)*14.,2.));float fl=(1.-smoothstep(.2,1.,x))*.10;gl_FragColor=vec4(mix(c,vec3(1.),.45)*(ch*.62+ed*.45+fl)*e*o,1.);}'});}
+/* the pull or push of a magnet: ripples that run inwards or outwards, fading at both ends, never wider on screen than a finger */
+function hzFieldMat(){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{o:{value:0},s:{value:0},c:{value:new THREE.Color(1,1,1)},R:{value:8},T:{value:wlTex}},
+  vertexShader:'varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying vec2 p;uniform float o,s,R;uniform vec3 c;uniform sampler2D T;void main(){float r=length(p)/R;if(r>1.)discard;float n=texture2D(T,p*.07).r;float y=r*3.2+s+(n-.5)*.22,f=fract(y),w=fwidth(y);float a=pow(f,7.)*(1.-smoothstep(1.-max(.05,w),1.,f))*1.3+.10*f;a*=smoothstep(.16,.34,r)*(1.-smoothstep(.82,.98,r))*.75;float ed=exp(-pow((r-.965)/max(.010,fwidth(r)*1.2),2.));gl_FragColor=vec4(c*(a+ed*.8+.07*(1.-r*r))*o,.10*o);}'});}
 /* the band of shade behind something solid when the flare burns: cool, hatched, brightest along the line you must reach, gone at the far end */
 function hzShadeMat(edge){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{o:{value:0},t:fxT},
   vertexShader:'varying vec2 p;varying vec2 m;void main(){p=position.xz;m=vec2(position.x*length(instanceMatrix[0].xyz),position.z*length(instanceMatrix[2].xyz));gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-  fragmentShader:edge?'varying vec2 p,m;uniform float o,t;void main(){float x=1.-abs(p.x)*2.,e=smoothstep(0.,.08,p.y)*pow(1.-p.y,1.2);float d=.55+.45*smoothstep(.35,.5,abs(fract(m.y*.5-t*.7)-.5));gl_FragColor=vec4(vec3(.42,.85,1.)*x*d*e*o*1.3,0.);}'
-    :'varying vec2 p,m;uniform float o,t;void main(){float x=abs(p.x)*2.,e=pow(1.-p.y,1.3);float h=smoothstep(.40,.5,abs(fract((m.x+m.y)*.42)-.5));float g=.22+.5*pow(x,5.)+.10*h;gl_FragColor=vec4(vec3(.10,.38,.95)*g*e*o,(.62*e)*o);}'});}
+  fragmentShader:edge?'varying vec2 p,m;uniform float o,t;void main(){float x=1.-abs(p.x)*2.,e=smoothstep(0.,.22,p.y)*pow(1.-p.y,1.2);float d=.55+.45*smoothstep(.35,.5,abs(fract(m.y*.5-t*.7)-.5));gl_FragColor=vec4(vec3(.42,.85,1.)*x*d*e*o*1.3,0.);}'
+    :'varying vec2 p,m;uniform float o,t;void main(){float x=abs(p.x)*2.,e=smoothstep(0.,.25,p.y)*pow(1.-p.y,1.3);float h=smoothstep(.40,.5,abs(fract((m.x+m.y)*.42)-.5));float g=.22+.5*pow(x,5.)+.10*h;gl_FragColor=vec4(vec3(.10,.38,.95)*g*e*o,(.62*e)*o);}'});}
 function hzFlat(col,op,add){return new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false,toneMapped:false,fog:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending});}
 /* many small solids into one painted mesh, so a whole machine costs one draw. parts: [geometry, colour, x,y,z, rx,ry,rz] */
 function hzMerge(parts){
@@ -118,8 +126,7 @@ HAZ.vent={
     parts.push([new THREE.CylinderGeometry(0.42,0.7,0.9,7,1,true),0x1a1a22,0,0.95,0.6,Math.PI/2,0,0]);
     h.g.add(hzMerge(parts));
     /* the lane it will fill, and arrows running along it */
-    h.lane=new THREE.Mesh(hzQuads([[-1.1,0.8],[1.1,0.8],[-1.1-0.09*L,L],[1.1+0.09*L,L]]),hzFlat(h.col,0));h.lane.position.y=0.05;h.g.add(h.lane);
-    h.ar=new THREE.InstancedMesh(hzQuads([[-1,-0.55],[0,0.25],[-1,0],[0,0.8],[1,-0.55],[0,0.25],[1,0],[0,0.8]]),hzFlat(0xffffff,0.8),5);h.ar.position.y=0.12;h.ar.frustumCulled=false;h.g.add(h.ar);
+    h.lane=new THREE.Mesh(hzQuads([[-1,0],[1,0],[-1,1],[1,1]]),hzLaneMat(h.col));h.lane.material.uniforms.L.value=L;h.lane.position.y=0.08;h.lane.frustumCulled=false;h.g.add(h.lane);
     h.puff=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2),hzSteam(h.col,hot),54);h.puff.frustumCulled=false;h.g.add(h.puff);
     h.gl=mkGlow(h.col,3,0.2);h.gl.position.set(0,0.95,1.1);h.g.add(h.gl);
   },
@@ -134,10 +141,7 @@ HAZ.vent={
   },
   sync:function(h,c,dt){
     var ph=hzPh(c),i,u,L=h.len,on=ph.s===2,pu=0.5+0.5*Math.sin(t*(7+9*ph.u));
-    h.lane.material.opacity=on?0.07:(ph.s===1?0.1+0.22*ph.u*(CALM?0.6:pu):0.035);
-    h.ar.material.opacity=on?0.22:(ph.s===1?0.2+0.5*ph.u:0.10);
-    for(i=0;i<5;i++){u=((i+t*(on?2.4:0.5))/5)%1;var sc=(0.75+0.09*u*L)*Math.min(1,6*u,6*(1-u));hzO.position.set(0,0,1.6+u*(L-2.6));hzO.rotation.set(0,0,0);hzO.scale.set(sc,1,1.1);hzO.updateMatrix();h.ar.setMatrixAt(i,hzO.matrix);}
-    h.ar.instanceMatrix.needsUpdate=true;
+    h.lane.material.uniforms.o.value=on?0.45:(ph.s===1?0.35+0.65*ph.u*(CALM?0.7:0.6+0.4*pu):0.20);h.sc=(h.sc||0)+dt*(on?1.5:0.35);h.lane.material.uniforms.s.value=h.sc%1;
     /* the plume runs out from the mouth when it starts and is cut off at the mouth when it stops */
     for(i=0;i<54;i++){
       var sp=(i*0.618)%1,q=((sp+t*(on?1.5:0.35))%1),x=0,s1=0;
@@ -187,7 +191,7 @@ HAZ.arm={
     h.turn.add(hzMerge(parts));
     /* the wedge it is about to sweep, and the edge of its reach */
     h.fan=new THREE.Mesh(hzQuads(q),hzFlat(0xffa21c,0.22));h.fan.position.y=0.05;h.turn.add(h.fan);
-    h.ring=new THREE.Mesh(new THREE.RingGeometry(L+0.5,L+0.68,56),hzFlat(0xffa21c,0.4));h.ring.rotation.x=-Math.PI/2;h.ring.position.y=0.05;h.g.add(h.ring);
+    h.ring=new THREE.Mesh(new THREE.RingGeometry(L+0.56,L+0.64,72),hzFlat(0xffa21c,0.4));h.ring.rotation.x=-Math.PI/2;h.ring.position.y=0.05;h.g.add(h.ring);
   },
   step:function(h,c,dt){
     var i,k,p,q,n=c.n||1,b,j;h.cd=(h.cd||0)-dt;
@@ -241,8 +245,7 @@ HAZ.mag={
     for(i=0;i<9;i++){a=i*2.4;parts.push([hzBox(0.25+0.2*(i%3),0.18,1.1+0.3*(i%2)),i%3?0x77736e:0x3a3430,Math.cos(a)*1.35,0.2+0.18*i,Math.sin(a)*1.35,i,i*1.7,0]);}
     parts.push([new THREE.CylinderGeometry(0.62,0.78,1.9,14),0x3a3430,0,0.95,0],[new THREE.CylinderGeometry(0.34,0.62,0.5,14),0x9a958e,0,2.15,0],[new THREE.SphereGeometry(0.3,12,8),0xff5fae,0,2.5,0,0,0,0,KM.dim]);
     h.core=hzMerge(parts);h.g.add(h.core);
-    h.rg=new THREE.InstancedMesh(new THREE.RingGeometry(0.955,1,56).rotateX(-Math.PI/2),hzFlat(0xffffff,0.6),4);h.rg.position.y=0.06;h.rg.frustumCulled=false;h.g.add(h.rg);
-    h.disc=new THREE.Mesh(new THREE.CircleGeometry(c.R,48).rotateX(-Math.PI/2),hzFlat(0xff3fa0,0));h.disc.position.y=0.03;h.g.add(h.disc);
+    h.disc=new THREE.Mesh(new THREE.CircleGeometry(c.R,56).rotateX(-Math.PI/2),hzFieldMat());h.disc.material.uniforms.R.value=c.R;h.disc.position.y=0.03;h.g.add(h.disc);
     h.gl=mkGlow(0xff3fa0,4,0.2);h.gl.position.y=1.2;h.g.add(h.gl);
   },
   step:function(h,c,dt){
@@ -256,12 +259,8 @@ HAZ.mag={
   },
   sync:function(h,c,dt){
     var ph=hzPh(c),sg=hzSign(c,ph),on=ph.s===2,col=sg>0?0xff2f93:0x2fa8ff,i,u;
-    h.rg.material.color.setHex(col);h.disc.material.color.setHex(col);h.gl.material.color.setHex(col);
-    h.disc.material.opacity=on?0.2:(ph.s===1?0.13*ph.u:0.03);h.rg.material.opacity=on?0.85:(ph.s===1?0.25+0.5*ph.u:0.2);
-    h.gl.material.opacity=on?0.9:0.15+0.5*ph.u;h.gl.scale.setScalar(on?7+(CALM?0:Math.sin(t*20)*0.5):3+2.5*ph.u);h.core.rotation.y=t*0.25;
-    /* one ring marks the reach; the rest run in for a pull and out for a push */
-    for(i=0;i<4;i++){u=i===0?1:((i/3+t*(on?0.7:0.25))%1);if(i&&sg>0)u=1-u;var s=i===0?c.R:(ph.s?1.5+u*(c.R-1.5):0.001);hzO.position.set(0,0,0);hzO.rotation.set(0,0,0);hzO.scale.set(s,1,s);hzO.updateMatrix();h.rg.setMatrixAt(i,hzO.matrix);}
-    h.rg.instanceMatrix.needsUpdate=true;
+    var U=h.disc.material.uniforms;U.c.value.setHex(col);h.gl.material.color.setHex(col);h.op=(h.op||0)+((on?0.95:(ph.s===1?0.25+0.45*ph.u:0.16))-(h.op||0))*Math.min(1,6*dt);U.o.value=h.op;h.sc=(h.sc||0)+dt*(on?1.5:0.35)*(sg>0?1:-1);U.s.value=((h.sc%1)+1)%1;
+    h.gl.material.opacity=on?0.9:0.15+0.5*ph.u;h.gl.scale.setScalar(on?4.5+(CALM?0:Math.sin(t*20)*0.3):2.4+1.6*ph.u);h.core.rotation.y=t*0.25;
     hzCue(h,ph,c.say||'Magnet waking! Pink rings pull you in',function(s){if(s===2)hzSnd(function(){var v=nearV(c.x,c.z);tone(sg>0?150:70,c.on,'sawtooth',0.07*v,sg>0?70:150);});});
   },
   avoid:function(h,c,p,v){

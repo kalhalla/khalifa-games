@@ -1,6 +1,6 @@
 /* ---------- particles: sparks that streak the way they fly, soft dust, and paper confetti. One draw for all of it ----------
    kind 0 = spark (adds light), 1 = dust or gas (hides what is behind it a little), 2 = confetti */
-var PN=520,pA=new Float32Array(PN*4),pV=new Float32Array(PN*4),pC=new Float32Array(PN*4),pl=new Float32Array(PN),pm=new Float32Array(PN),pb=new Float32Array(PN*3),pk=new Uint8Array(PN),ps=new Float32Array(PN),pi=0,fxT={value:0},pGeo=null;
+var PN=520,pA=new Float32Array(PN*4),pV=new Float32Array(PN*4),pC=new Float32Array(PN*4),pl=new Float32Array(PN),pm=new Float32Array(PN),pb=new Float32Array(PN*3),pk=new Uint8Array(PN),ps=new Float32Array(PN),pi=0,pGeo=null;
 (function(){
   var g=pGeo=new THREE.InstancedBufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);
@@ -8,7 +8,7 @@ var PN=520,pA=new Float32Array(PN*4),pV=new Float32Array(PN*4),pC=new Float32Arr
   var m=new THREE.ShaderMaterial({uniforms:{T:{value:wlTex}},transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendEquation:THREE.AddEquation,
     vertexShader:['attribute vec4 pa,pv,pc;varying vec2 q;varying vec4 c;varying float k,s;',
       'void main(){q=position.xy;c=pc;k=floor(pv.w+.01);float r=fract(pv.w)*6.2832;s=r;vec4 m=modelViewMatrix*vec4(pa.xyz,1.);vec2 o;',
-      ' if(k<.5){vec3 v=(modelViewMatrix*vec4(pv.xyz,0.)).xyz;float l=length(v.xy);vec2 d=l>.01?v.xy/l:vec2(1.,0.);float len=pa.w+l*.034;q.x*=len/pa.w;o=d*position.x*len+vec2(-d.y,d.x)*position.y*pa.w;s=len/pa.w;}',
+      ' if(k<.5){vec3 v=(modelViewMatrix*vec4(pv.xyz,0.)).xyz;float l=length(v.xy);vec2 d=l>.01?v.xy/l:vec2(1.,0.);float len=pa.w+l*.020;q.x*=len/pa.w;o=d*position.x*len+vec2(-d.y,d.x)*position.y*pa.w;s=len/pa.w;}',
       ' else{float w=pa.w;float sq=k>1.5?abs(cos(r*3.+pc.a*22.))*.9+.1:1.;float a=r+(k>1.5?pc.a*9.:pc.a*.6);vec2 z=position.xy*w*vec2(1.,sq);o=vec2(z.x*cos(a)-z.y*sin(a),z.x*sin(a)+z.y*cos(a));}',
       ' m.xy+=o;gl_Position=pa.w<=0.?vec4(2.,2.,2.,1.):projectionMatrix*m;}'].join('\n'),
     fragmentShader:['varying vec2 q;varying vec4 c;varying float k,s;uniform sampler2D T;',

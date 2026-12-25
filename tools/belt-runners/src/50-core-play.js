@@ -2,8 +2,8 @@
 function release(p){p.rope=null;}
 /* a small arrow over your own astronaut, drawn through everything, so you never lose yourself behind the diamond */
 var meMark=(function(){
-  var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-0.5,0.55,0,0.5,0.55,0,0,0,0]),3));
-  var m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffd54a,side:THREE.DoubleSide,transparent:true,opacity:0.9,depthTest:false,depthWrite:false,toneMapped:false,fog:false}));m.renderOrder=20;scene.add(m);return m;
+  var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-0.72,0.72,-0.01,0.72,0.72,-0.01,0,-0.28,-0.01,-0.5,0.6,0,0.5,0.6,0,0,0,0]),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array([0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1]),3));
+  var m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffd54a,vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:1,depthTest:false,depthWrite:false,toneMapped:false,fog:false}));m.renderOrder=20;scene.add(m);return m;
 })();
 function fireAt(p,tx,tz){
   if(p.fireCd>0)return false;

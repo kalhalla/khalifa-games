@@ -21,7 +21,16 @@ function playDaily(){DAILY.on=true;DAILY.lv=genDaily(dayKey(0));reset();}
 function retry(){if(NET.role!=='client')reset();}
 function nextLevel(){if(NET.role==='client')return;playLevel(Math.min(lv+1,LEVELS.length-1));}
 function isOpen(i){return i<=SAVE.unlocked;}
-function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(NET.role==='client')uiLeaveCrew();hush();if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();}
+function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(NET.role==='client')uiLeaveCrew();hush();if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();menuPose();}
+/* the picture behind the menu: the job half done, three on the ropes. Looks only; starting a level sets everything afresh */
+function menuPose(){
+  if(NET.role!=='solo')return;D.lock=D.pop=D.cap=D.falling=false;D.pos=V(0.6,-(RR+D.r+3.4));D.vel=V(0,0);D.ang=0.75;hazClear();
+  SH.x=2.2;SH.z=D.pos.z-9.5-D.r;SH.ang=-0.12;
+  var q=[[-3.6,-4.6,-3.5,-5],[4.9,-3.4,5,-4],[-4.6,2.4,-5,1]],i;
+  for(i=0;i<3;i++){var p=players[i],dx=q[i][0],dz=q[i][1],l=Math.hypot(dx,dz),c=Math.cos(-D.ang),s=Math.sin(-D.ang),rx=dx/l*D.r,rz=dz/l*D.r;p.pos=V(D.pos.x+dx,D.pos.z+dz);p.vel=V(0,0);p.input=V(q[i][2]/7,q[i][3]/7);p.thrusting=true;p.respawn=0;p.g.visible=true;p.drill=-1;
+    p.rope={type:'d',ox:rx*c-rz*s,oz:rx*s+rz*c,rest:l-D.r,t0:-9,dur:0.1,puffed:true};}
+  camYawA=0.55;camYawM=0;
+}
 /* only a solo game can stop the clock */
 function setPause(on,quiet){
   on=!!on&&state==='play'&&NET.role==='solo';if(on===PAUSED)return;PAUSED=on;K={};stickV.x=stickV.z=0;

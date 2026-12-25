@@ -101,17 +101,23 @@ function tipShape(){ /* a harpoon: shaft, barbed head, collar */
   for(i=0;i<3;i++)q.push({g:new THREE.ConeGeometry(0.035,0.24,4).translate(0,0.12,0),c:0xc3c9d4,k:KM.steel,m:wlMat(0,0,0,0,0,i*2.0944).multiply(wlMat(0,0.05,0.06,-2.35,0,0))});
   return kitMerge(q);
 }
+var edgeW={value:0.03};
 function mkPlayer(color,th,human){
-  if(!crewMat){crewMat=kitMat({skinning:true,envMapIntensity:1.0},0.75);toolMat=kitMat({envMapIntensity:0.9},0.4);tipGeo=tipShape();}
+  if(!crewMat){crewMat=kitMat({skinning:true,envMapIntensity:1.0},0.75);crewMat.stencilWrite=true;crewMat.stencilRef=1;crewMat.stencilZPass=THREE.ReplaceStencilOp;toolMat=kitMat({envMapIntensity:0.9},0.4);tipGeo=tipShape();}
   var g=new THREE.Group(),rig=new THREE.Group(),bones=[],inv=[],i;g.add(rig);W.add(g);
   for(i=0;i<CJ.length;i++){var b=new THREE.Bone();b.position.set(CJ[i][0],CJ[i][1],CJ[i][2]);bones.push(b);inv.push(new THREE.Matrix4().makeTranslation(-CJ[i][0],-CJ[i][1],-CJ[i][2]));}
   var body=new THREE.SkinnedMesh(crewShape(color),crewMat);bones.forEach(function(b){rig.add(b);});rig.add(body);
   body.bind(new THREE.Skeleton(bones,inv),new THREE.Matrix4());body.castShadow=body.receiveShadow=true;body.frustumCulled=false;
+  /* yours alone: a line round you in your colour, and a ghost of you wherever something stands in the way */
+  var edge=[0,1].map(function(k){var m=new THREE.MeshBasicMaterial({color:color,skinning:true,side:k?THREE.FrontSide:THREE.BackSide,transparent:!!k,opacity:k?0.42:1,depthWrite:false,depthFunc:k?THREE.GreaterDepth:THREE.LessEqualDepth,toneMapped:false,fog:false});
+    if(k){m.stencilWrite=true;m.stencilRef=1;m.stencilFunc=THREE.NotEqualStencilFunc;m.stencilZPass=THREE.ReplaceStencilOp;} /* only where you are not already in plain view */
+    m.onBeforeCompile=function(sh){sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed+=normal*'+(k?'0.':'edgeW')+';').replace('void main() {','uniform float edgeW;\nvoid main() {');sh.uniforms.edgeW=edgeW;};
+    m.customProgramCacheKey=function(){return 'edge'+k;};var o=new THREE.SkinnedMesh(body.geometry,m);o.bind(body.skeleton,new THREE.Matrix4());o.frustumCulled=false;o.renderOrder=k?3:-1;o.visible=false;o.raycast=function(){};rig.add(o);return o;});
   var dr=new THREE.Group(),mo=new THREE.Mesh(drillShape(color),toolMat),bit=new THREE.Mesh(crewGeo.bit||(crewGeo.bit=bitShape()),toolMat);bit.position.z=0.58;mo.castShadow=bit.castShadow=true;dr.add(mo,bit);dr.userData.bit=bit;rig.add(dr);
   var line=mkRope();W.add(line);
   var tip=new THREE.Mesh(tipGeo,toolMat);tip.visible=false;tip.castShadow=true;W.add(tip);
   var sp=polar(th);
-  return {pos:V(sp.x,sp.z),vel:V(0,0),r:0.6,m:1,g:g,rig:rig,bones:bones,body:body,color:color,thrusting:false,human:human,rope:null,line:line,tip:tip,sp:sp,
+  return {pos:V(sp.x,sp.z),vel:V(0,0),r:0.6,m:1,g:g,rig:rig,bones:bones,body:body,edge:edge,color:color,thrusting:false,human:human,rope:null,line:line,tip:tip,sp:sp,
           respawn:0,distract:0,dd:V(0,0),slot:1,face:V(0,1),input:V(0,0),fireCd:0,flash:0,fx:0,fz:0,rid:0,remote:false,netIn:{x:0,z:0,at:0},dr:dr,drill:-1,sk:-1,nat:0,nx:0,nz:0,nvx:0,nvz:0,
           yaw:Math.PI,pose:null,noz:[new THREE.Vector3(),new THREE.Vector3()],nozD:new THREE.Vector3(0,0,-1),waist:new THREE.Vector3()};
 }
@@ -138,10 +144,10 @@ var CP={hL:[0,0,0],hR:[0,0,0],fL:[0,0,0],fR:[0,0,0],sp:[0,0,0],hd:[0,0],lean:0,r
 function crewPose(p,i,dt){
   var c=camClock,P=p.pose||(p.pose={hL:[0.5,0.9,0.2],hR:[-0.5,0.9,0.2],fL:[0.18,0.1,0],fR:[-0.18,0.1,0],sp:[0,0,0],hd:[0,0],lean:0,roll:0,tl:[0,1,0.1,0.4,0],tum:0,vx:0,vz:0,q:new THREE.Quaternion()}),
       Q=CP,sp=Math.hypot(p.vel.x,p.vel.z),dq=D.lock&&p.drill>=0?SEAM[p.drill]:null,won=state==='won',a=c*0.9+i*2.1,b=c*0.63+i*1.3,k,
-      il=Math.hypot(p.input.x,p.input.z),thr=p.thrusting&&il>0.05&&p.respawn<=0&&state==='play';
+      il=Math.hypot(p.input.x,p.input.z),thr=p.thrusting&&il>0.05&&p.respawn<=0&&(state==='play'||state==='menu');
   /* which way to face: the seam, then the way the pack is pushing, then the way we drift */
-  var want=p.yaw;if(dq)want=Math.atan2(dq.x*0.8-p.pos.x,dq.z*0.8-p.pos.z);else if(thr)want=Math.atan2(p.input.x,p.input.z);else if(D.lock&&Math.hypot(p.pos.x,p.pos.z)<RR+3)want=Math.atan2(-p.pos.x,-p.pos.z);else if(p.rope&&p.rope.type==='d')want=Math.atan2(D.pos.x-p.pos.x,D.pos.z-p.pos.z);else if(sp>0.6)want=Math.atan2(p.vel.x,p.vel.z);
-  var dy=want-p.yaw;dy-=Math.round(dy/6.2832)*6.2832;var turn=dy*Math.min(1,(thr||dq?9:3)*dt);p.yaw+=turn;
+  var want=p.yaw;if(dq)want=Math.atan2(dq.x*0.8-p.pos.x,dq.z*0.8-p.pos.z);else if(D.lock&&Math.hypot(p.pos.x,p.pos.z)<RR+3.2)want=Math.atan2(-p.pos.x,-p.pos.z);else if(thr)want=Math.atan2(p.input.x,p.input.z);else if(p.rope&&p.rope.type==='d')want=Math.atan2(D.pos.x-p.pos.x,D.pos.z-p.pos.z);else if(sp>0.6)want=Math.atan2(p.vel.x,p.vel.z);
+  var dy=want-p.yaw;dy-=Math.round(dy/6.2832)*6.2832;var turn=Math.max(-5.5*dt,Math.min(5.5*dt,dy*Math.min(1,(thr||dq?7:3)*dt)));p.yaw+=turn;
   /* a knock sends them tumbling for a moment */
   var kx=p.vel.x-P.vx,kz=p.vel.z-P.vz,kn=Math.hypot(kx,kz);P.vx=p.vel.x;P.vz=p.vel.z;if(kn>2.6&&dt>0)P.tum=Math.min(1.4,P.tum+kn*0.12);P.tum*=Math.exp(-1.5*dt);var tum=P.tum;
   var sy=Math.sin(p.yaw),cy=Math.cos(p.yaw),rx=0,rz=1,rope=(p.rope||p.flash>0)&&p.line.visible;
@@ -152,8 +158,8 @@ function crewPose(p,i,dt){
   set(Q.fL,0.2+0.03*Math.sin(a),0.2+sw*Math.sin(a*1.3),-0.12+sw*Math.sin(b*1.7));set(Q.fR,-0.2-0.03*Math.sin(b),0.14+sw*Math.sin(a*1.1+2),-0.26+sw*Math.sin(b*1.4+1));
   set(Q.hL,0.52+sw*Math.sin(b*1.2),0.98+sw*Math.sin(a+1),0.26+sw*Math.sin(b*1.5));set(Q.hR,-0.52-sw*Math.sin(a*1.1),0.95+sw*Math.sin(b+2),0.24+sw*Math.sin(a*1.4));
   set(Q.sp,0.08,0,0.05*Math.sin(b));Q.lean=0.10;Q.roll=0.09*Math.sin(c*0.55+i*1.7);
-  set(Q.tl,-0.02,0.88,0.12,0);Q.tl[3]=0.55;Q.tl[4]=0.35; /* tool: x,y,z, pitch down, yaw */
-  if(thr){Q.lean=0.42;set(Q.fL,0.15+0.02*Math.sin(a),0.26+0.05*Math.sin(c*3+i),-0.42);set(Q.fR,-0.15,0.16+0.05*Math.sin(c*3+i+2),-0.5);set(Q.hL,0.46,0.86,0.02+0.05*Math.sin(a));set(Q.hR,-0.46,0.86,0.02+0.05*Math.sin(b));Q.sp[0]=0.05;Q.tl[3]=0.3;Q.tl[4]=0.2;}
+  set(Q.tl,-0.06,1.02,0.14,0);Q.tl[3]=0.02;Q.tl[4]=0.18; /* tool: x,y,z, pitch down, yaw */
+  if(thr){Q.lean=0.42;set(Q.fL,0.15+0.02*Math.sin(a),0.26+0.05*Math.sin(c*3+i),-0.42);set(Q.fR,-0.15,0.16+0.05*Math.sin(c*3+i+2),-0.5);set(Q.hL,0.46,0.86,0.02+0.05*Math.sin(a));set(Q.hR,-0.46,0.86,0.02+0.05*Math.sin(b));Q.sp[0]=0.05;Q.tl[3]=-0.22;Q.tl[4]=0.10;}
   if(dq){var j=0.012*Math.sin(c*61);Q.lean=0.3;Q.roll=0.02*Math.sin(c*47);set(Q.fL,0.27,0.13,-0.12);set(Q.fR,-0.25,0.2,-0.52);set(Q.sp,0.12,0.12,0);set(Q.tl,-0.02+j,1.0+j*0.6,0.16+0.05*Math.sin(c*2.3+i)+j,0);Q.tl[3]=-0.26;Q.tl[4]=0;}
   /* a hand on the rope, and a twist towards the load */
   var gripL=false,gripR=false;
@@ -175,6 +181,7 @@ function crewPose(p,i,dt){
   B[1].position.fromArray(CJ[1]);B[1].quaternion.setFromEuler(cwE.set(P.sp[0],P.sp[1],P.sp[2]));var qC=B[1].quaternion,oC=B[1].position;
   B[2].position.set(0,0.44,0).applyQuaternion(qC).add(oC);B[2].quaternion.setFromEuler(cwE.set(P.hd[1],P.hd[0]-P.sp[1]*0.6,0.05*Math.sin(b),'YXZ')).premultiply(qC);cwE.order='XYZ';
   /* the tool, then hands on its grips */
+  var mine=p===ME()&&state==='play';p.edge[0].visible=p.edge[1].visible=mine;if(mine)edgeW.value=Math.max(0.022,Math.min(0.09,cam.position.distanceTo(cwA.setFromMatrixPosition(p.g.matrixWorld))*0.0026));
   var tool=!!D.lock&&!won;p.dr.visible=tool;
   if(tool){p.dr.position.set(P.tl[0],P.tl[1],P.tl[2]);p.dr.rotation.set(P.tl[3],P.tl[4],0,'YXZ');p.dr.updateMatrix();p.dr.userData.bit.rotation.z+=dt*(dq?24:0.8);}
   for(k=0;k<2;k++){var L=k===0,s=L?1:-1,S=cwSh.set(s*0.37,0.30,0).applyQuaternion(qC).add(oC),T=cwT.fromArray(L?P.hL:P.hR);
@@ -185,6 +192,8 @@ function crewPose(p,i,dt){
   /* where the nozzles and the belt are, in the space everything floats in */
   for(k=0;k<2;k++){p.noz[k].set((k?-1:1)*0.31,0.98-1.06-0.08,-0.62).applyQuaternion(qC).add(oC).applyMatrix4(R.matrix).applyMatrix4(p.g.matrix);}
   p.nozD.set(0,-0.36,-1).applyQuaternion(qC).applyQuaternion(R.quaternion).applyQuaternion(p.g.quaternion).normalize();
+  /* the nozzles swivel: the flame always leaves opposite to the push */
+  if(thr){cwP.set(-p.input.x/il,-0.16,-p.input.z/il).normalize();p.nozD.lerp(cwP,0.85).normalize();}
   p.waist.set(0,0.9,0).applyMatrix4(R.matrix).applyMatrix4(p.g.matrix);
 }
 var cwSh=new THREE.Vector3(),cwT=new THREE.Vector3(),cwP=new THREE.Vector3(),cwP2=new THREE.Vector3();
