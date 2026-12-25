@@ -478,3 +478,4 @@ LAUNCHERS.catapult = (() => {
     info: () => ({ S0, S1, T: STROKE.T, run: STROKE.run, peak: Math.max(...STROKE.a) / G9, tris: shared && shared.geo.index.count / 3, st }),
   };
 })();
+

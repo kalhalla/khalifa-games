@@ -4,7 +4,7 @@
 // lettering, chimney smoke and the wing runner. Nothing is built until the first site is needed.
 // group.userData.boxes = [{ x, z, y, yaw, hx, hz, top }] in site axes: dressBox(strip, box) makes a crash solid.
 let _dressKit = null;
-const DRESS = { HOME: false };                    // true once the strips kit's own hangar, clubhouse, trailers and parked gliders are switched off: numbered airfields then get the full treatment
+const DRESS = { HOME: true };                     // true once the strips kit's own hangar, clubhouse, trailers and parked gliders are switched off: numbered airfields then get the full treatment
 function dressSite(site) { return (_dressKit || (_dressKit = createDressKit())).build(site); }
 function dressBox(s, b) {
   const c = Math.cos(s.heading), n = Math.sin(s.heading), yaw = s.heading + b.yaw;
@@ -513,3 +513,33 @@ function createDressKit() {
   }
   return { build };
 }
+
+function respawn() {
+  clearLaunch();
+  if (launchK === null || !armLaunch()) {
+  // launch with land ahead: scan the corridor for the first island/terrain
+  let z0 = 0;
+  for (let z = 0; z <= 1600; z += 40) {
+    if (world.height(world.riverCenter(z + 200), z + 200) > 4) { z0 = z; break; }
+  }
+  pos.set(world.riverCenter(z0), assist ? 150 : 110, z0);
+  vel.set(0, 0, 30);
+  quat.identity();
+  camPos.set(pos.x, pos.y + 3.4, pos.z - 11);
+  }
+  pitchRate = rollRate = 0;
+  distance = 0; flightTime = 0; dead = false;
+  score = 0; multiplier = 1; grBonus = 0; bonus = 0; decayTimer = 0; chain = 0; peakMult = 1;
+  thermalEntryAlt = null; ringFlash = saveFlash = 0; deathMsg = '';
+  panelShown = false;
+  rolling = false; landed = false; landGrade = ''; landBonusPct = 0;
+  if (school) startLesson(0);
+  document.body.classList.remove('dead');
+  if (window.__gliderBooted) portalHooks.gameplayStart();
+  clearWreck();
+  glider.visible = true;
+  world.update(pos, 0);
+}
+// (initial respawn happens in the boot block at the bottom, after the wreck
+// system exists — clearWreck() touches its state)
+
