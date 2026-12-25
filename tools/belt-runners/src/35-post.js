@@ -21,7 +21,7 @@ function postInit(){
 }
 function postSize(){
   var o=POST,v=renderer.getDrawingBufferSize(new THREE.Vector2()),w=v.x,h=v.y,i,k;if(o.w===w&&o.h===h&&o.rt)return;o.w=w;o.h=h;if(o.rt)o.rt.dispose();o.b.forEach(function(r){r[0].dispose();if(r[1])r[1].dispose();});o.b=[];
-  o.rt=new THREE.WebGLMultisampleRenderTarget(w,h,{format:THREE.RGBAFormat,generateMipmaps:false});o.rt.samples=4;
+  o.rt=new THREE.WebGLMultisampleRenderTarget(w,h,{format:THREE.RGBAFormat,generateMipmaps:false,stencilBuffer:true});o.rt.samples=4; /* asking for a stencil is what gets 24-bit depth: 16 is not enough, and skins fight with the hull beneath */
   for(i=0;i<5;i++){k=4<<i;var x=Math.max(2,Math.round(w/k)),y=Math.max(2,Math.round(h/k)),z={format:THREE.RGBAFormat,depthBuffer:false,generateMipmaps:false};o.b.push([new THREE.WebGLRenderTarget(x,y,z),i<4?new THREE.WebGLRenderTarget(x,y,z):null]);}
 }
 function postPass(m,a,to,b){var o=POST;o.q.material=m;m.uniforms.a.value=a.texture;if(m.uniforms.p)m.uniforms.p.value.set((m===o.bright?1:0.5)/a.width*(m===o.up?1:2)*0.5*(m===o.bright?2:1),(m===o.bright?1:0.5)/a.height*(m===o.up?1:2)*0.5*(m===o.bright?2:1));if(b)m.uniforms.b.value=b.texture;renderer.setRenderTarget(to);renderer.render(o.sc,o.cam);}

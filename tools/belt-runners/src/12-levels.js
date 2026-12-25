@@ -70,29 +70,23 @@ function hzCue(h,ph,text,snd){
 }
 function hzMat(){
   if(hzMats)return hzMats;
-  hzMats={solid:new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,flatShading:true,roughness:0.6,metalness:0.25,envMap:ENV,envMapIntensity:0.6})};
+  hzMats={solid:kitMat({envMapIntensity:0.8},0.35)};
   return hzMats;
 }
 function hzFlat(col,op,add){return new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false,toneMapped:false,fog:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending});}
 /* many small solids into one painted mesh, so a whole machine costs one draw. parts: [geometry, colour, x,y,z, rx,ry,rz] */
 function hzMerge(parts){
-  var P=[],N=[],C=[],i,j;
-  parts.forEach(function(q){
-    var g=q[0].index?q[0].toNonIndexed():q[0];hzO.position.set(q[2]||0,q[3]||0,q[4]||0);hzO.rotation.set(q[5]||0,q[6]||0,q[7]||0);hzO.scale.set(1,1,1);hzO.updateMatrix();g.applyMatrix4(hzO.matrix);
-    var a=g.attributes.position.array,b=g.attributes.normal.array;hzCol.setHex(q[1]);
-    for(i=0;i<a.length;i+=3){for(j=0;j<3;j++){P.push(a[i+j]);N.push(b[i+j]);}C.push(hzCol.r,hzCol.g,hzCol.b);}
-    g.dispose();q[0].dispose();
-  });
-  var o=new THREE.BufferGeometry();o.setAttribute('position',new THREE.Float32BufferAttribute(P,3));o.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));o.setAttribute('color',new THREE.Float32BufferAttribute(C,3));
-  var m=new THREE.Mesh(o,hzMat().solid);m.castShadow=m.receiveShadow=true;return m;
+  var m=new THREE.Mesh(kitMerge(parts.map(function(q){var c=hzCol.setHex(q[1]),hi=Math.max(c.r,c.g,c.b),lo=Math.min(c.r,c.g,c.b),rock=q[0].userData&&q[0].userData.rock,box=q[0].userData&&q[0].userData.box;
+    hzO.position.set(q[2]||0,q[3]||0,q[4]||0);hzO.rotation.set(q[5]||0,q[6]||0,q[7]||0);hzO.scale.set(1,1,1);hzO.updateMatrix();
+    return {g:q[0],c:q[1],k:q[8]||(rock?[0.9,0,0]:(hi-lo<0.12&&hi>0.3?KM.steel:KM.paint)),m:hzO.matrix.clone()};})),hzMat().solid);m.castShadow=m.receiveShadow=true;return m;
 }
 /* flat shapes on the play layer: a list of corners [x,z], two triangles for every four */
 function hzQuads(q){
   var P=[],i,k,o=[0,1,2,1,3,2];for(i=0;i<q.length;i+=4)for(k=0;k<6;k++)P.push(q[i+o[k]][0],0,q[i+o[k]][1]);
   var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));return g;
 }
-function hzBox(x,y,z){return new THREE.BoxGeometry(x,y,z);}
-function hzLump(r,seed){var g=new THREE.IcosahedronGeometry(r,1);lump(g,0.2,seed);return g;}
+function hzBox(x,y,z){var r=Math.min(x,y,z)*0.22;return Math.min(x,y,z)>0.3?kitBox(x,y,z,Math.min(0.09,r)):new THREE.BoxGeometry(x,y,z);}
+function hzLump(r,seed){var g=wlChunk(Math.abs(Math.round(seed*3))+7,2).scale(r*1.1,r*1.1,r*1.1);g.userData.rock=true;return g;}
 
 /* --- geyser: {k:'vent', x,z a floating boulder, or a: angle on the asteroid; d: which way it blows (0 = straight at the ship); len, T, on, off} --- */
 function hzVent(h,c){
@@ -107,7 +101,7 @@ HAZ.vent={
     h.g.position.set(h.x,0,h.z);h.g.rotation.y=Math.atan2(h.dx,h.dz);
     h.col=hot?0xff6a18:0x7fe4ff;
     if(h.solid)parts.push([hzLump(1.45,c.x),rk,0,0.6,-0.5],[hzLump(0.8,2),rk,1.1,-0.1,-0.9],[hzLump(0.7,4),rk,-1.0,0.9,-1.0]);
-    for(i=0;i<7;i++){var a=i/7*6.283;parts.push([new THREE.DodecahedronGeometry(0.34+0.1*(i%3),0),i%2?rim:rk,Math.cos(a)*0.85,0.95+Math.sin(a)*0.85,0.75+0.12*(i%2),i,i*2,0]);}
+    for(i=0;i<7;i++){var a=i/7*6.283;parts.push([hzLump(0.34+0.1*(i%3),i+3),i%2?rim:rk,Math.cos(a)*0.85,0.95+Math.sin(a)*0.85,0.75+0.12*(i%2),i,i*2,0]);}
     parts.push([new THREE.CylinderGeometry(0.42,0.7,0.9,7,1,true),0x1a1a22,0,0.95,0.6,Math.PI/2,0,0]);
     h.g.add(hzMerge(parts));
     /* the lane it will fill, and arrows running along it */
@@ -167,14 +161,14 @@ HAZ.arm={
   setup:function(h,c){
     h.g.position.set(c.x,0,c.z);var i,k,L=c.len,n=c.n||1,parts=[],dir=c.w<0?-1:1,A=0.75,q=[],s,hot=(LV.sec||0)===2,m1=hot?0x8a4a30:0x7c8ca0,m2=hot?0x3a2a28:0x3d4a5c;
     h.turn=new THREE.Group();h.g.add(h.turn);
-    parts.push([new THREE.CylinderGeometry(0.95,1.15,2.0,8),m2,0,0.9,0],[new THREE.CylinderGeometry(1.2,1.2,0.35,8),0xe0a020,0,1.0,0],[new THREE.CylinderGeometry(0.5,0.75,0.9,8),m1,0,2.2,0],[hzBox(1.6,0.9,1.0),m1,0,-0.4,0,0.4,0.6,0.2]);
+    parts.push([new THREE.CylinderGeometry(0.95,1.15,2.0,16),m2,0,0.9,0],[new THREE.CylinderGeometry(1.2,1.2,0.35,18),0xe0a020,0,1.0,0],[new THREE.CylinderGeometry(0.5,0.75,0.9,14),m1,0,2.2,0],[hzBox(1.6,0.9,1.0),m1,0,-0.4,0,0.4,0.6,0.2]);
     for(i=0;i<n;i++){var a=i*6.2832/n,ca=Math.cos(a),sa=Math.sin(a);
       var put=function(g,col,x,y,z,rz){parts.push([g,col,x*ca-z*sa,y,x*sa+z*ca,0,-a,rz||0]);};
       for(k=-1;k<=1;k+=2){put(hzBox(L-0.6,0.2,0.2),m1,L/2+0.1,1.0+0.42*k,0.34);put(hzBox(L-0.6,0.2,0.2),m1,L/2+0.1,1.0+0.42*k,-0.34);}
       for(k=0;k<Math.floor(L/1.1);k++)put(hzBox(0.14,1.15,0.14),m2,1.2+k*1.1,1.0,k%2?0.34:-0.34,k%2?0.75:-0.75);
       /* striped head: the end that hurts */
       for(k=0;k<3;k++)put(hzBox(0.42,1.25,1.15),k%2?0x15161c:0xffb01c,L-1.0+k*0.42,1.0,0);
-      put(new THREE.DodecahedronGeometry(0.62,0),m2,L+0.15,1.0,0,1);
+      put(hzLump(0.62,9),m2,L+0.15,1.0,0,1);
       for(s=0;s<6;s++){var b0=a+dir*(0.05+A*s/6),b1=a+dir*(0.05+A*(s+0.82)/6),r0=1.6,r1=L+0.5;q.push([Math.cos(b0)*r0,Math.sin(b0)*r0],[Math.cos(b0)*r1,Math.sin(b0)*r1],[Math.cos(b1)*r0,Math.sin(b1)*r0],[Math.cos(b1)*r1,Math.sin(b1)*r1]);}
     }
     h.turn.add(hzMerge(parts));
@@ -230,9 +224,9 @@ function hzSign(c,ph){return c.flip&&(ph.n&1)?-1:1;}
 HAZ.mag={
   setup:function(h,c){
     h.g.position.set(c.x,0,c.z);var parts=[[hzLump(1.15,c.x),0x4a3a36,0,0.9,0]],i,a;
-    for(i=0;i<3;i++)parts.push([new THREE.TorusGeometry(1.22-0.12*Math.abs(i-1),0.2,5,14),0xc8702c,0,0.35+i*0.55,0,Math.PI/2,0,0]);
+    for(i=0;i<3;i++)parts.push([new THREE.TorusGeometry(1.22-0.12*Math.abs(i-1),0.17,8,26),0xc8702c,0,0.35+i*0.55,0,Math.PI/2,0,0]);
     for(i=0;i<9;i++){a=i*2.4;parts.push([hzBox(0.25+0.2*(i%3),0.18,1.1+0.3*(i%2)),i%3?0x77736e:0x3a3430,Math.cos(a)*1.35,0.2+0.18*i,Math.sin(a)*1.35,i,i*1.7,0]);}
-    parts.push([new THREE.CylinderGeometry(0.3,0.5,0.8,6),0x77736e,0,2.3,0]);
+    parts.push([new THREE.CylinderGeometry(0.62,0.78,1.9,14),0x3a3430,0,0.95,0],[new THREE.CylinderGeometry(0.34,0.62,0.5,14),0x9a958e,0,2.15,0],[new THREE.SphereGeometry(0.3,12,8),0xff5fae,0,2.5,0,0,0,0,KM.dim]);
     h.core=hzMerge(parts);h.g.add(h.core);
     h.rg=new THREE.InstancedMesh(new THREE.RingGeometry(0.955,1,56).rotateX(-Math.PI/2),hzFlat(0xffffff,0.6),4);h.rg.position.y=0.06;h.rg.frustumCulled=false;h.g.add(h.rg);
     h.disc=new THREE.Mesh(new THREE.CircleGeometry(c.R,48).rotateX(-Math.PI/2),hzFlat(0xff3fa0,0));h.disc.position.y=0.03;h.g.add(h.disc);

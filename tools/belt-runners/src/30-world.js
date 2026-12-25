@@ -8,7 +8,7 @@ var scene=new THREE.Scene();
 scene.background=new THREE.Color(0x05060d);
 scene.fog=new THREE.Fog(0x141c3e,38,210); /* blue haze: far things fade and cool, which is how the eye reads distance */
 var camBaseFov=90,shake=0,slowT=0,swoopT=0,camZoomU=1;
-var cam=new THREE.PerspectiveCamera(90,1,0.1,600);
+var cam=new THREE.PerspectiveCamera(90,1,0.3,600);
 /* a normal lens, low and behind the haul: near things are big, far things are small, and hulls have sides */
 function resize(){
   var w=window.innerWidth,h=window.innerHeight,a=w/h;
@@ -36,7 +36,7 @@ try{(function(){
     fragmentShader:'varying vec3 d;void main(){vec3 n=normalize(d);float y=n.y;vec3 c=mix(vec3(.10,.17,.42),vec3(.02,.03,.10),smoothstep(0.,.9,y));c=mix(c,vec3(.30,.17,.10),smoothstep(.05,-.55,y));float hq=y*5.5-.35*sin(n.x*3.+n.z*2.),h=exp(-hq*hq);c+=vec3(.95,.62,.36)*h*(.45+.4*sin(atan(n.z,n.x)*2.+.8));gl_FragColor=vec4(c,1.);\n#include <encodings_fragment>\n}'})));
   [[0xffe9c8,9,9,20,26,18,9],[0x6fa4ff,16,16,-24,8,-14,1.5],[0xc080ff,14,6,4,-24,-20,0.7],[0xffffff,3,20,-14,16,20,2.2],[0x35d0ff,10,4,22,-4,-20,1.2]].forEach(function(q){
     var c=new THREE.Color(q[0]).multiplyScalar(q[6]),m=new THREE.Mesh(q[6]>5?new THREE.CircleGeometry(q[1]/2,20):new THREE.PlaneGeometry(q[1],q[2]),new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide,toneMapped:false}));m.position.set(q[3],q[4],q[5]);m.lookAt(0,0,0);es.add(m);});
-  ENV=pg.fromScene(es,0.008).texture;pg.dispose();
+  ENV=pg.fromScene(es,0.035).texture;pg.dispose();
 })();}catch(_){ENV=null;}
 function glowTex(){var cv=document.createElement('canvas');cv.width=cv.height=64;var cx=cv.getContext('2d'),g=cx.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.25,'rgba(255,255,255,.45)');g.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=g;cx.fillRect(0,0,64,64);return new THREE.CanvasTexture(cv);}
 var GLOW=glowTex();
@@ -132,13 +132,13 @@ function wlRockMat(opt,scale){
   var m=new THREE.MeshStandardMaterial(opt);m.roughness=0.95;return wlRockPatch(m,scale);
 }
 function wlRockPatch(m,scale){
-  var u={wT:{value:wlTex},wS:{value:scale},wC:{value:new THREE.Vector4(0.1,0.3,0.3,0.4)},wCol:{value:new THREE.Color(0x000000)},wGlow:{value:new THREE.Color(0x000000)},wRim:{value:new THREE.Color(0x000000)}};
+  var u={wT:{value:wlTex},wS:{value:scale},wY:{value:1},wDp:{value:0},wC:{value:new THREE.Vector4(0.1,0.3,0.3,0.4)},wCol:{value:new THREE.Color(0x000000)},wGlow:{value:new THREE.Color(0x000000)},wRim:{value:new THREE.Color(0x000000)}};
   m.userData.wl=u;
   m.onBeforeCompile=function(sh){
     for(var k in u)sh.uniforms[k]=u[k];
-    sh.vertexShader='varying vec3 wP;varying vec3 wN;uniform float wS;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwP=position*wS;wN=normal;');
-    sh.fragmentShader='varying vec3 wP;varying vec3 wN;uniform sampler2D wT;uniform vec4 wC;uniform vec3 wCol,wGlow,wRim;uniform mat3 normalMatrix;\n'+sh.fragmentShader
-      .replace('#include <color_fragment>','#include <color_fragment>\nvec3 ww=abs(normalize(wN));ww*=ww;ww*=ww;ww/=ww.x+ww.y+ww.z;vec4 wx=texture2D(wT,wP.zy),wy=texture2D(wT,wP.xz+.37),wz=texture2D(wT,wP.xy+.71);vec2 wa=wx.rg*ww.x+wy.rg*ww.y+wz.rg*ww.z;vec4 dx=texture2D(wT,wP.zy*5.3+.21),dy=texture2D(wT,wP.xz*5.3+.53),dz=texture2D(wT,wP.xy*5.3+.87);float wd=dx.r*ww.x+dy.r*ww.y+dz.r*ww.z;wa.r=mix(wa.r,wd,.42);\nfloat wk=(1.-smoothstep(0.,wC.x,wa.g))*step(.01,wC.y);wk*=wk*(3.-2.*wk);diffuseColor.rgb*=1.+wC.w*(wa.r-.5)*2.;diffuseColor.rgb=mix(diffuseColor.rgb,wCol,wk*wC.y);')
+    sh.vertexShader='varying vec3 wP;varying vec3 wN;varying vec3 wV;uniform float wS,wY;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwP=position*wS*vec3(1.,wY,1.);wN=normal;wV=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz-position;');
+    sh.fragmentShader='varying vec3 wP;varying vec3 wN;uniform sampler2D wT;uniform vec4 wC;uniform vec3 wCol,wGlow,wRim;uniform float wDp;varying vec3 wV;uniform mat3 normalMatrix;\n'+sh.fragmentShader
+      .replace('#include <color_fragment>','#include <color_fragment>\nvec3 ww=abs(normalize(wN));ww*=ww;ww*=ww;ww/=ww.x+ww.y+ww.z;vec4 wx=texture2D(wT,wP.zy),wy=texture2D(wT,wP.xz+.37),wz=texture2D(wT,wP.xy+.71);vec2 wa=wx.rg*ww.x+wy.rg*ww.y+wz.rg*ww.z;vec4 dx=texture2D(wT,wP.zy*5.3+.21),dy=texture2D(wT,wP.xz*5.3+.53),dz=texture2D(wT,wP.xy*5.3+.87);float wd=dx.r*ww.x+dy.r*ww.y+dz.r*ww.z;wa.r=mix(wa.r,wd,.42);\nfloat wk=(1.-smoothstep(0.,wC.x,wa.g))*step(.01,wC.y);wk*=wk*(3.-2.*wk);diffuseColor.rgb*=1.+wC.w*(wa.r-.5)*2.;diffuseColor.rgb=mix(diffuseColor.rgb,wCol,wk*wC.y);if(wDp>0.){vec3 vd=normalize(wV);for(int i=1;i<3;i++){vec3 q=(wP-vd*wDp*float(i)*.5)*(1.+.35*float(i))+float(i)*.31;float g=texture2D(wT,q.zy).g*ww.x+texture2D(wT,q.xz).g*ww.y+texture2D(wT,q.xy).g*ww.z;float k=1.-smoothstep(0.,.10+.08*float(i),g);diffuseColor.rgb+=vec3(.05,.17,.22)*k*k/float(i);}float th=pow(1.-abs(dot(vd,normalize(wN))),2.);diffuseColor.rgb+=vec3(.02,.16,.17)*th;}')
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec3 wg=vec3(0.,wx.a-.5,wx.b-.5)*ww.x+vec3(wy.b-.5,0.,wy.a-.5)*ww.y+vec3(wz.b-.5,wz.a-.5,0.)*ww.z;wg+=.75*(vec3(0.,dx.a-.5,dx.b-.5)*ww.x+vec3(dy.b-.5,0.,dy.a-.5)*ww.y+vec3(dz.b-.5,dz.a-.5,0.)*ww.z);normal=normalize(normal-normalMatrix*wg*wC.z/length(normalMatrix[0]));}')
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat hot=smoothstep(.25,.75,texture2D(wT,wP.xz*.31+wP.y*.17).r);totalEmissiveRadiance+=wGlow*(wk*wk*(.35+1.5*hot)+(1.-smoothstep(0.,wC.x*3.5,wa.g))*.16*hot);totalEmissiveRadiance+=wRim*pow(1.-abs(dot(normalize(vViewPosition),normal)),2.5);');
   };
@@ -152,11 +152,11 @@ function wlRockSet(m,c,col,glow,gk,rimc,rk){var u=m.userData.wl;u.wC.value.set(c
 var belt=new THREE.Group(),wlBelt=[],wlBeltG=[[],[],[]],wlWreck=null,wlBeltM=wlRockMat({color:0xffffff,vertexColors:true},0.42);W.add(belt);
 (function(){
   var o=new THREE.Object3D(),cc=new THREE.Color();
-  for(var k=0;k<2;k++){
-    var g=wlChunk(k*3+4,k?1:3);wlBeltG[0].push(g);
-    var n=k?190:70,im=new THREE.InstancedMesh(g,wlBeltM,n),rl=[];
+  for(var k=0;k<3;k++){
+    var g=wlChunk(k*3+4,[3,1,1][k]);wlBeltG[0].push(g);
+    var n=[24,190,46][k],im=new THREE.InstancedMesh(g,wlBeltM,n),rl=[];
     for(var i=0;i<n;i++){
-      var a=rnd()*Math.PI*2,d=k?14+Math.sqrt(rnd())*105:34+Math.sqrt(rnd())*110,y=-9-rnd()*rnd()*44,sz=k?0.35+rnd()*rnd()*1.7:2+rnd()*rnd()*8;
+      var a=rnd()*Math.PI*2,d=k===1?14+Math.sqrt(rnd())*105:k?72+Math.sqrt(rnd())*78:32+Math.sqrt(rnd())*40,y=-9-rnd()*rnd()*44,sz=k===1?0.35+rnd()*rnd()*1.7:2+rnd()*rnd()*8;
       if(d>62&&rnd()<0.45)y=(rnd()-0.5)*46;
       if(d<=62)y-=sz;
       o.position.set(Math.cos(a)*d,y,Math.sin(a)*d);o.rotation.set(rnd()*6,rnd()*6,rnd()*6);o.scale.set(sz,sz*(0.6+rnd()*0.4),sz*(0.75+rnd()*0.4));o.updateMatrix();
@@ -171,7 +171,7 @@ function wlBeltShapes(sec){
   if(sec===1){
     /* clusters of crystals, big, and single shards, small */
     for(i=0;i<6;i++){var a=i*1.05+R(),t=i?0.55+R()*0.5:0;q.push({g:wlCrystal(0.3+R()*0.16,i?0.8+R()*0.5:1.35),m:wlMat(0,-0.25,0,t*Math.cos(a),0,t*Math.sin(a))});}
-    g=wlMerge(q);wlBeltG[1]=[g,wlCrystal(0.42,2).translate(0,-0.9,0)];
+    g=wlMerge(q);wlBeltG[1]=[g,wlCrystal(0.42,2).translate(0,-0.9,0),g];
   }else{
     /* slag: torn, angular lumps */
     for(i=0;i<2;i++)wlBeltG[2].push(wlChunk(i*7+23,i?1:3,20,0.2));
@@ -208,7 +208,7 @@ var rockGeo=new THREE.IcosahedronGeometry(RR,23),wlU=[],wlIx=null,wlForm=[null,n
   rockGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(pa.count*3),3));
 })();
 var rock=new THREE.Mesh(rockGeo,wlRockMat({color:0xffffff,vertexColors:true},0.13));
-rock.scale.set(1,0.62,1);rock.castShadow=true;rock.receiveShadow=true;W.add(rock);
+rock.scale.set(1,0.62,1);rock.material.userData.wl.wY.value=0.62;rock.castShadow=true;rock.receiveShadow=true;W.add(rock);
 function wlDir(R,ymax){var u=(R()*2-1)*(ymax||1),a=R()*6.283,q=Math.sqrt(1-u*u);return [q*Math.cos(a),u,q*Math.sin(a)];}
 function wlFormOf(sec){
   if(wlForm[sec])return wlForm[sec];
@@ -301,16 +301,16 @@ function wlCrackMat(){
 /* boulders, ice spires or slag lying on the surface, clear of the working face. One draw call. */
 var wlStone=wlRockMat({color:0xffffff,vertexColors:true},0.3);
 function wlPebbles(sec,F,turn){
-  var i,im=wlPeb[sec],N=sec===1?26:24,R=wlSeed(611+sec*13+Math.round(turn*50)),up=new THREE.Vector3(0,1,0),n=new THREE.Vector3(),o=wlObj;
-  if(!im){im=wlPeb[sec]=new THREE.InstancedMesh(sec===1?wlCrystal(0.3,1.5):wlChunk(sec*2+9,2).scale(0.42,0.42,0.42),wlStone,N);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;rock.add(im);}
+  var i,im=wlPeb[sec],N=sec===1?26:70,R=wlSeed(611+sec*13+Math.round(turn*50)),up=new THREE.Vector3(0,1,0),n=new THREE.Vector3(),o=wlObj;
+  if(!im){im=wlPeb[sec]=new THREE.InstancedMesh(sec===1?wlCrystal(0.3,1.5):wlChunk(sec*2+9,1).scale(0.42,0.42,0.42),wlStone,N);im.castShadow=im.receiveShadow=true;im.frustumCulled=false;rock.add(im);}
   for(i=0;i<3;i++)if(wlPeb[i])wlPeb[i].visible=i===sec;
   for(i=0;i<N;i++){
-    var d,k=0,best=-2,bi=0,j;do{d=wlDir(R);}while((d[2]<-0.45&&Math.abs(d[1])<0.75)&&k++<20);
+    var d,k=0,best=-2,bi=0,j;do{d=wlDir(R);}while((d[2]<-0.45&&Math.abs(d[1])<0.75)&&(sec===1||i<12)&&k++<20);
     /* sit it on the real surface */
     var ca=Math.cos(turn),sa=Math.sin(turn),x0=d[0]*ca-d[2]*sa,z0=d[0]*sa+d[2]*ca;for(j=0;j<wlU.length;j+=3){var dt=x0*wlU[j]+d[1]*wlU[j+1]+z0*wlU[j+2];if(dt>best){best=dt;bi=j/3;}}
     n.set(d[0],d[1],d[2]);o.position.copy(n).multiplyScalar(F.r[bi]*RR*(sec===1?0.985:1));
     if(sec===1){n.x+=(R()-0.5)*0.9;n.z+=(R()-0.5)*0.9;n.normalize();o.quaternion.setFromUnitVectors(up,n);var h=0.35+R()*R()*0.95;o.scale.set(h*(0.8+R()*0.5),h/0.8,h);}
-    else{o.rotation.set(R()*6,R()*6,R()*6);var q=0.35+R()*R()*1.5;o.scale.set(q,q*(0.7+R()*0.6),q*(0.8+R()*0.5));}
+    else{o.rotation.set(R()*6,R()*6,R()*6);var q=i<12?0.5+R()*R()*1.4:0.10+R()*R()*0.45;o.scale.set(q,q*(0.7+R()*0.6),q*(0.8+R()*0.5));}
     o.updateMatrix();im.setMatrixAt(i,o.matrix);
   }
   im.instanceMatrix.needsUpdate=true;
@@ -364,7 +364,7 @@ function scatterDebris(){
 var wlRockTone=[0.5,0.38,0.28],wlSec=-1,WLS=[
   {bg:0x05060d,fog:[0x141c3e,38,210],sun:[0xffe0b8,2.3],rim:[0x5f9cff,1.0],hemi:[0x6f8cff,0x2a1c30,0.24],dome:0x9696a4,
    sky:['#070920','#0d1238','#130f38','#060716'],neb:['50,80,220','120,60,190','200,90,110','35,120,190'],
-   dust:[0.8,0.9,1,1],belt:[0.055,0.05,0.3,0.2,0.15,0.17],rock:[[0.1,0,1.5,0.45],0x1c100a,0,0,0x3a5cff,0.10],bits:0x7a5438,stone:0x6b4a34,inc:0x7d5a42,
+   dust:[0.8,0.9,1,1],belt:[0.055,0.05,0.3,0.2,0.15,0.17],rock:[[0.1,0,1.7,0.62],0x1c100a,0,0,0x3a5cff,0.10],bits:0x7a5438,stone:0x6b4a34,inc:0x7d5a42,
    gem:[0x0453d8,0x16b4ff,0xc8f6ff],seam:[1,0.6,0.1],seamHot:[1,0.95,0.7]},
   {bg:0x04161c,fog:[0x1b6a7c,46,250],sun:[0xfff4e2,1.75],rim:[0x2fd0d8,0.9],hemi:[0x7fd4ff,0x08303f,0.26],dome:0xa2b0b2,
    sky:['#04202a','#064650','#04303e','#021420'],neb:['30,180,170','20,120,160','90,210,190','10,80,130'],
@@ -385,11 +385,11 @@ function applySector(sec){
   wlSkyThings(sec);for(i=0;i<3;i++)if(wlSkyG[i])wlSkyG[i].visible=i===sec;
   wlDust=q.dust;
   var bg=wlBeltShapes(sec);
-  for(k=0;k<2;k++){im=wlBelt[k];im.geometry=bg[k];rl=im.userData.rl;for(i=0;i<im.count;i++)im.setColorAt(i,cc.setHSL((b[0]+rl[i*3]*b[1])%1,b[2]*(0.5+rl[i*3+1]),b[4]+rl[i*3+2]*b[5]));im.instanceColor.needsUpdate=true;}
+  for(k=0;k<3;k++){im=wlBelt[k];im.geometry=bg[k]||bg[1];rl=im.userData.rl;for(i=0;i<im.count;i++)im.setColorAt(i,cc.setHSL((b[0]+rl[i*3]*b[1])%1,b[2]*(0.5+rl[i*3+1]),b[4]+rl[i*3+2]*b[5]));im.instanceColor.needsUpdate=true;}
   if(sec===2&&!wlWreck)wlWreck=wlWrecks();if(wlWreck)wlWreck.visible=sec===2;
   var im0=inc[0].m.material;if(!im0.userData.wl){wlRockPatch(im0,0.36);im0.needsUpdate=true;}
   [rock.material,wlBeltM,wlStone,im0,debrisM.material].forEach(function(m){wlRockSet(m,r[0],r[1],r[2],r[3],r[4],r[5]);});
-  rock.material.roughness=sec===1?0.42:0.95;
+  rock.material.roughness=sec===1?0.30:0.95;rock.material.userData.wl.wDp.value=sec===1?0.16:0;
   debrisM.material.color.setHex(q.bits);wlStone.color.setHex(q.stone);im0.color.setHex(q.inc);
   wlRockTone=[[0.50,0.37,0.27],[0.62,0.80,0.86],[0.30,0.20,0.19]][sec];
   wlGemTint(q);

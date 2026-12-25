@@ -45,13 +45,13 @@ function updParticles(dt){
 
 /* ---------- jets: every pack nozzle and the ship's two engines, in one draw. Soft at the edges, brightest at the throat ---------- */
 var JETN=8,jets=(function(){
-  var g=new THREE.CylinderGeometry(1,1,1,14,10,true).rotateX(-Math.PI/2).translate(0,0,0.5),p=g.attributes.position,i;
+  var g=new THREE.CylinderGeometry(1,1,1,12,7,true).rotateX(-Math.PI/2).translate(0,0,0.5),p=g.attributes.position,i;
   var heat=new THREE.InstancedBufferAttribute(new Float32Array(JETN*4),4);g.setAttribute('jc',heat);
   var m=new THREE.ShaderMaterial({uniforms:{t:fxT,T:{value:wlTex}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
     vertexShader:['attribute vec4 jc;varying vec3 N,E;varying float v,u;varying vec4 c;uniform float t;',
       'void main(){v=position.z;u=atan(position.y,position.x);c=jc;float w=(.62+1.15*v)*pow(1.-v,.62)+.02;w*=1.+.07*sin(v*17.-t*42.+jc.w*9.);vec3 q=vec3(position.xy*w,v);vec4 m=modelViewMatrix*instanceMatrix*vec4(q,1.);E=normalize(m.xyz);N=normalize(mat3(modelViewMatrix)*(mat3(instanceMatrix)*vec3(position.xy,.25*v)));gl_Position=projectionMatrix*m;}'].join('\n'),
     fragmentShader:['varying vec3 N,E;varying float v,u;varying vec4 c;uniform float t;uniform sampler2D T;',
-      'void main(){float f=abs(dot(normalize(N),normalize(E)));float n=texture2D(T,vec2(u*.16,v*.35-t*1.9+c.w)).r;float body=pow(f,1.6)*pow(1.-v,1.25)*(.55+.9*n);float core=pow(f,5.)*pow(1.-v,2.6);float sh=.5+.5*cos(v*26.);core*=.7+.5*sh;',
+      'void main(){float f=abs(dot(normalize(N),normalize(E)));float n=texture2D(T,vec2(u*.16,v*.35-t*1.9+c.w)).r;float body=pow(f,2.6)*pow(1.-v,1.5)*(.55+.9*n);float core=pow(f,5.)*pow(1.-v,2.6);',
       ' gl_FragColor=vec4(c.rgb*body*.62+vec3(1.,.93,.82)*core*c.r*.9,1.);}'].join('\n')});
   var o=new THREE.InstancedMesh(g,m,JETN);o.frustumCulled=false;o.raycast=function(){};o.renderOrder=4;W.add(o);o.userData.c=heat;return o;
 })(),jetQ=new THREE.Quaternion(),jetZ=new THREE.Vector3(0,0,1),jetS=new THREE.Vector3(),jetM=new THREE.Matrix4();

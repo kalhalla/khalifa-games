@@ -26,8 +26,8 @@ var wlGem={u:null,star:null,edge:null};
     /* the same ray for red and blue, bent a hair apart: that is the fire */
     ' vec3 e2=normalize(e+.055*R),e3=normalize(e-.055*R);',
     ' float s=sky(e),l=lamp(e,6.),d=exp(-path*.10);vec3 sp=vec3(lamp(e2,34.),lamp(e,34.),lamp(e3,34.));',
-    ' float br=clamp(s*.34+fac*.62*d+l*.42-.20,0.,1.);br*=br*(3.-2.*br);',
-    ' vec3 c=mix(cD*.16,cD,smoothstep(0.,.42,br));c=mix(c,cM,smoothstep(.34,.82,br));c=mix(c,cL,smoothstep(.82,1.,br)*.75);',
+    ' float br=clamp(s*.36+fac*.66*d+l*.45-.10,0.,1.);br*=br*(3.-2.*br);',
+    ' vec3 c=mix(cD*.30,cD,smoothstep(0.,.42,br));c=mix(c,cM,smoothstep(.34,.82,br));c=mix(c,cL,smoothstep(.82,1.,br)*.75);',
     ' c+=sp*cL*1.15*(.35+.65*d);',
     ' c+=cM*fr*(.25+.55*sky(R))+cL*(lamp(R,24.)*.32+lamp(R,160.)*1.8);',
     ' gl_FragColor=vec4(c,1.);}'].join('\n')});
@@ -105,6 +105,7 @@ function buildCrust(){
   }
 }
 function crackJoin(l){var o=new THREE.BufferGeometry();['position','cu'].forEach(function(k){var n=0,a;l.forEach(function(g){n+=g.attributes[k].array.length;});a=new Float32Array(n);n=0;l.forEach(function(g){a.set(g.attributes[k].array,n);n+=g.attributes[k].array.length;});o.setAttribute(k,new THREE.BufferAttribute(a,3));});l.forEach(function(g){g.dispose();});return o;}
+var dialV=new THREE.Vector3();
 function syncDrill(dt){
   var k,i,on=D.lock&&state!=='won';crust.visible=!!D.lock;
   if(socket)socket.visible=!D.lock;
@@ -116,9 +117,9 @@ function syncDrill(dt){
     var pu=0.8+0.2*Math.sin(camClock*4+k),A=wlSeam,B=wlSeamHot,h=q.hot*0.55;
     c.material.uniforms.h.value=q.hot;c.material.uniforms.pr.value=q.pr;c.material.color.setRGB((A[0]+(B[0]-A[0])*h)*(pu+0.3*h),(A[1]+(B[1]-A[1])*h)*(pu+0.3*h),(A[2]+(B[2]-A[2])*h)*(pu+0.3*h));
     if(!live)continue;
-    d.gl.position.set(q.x*1.06,0.9,q.z*1.06);d.gl.material.opacity=0.5*pu+0.4*h;d.gl.scale.setScalar(3.4+q.pr*2+h);
-    d.bg.position.set(q.x*1.14,1.0,q.z*1.14);W.localToWorld(d.bg.position);d.bg.quaternion.copy(cam.quaternion);
-    d.bg.scale.setScalar(Math.max(0.5,cam.position.distanceTo(d.bg.position)/22)*(1+0.08*h*Math.sin(camClock*40)+(q.pr===0?0.07*Math.sin(camClock*4+k):0)));
+    d.gl.position.set(q.x*1.06,0.9,q.z*1.06);d.gl.material.opacity=0.16*pu+0.35*h;d.gl.scale.setScalar(2.6+q.pr+h);
+    d.bg.position.set(q.x*1.14,1.0,q.z*1.14);W.localToWorld(d.bg.position);d.up=(d.up||0)+((q.hot>0.5?1:0)-(d.up||0))*Math.min(1,6*dt);dialV.set(0,1,0).applyQuaternion(cam.quaternion);d.bg.position.addScaledVector(dialV,d.up*2.5);d.bg.quaternion.copy(cam.quaternion);
+    d.bg.scale.setScalar(Math.max(0.5,cam.position.distanceTo(d.bg.position)/22)*(1-0.22*d.up)*(1+0.08*h*Math.sin(camClock*40)+(q.pr===0?0.07*Math.sin(camClock*4+k):0)));
     d.fg.position.copy(d.bg.position);d.fg.quaternion.copy(d.bg.quaternion);d.fg.scale.copy(d.bg.scale);
     d.fg.geometry.setDrawRange(0,Math.max(0,Math.round(q.pr*40))*6);
   }

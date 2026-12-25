@@ -34,12 +34,12 @@ function kitMerge(parts,skin){
   parts.forEach(function(q){if(q.g.index){var g=q.g.toNonIndexed();q.g.dispose();q.g=g;}if(q.f)q.g.computeVertexNormals();n+=q.g.attributes.position.count;});
   P=new Float32Array(n*3);N=new Float32Array(n*3);C=new Float32Array(n*3);M=new Float32Array(n*3);if(skin){SI=new Uint16Array(n*4);SW=new Float32Array(n*4);}
   for(i=0;i<parts.length;i++){
-    var q=parts[i],a=q.g.attributes,km=q.k||KM.paint;cc.setHex(q.c===undefined?0xffffff:q.c);if(!q.raw){cc.r=Math.pow(cc.r,1.6);cc.g=Math.pow(cc.g,1.6);cc.b=Math.pow(cc.b,1.6);}if(q.m)nm.getNormalMatrix(q.m);
+    var q=parts[i],a=q.g.attributes,km=q.k||KM.paint;var ac=a.color;cc.setHex(q.c===undefined?0xffffff:q.c);if(!q.raw){cc.r=Math.pow(cc.r,1.6);cc.g=Math.pow(cc.g,1.6);cc.b=Math.pow(cc.b,1.6);}if(q.m)nm.getNormalMatrix(q.m);
     for(j=0;j<a.position.count;j++,k++){
       v.fromBufferAttribute(a.position,j);if(q.m)v.applyMatrix4(q.m);P[k*3]=v.x;P[k*3+1]=v.y;P[k*3+2]=v.z;
       if(skin){var w=typeof q.b==='function'?q.b(v.x,v.y,v.z):[q.b||0,0,0];SI[k*4]=w[0];SI[k*4+1]=w[1];SW[k*4]=1-w[2];SW[k*4+1]=w[2];}
       v.fromBufferAttribute(a.normal,j);if(q.m)v.applyMatrix3(nm).normalize();N[k*3]=v.x;N[k*3+1]=v.y;N[k*3+2]=v.z;
-      var sh=q.s?q.s(P[k*3],P[k*3+1],P[k*3+2]):1;C[k*3]=cc.r*sh;C[k*3+1]=cc.g*sh;C[k*3+2]=cc.b*sh;M[k*3]=km[0];M[k*3+1]=km[1];M[k*3+2]=km[2];
+      var sh=(q.s?q.s(P[k*3],P[k*3+1],P[k*3+2]):1)*(ac?ac.getX(j):1);C[k*3]=cc.r*sh;C[k*3+1]=cc.g*sh;C[k*3+2]=cc.b*sh;M[k*3]=km[0];M[k*3+1]=km[1];M[k*3+2]=km[2];
     }
     q.g.dispose();
   }

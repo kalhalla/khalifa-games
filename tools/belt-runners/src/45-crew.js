@@ -31,49 +31,49 @@ function crewShape(color){
   add(kitLathe([[0.02,0.66],[0.2,0.69],[0.29,0.77],[0.305,0.86]],16),deep,KM.cloth,CB.hip,m(0,0,0,0,0,0,1,1,0.84));
   add(kitLathe([[0.3,0.92],[0.325,1.0],[0.335,1.1],[0.345,1.2],[0.35,1.27]],16),ca,KM.cloth,torso,m(0,0,0,0,0,0,1,1,0.84),ao);
   add(kitLathe([[0.352,1.24],[0.375,1.27],[0.37,1.36],[0.32,1.44],[0.24,1.49],[0.22,1.5]],16),W1,KM.shell,CB.chest,m(0,0,0,0,0,0,1,1,0.86));
-  add(new THREE.TorusGeometry(0.305,0.055,8,20).rotateX(Math.PI/2),DK,KM.rubber,CB.hip,m(0,0.89,0,0,0,0,1,1,0.88));
-  add(new THREE.TorusGeometry(0.36,0.022,6,24).rotateX(Math.PI/2),0xd8b14a,KM.steel,CB.hip,m(0,0.9,0,0,0,0,1,1,0.9));
-  add(new THREE.TorusGeometry(0.245,0.045,8,20).rotateX(Math.PI/2),0xb9bec9,KM.steel,CB.chest,m(0,1.5,0));
+  add(new THREE.TorusGeometry(0.305,0.055,5,16).rotateX(Math.PI/2),DK,KM.rubber,CB.hip,m(0,0.89,0,0,0,0,1,1,0.88));
+  add(new THREE.TorusGeometry(0.36,0.022,4,18).rotateX(Math.PI/2),0xd8b14a,KM.steel,CB.hip,m(0,0.9,0,0,0,0,1,1,0.9));
+  add(new THREE.TorusGeometry(0.245,0.045,5,16).rotateX(Math.PI/2),0xb9bec9,KM.steel,CB.chest,m(0,1.5,0));
   /* chest unit: a dark box, three lamps, a small screen and a valve */
-  add(kitBox(0.36,0.23,0.12,0.03),DK,KM.paint,CB.chest,m(0,1.2,0.3));add(kitBox(0.17,0.1,0.03,0.01),0x5fe6ff,KM.dim,CB.chest,m(-0.06,1.225,0.355));
+  add(kitBox(0.36,0.23,0.12,0.03),DK,KM.paint,CB.chest,m(0,1.2,0.3));add(new THREE.BoxGeometry(0.17,0.1,0.03),0x5fe6ff,KM.dim,CB.chest,m(-0.06,1.225,0.355));
   [0x5dff86,0xffc22e,0xff5a3a].forEach(function(c,i){add(new THREE.SphereGeometry(0.018,6,4),c,KM.lamp,CB.chest,m(0.075+i*0.042,1.25,0.362));});
   add(new THREE.CylinderGeometry(0.032,0.032,0.06,8).rotateX(Math.PI/2),0xd9551c,KM.shell,CB.chest,m(0.11,1.165,0.365));
   /* helmet: a hard shell with a stripe, a gold visor set in a dark frame, ear caps, two lamps */
   var hy=1.79,HR=0.365;
-  add(new THREE.SphereGeometry(HR,22,16),ca,KM.shell,CB.head,m(0,hy,0));
-  add(new THREE.SphereGeometry(HR+0.012,18,3,Math.PI*0.02,Math.PI*1.12,Math.PI/2-0.2,0.4).rotateZ(Math.PI/2),W1,KM.shell,CB.head,m(0,hy,0,0,0,0));
+  add(new THREE.SphereGeometry(HR,20,13),ca,KM.shell,CB.head,m(0,hy,0));
+  add(new THREE.SphereGeometry(HR+0.012,14,2,Math.PI*0.02,Math.PI*1.12,Math.PI/2-0.2,0.4).rotateZ(Math.PI/2),W1,KM.shell,CB.head,m(0,hy,0,0,0,0));
   var VX=0.315,VY=0.255,VZ=0.27,vz=0.135,ring=[];
   for(i=0;i<24;i++){th=i/24*6.2832;var lo=0,hi=HR-0.001,r0,k;for(k=0;k<24;k++){r0=(lo+hi)/2;var z0=Math.sqrt(HR*HR-r0*r0),e=Math.pow(r0*Math.cos(th)/VX,2)+Math.pow(r0*Math.sin(th)/VY,2)+Math.pow((z0-vz)/VZ,2);if(e<1)lo=r0;else hi=r0;}
     ring.push([r0*Math.cos(th)*1.03,hy-0.005+r0*Math.sin(th)*1.03,Math.sqrt(HR*HR-r0*r0)+0.006]);}
-  add(new THREE.SphereGeometry(1,24,14,0,Math.PI,0.25,Math.PI-0.5),0xffb648,KM.glass,CB.head,m(0,hy-0.005,vz,0,0,0,VX,VY,VZ));
-  add(kitTube(ring,0.032,30,6,true),DK,KM.rubber,CB.head);
+  add(new THREE.SphereGeometry(1,16,10,0,Math.PI,0.25,Math.PI-0.5),0xffb648,KM.glass,CB.head,m(0,hy-0.005,vz,0,0,0,VX,VY,VZ));
+  add(kitTube(ring,0.032,24,5,true),DK,KM.rubber,CB.head);
   for(s=-1;s<=1;s+=2){
     add(new THREE.CylinderGeometry(0.115,0.13,0.07,14).rotateZ(-s*Math.PI/2),GR,KM.paint,CB.head,m(s*0.365,hy-0.02,-0.03));add(new THREE.CylinderGeometry(0.07,0.075,0.03,12).rotateZ(-s*Math.PI/2),W1,KM.shell,CB.head,m(s*0.405,hy-0.02,-0.03));
     add(new THREE.CylinderGeometry(0.052,0.04,0.12,10).rotateX(Math.PI/2),DK,KM.paint,CB.head,m(s*0.3,hy+0.24,0.13));add(new THREE.CircleGeometry(0.042,10),0xfff2cf,KM.lamp,CB.head,m(s*0.3,hy+0.24,0.192));
   }
   add(new THREE.CylinderGeometry(0.008,0.012,0.3,5),DK,KM.paint,CB.head,m(-0.33,hy+0.3,-0.12,-0.25,0,0.15));add(new THREE.SphereGeometry(0.022,6,4),0xff5a3a,KM.lamp,CB.head,m(-0.355,hy+0.45,-0.157));
   /* backpack: shell, two tanks with a band of the owner's colour, nozzles, a status strip, hoses */
-  add(kitBox(0.6,0.68,0.24,0.06),ca,KM.shell,CB.chest,m(0,1.2,-0.37));add(kitBox(0.4,0.2,0.06,0.02),GR,KM.paint,CB.chest,m(0,1.43,-0.5));add(kitBox(0.24,0.045,0.03,0.01),ca,KM.lamp,CB.chest,m(0,1.43,-0.535));
+  add(kitBox(0.6,0.68,0.24,0.06),ca,KM.shell,CB.chest,m(0,1.2,-0.37));add(new THREE.BoxGeometry(0.4,0.2,0.06),GR,KM.paint,CB.chest,m(0,1.43,-0.5));add(new THREE.BoxGeometry(0.24,0.045,0.03),ca,KM.lamp,CB.chest,m(0,1.43,-0.535));
   for(s=-1;s<=1;s+=2){
     add(kitLathe([[0.001,-0.33],[0.07,-0.31],[0.115,-0.24],[0.115,0.24],[0.07,0.31],[0.001,0.33]],12),W1,KM.shell,CB.chest,m(s*0.165,1.14,-0.52));
     add(new THREE.CylinderGeometry(0.119,0.119,0.09,12,1,true),ca,KM.shell,CB.chest,m(s*0.165,1.27,-0.52));add(new THREE.CylinderGeometry(0.119,0.119,0.03,12,1,true),DK,KM.rubber,CB.chest,m(s*0.165,0.98,-0.52));
     add(kitLathe([[0.035,0.1],[0.045,0.02],[0.095,-0.12],[0.085,-0.12],[0.035,0]],10),GR,KM.steel,CB.chest,m(s*0.31,0.98,-0.5,2.0-Math.PI/2+0.35,0,0));
-    add(kitBox(0.09,0.12,0.14,0.02),DK,KM.paint,CB.chest,m(s*0.31,1.06,-0.42));
-    add(kitTube([[s*0.2,1.5,-0.4],[s*0.36,1.6,-0.3],[s*0.43,1.52,-0.02],[s*0.33,1.4,0.22],[s*0.16,1.26,0.33]],0.03,12,6),0x343944,KM.rubber,CB.chest);
+    add(new THREE.BoxGeometry(0.09,0.12,0.14),DK,KM.paint,CB.chest,m(s*0.31,1.06,-0.42));
+    add(kitTube([[s*0.2,1.5,-0.4],[s*0.36,1.6,-0.3],[s*0.43,1.52,-0.02],[s*0.33,1.4,0.22],[s*0.16,1.26,0.33]],0.03,9,5),0x343944,KM.rubber,CB.chest);
     /* arms: hard shoulder, cloth sleeve, ribbed elbow, white forearm, a cuff of colour, a dark glove */
     var U=s>0?CB.uaL:CB.uaR,F=s>0?CB.faL:CB.faR,X=s*0.37,el=mix(F,U,0.96,1.08),ov=function(x,y,z){return 1;};
-    add(new THREE.SphereGeometry(0.155,12,8),W1,KM.shell,U,m(X,1.37,0,0,0,0,1,0.95,1));
+    add(new THREE.SphereGeometry(0.155,10,6),W1,KM.shell,U,m(X,1.37,0,0,0,0,1,0.95,1));
     add(kitLathe([[0.115,1.12],[0.125,1.2],[0.12,1.3]],10),ca,KM.cloth,U,m(X,0,0));
-    add(kitLathe([[0.1,0.94],[0.122,0.96],[0.104,0.98],[0.124,1.0],[0.104,1.02],[0.124,1.04],[0.104,1.06],[0.122,1.08],[0.106,1.1],[0.12,1.12]],10),GR,KM.rubber,el,m(X,0,0));
+    add(kitLathe([[0.1,0.94],[0.122,0.96],[0.104,0.98],[0.124,1.0],[0.104,1.02],[0.124,1.04],[0.104,1.06],[0.122,1.08],[0.106,1.1],[0.12,1.12]],8),GR,KM.rubber,el,m(X,0,0));
     add(kitLathe([[0.085,0.77],[0.115,0.79],[0.122,0.9],[0.1,0.95]],10),W1,KM.shell,F,m(X,0,0));add(new THREE.CylinderGeometry(0.12,0.112,0.05,10,1,true),ca,KM.shell,F,m(X,0.815,0));
-    add(kitBox(0.13,0.17,0.17,0.055),DK,KM.rubber,F,m(X,0.67,0.01));add(kitBox(0.05,0.1,0.06,0.022),DK,KM.rubber,F,m(X-s*0.075,0.71,0.07,0.5,0,s*0.3));
+    add(kitBox(0.13,0.17,0.17,0.055),DK,KM.rubber,F,m(X,0.67,0.01));add(new THREE.BoxGeometry(0.05,0.1,0.06),DK,KM.rubber,F,m(X-s*0.075,0.71,0.07,0.5,0,s*0.3));
     /* legs: cloth thigh, knee plate, white shin, colour band, heavy boot */
     var T=s>0?CB.thL:CB.thR,H=s>0?CB.shL:CB.shR,Lx=s*0.17,kn=mix(H,T,0.4,0.54);
     add(kitLathe([[0.12,0.56],[0.145,0.64],[0.155,0.74],[0.14,0.84],[0.05,0.88]],11),ca,KM.cloth,T,m(Lx,0,0));
-    add(kitLathe([[0.115,0.38],[0.138,0.4],[0.116,0.425],[0.14,0.45],[0.118,0.475],[0.14,0.5],[0.118,0.525],[0.138,0.55],[0.118,0.575]],11),GR,KM.rubber,kn,m(Lx,0,0));
+    add(kitLathe([[0.115,0.38],[0.138,0.4],[0.116,0.425],[0.14,0.45],[0.118,0.475],[0.14,0.5],[0.118,0.525],[0.138,0.55],[0.118,0.575]],9),GR,KM.rubber,kn,m(Lx,0,0));
     add(kitBox(0.17,0.2,0.08,0.035),W1,KM.shell,H,m(Lx,0.46,0.125));
     add(kitLathe([[0.13,0.17],[0.14,0.2],[0.138,0.32],[0.115,0.4]],11),W1,KM.cloth,H,m(Lx,0,0));add(new THREE.CylinderGeometry(0.146,0.146,0.05,11,1,true),ca,KM.shell,H,m(Lx,0.235,0));
-    add(kitBox(0.23,0.18,0.38,0.065),DK,KM.rubber,H,m(Lx,0.11,0.045));add(kitBox(0.25,0.06,0.4,0.025),0x3d424e,KM.rubber,H,m(Lx,0.03,0.045));
+    add(kitBox(0.23,0.18,0.38,0.065),DK,KM.rubber,H,m(Lx,0.11,0.045));add(new THREE.BoxGeometry(0.25,0.06,0.4),0x3d424e,KM.rubber,H,m(Lx,0.03,0.045));
   }
   return kitMerge(q,true);
 }
@@ -85,11 +85,11 @@ function drillShape(color){
   add(new THREE.CylinderGeometry(0.19,0.15,0.1,14).rotateX(Math.PI/2),0x8f97a5,KM.steel,m(0,0,0.53));add(new THREE.CylinderGeometry(0.2,0.2,0.05,14).rotateX(Math.PI/2),color,KM.shell,m(0,0,0.45));
   add(kitBox(0.16,0.2,0.16,0.04),DK,KM.paint,m(0,-0.02,-0.02));add(kitTube([[0,-0.1,-0.05],[0,-0.2,0.0],[0,-0.23,0.1],[0,-0.14,0.17]],0.035,8,6),DK,KM.rubber);
   add(kitTube([[-0.13,0.05,0.42],[-0.2,0.17,0.44],[0,0.29,0.44],[0.2,0.17,0.44],[0.13,0.05,0.42]],0.034,12,6),DK,KM.rubber);
-  add(kitBox(0.09,0.07,0.2,0.02),0x343944,KM.paint,m(0.12,0.13,0.2));add(new THREE.SphereGeometry(0.02,6,4),0x5dff86,KM.lamp,m(0.14,0.17,0.28));
+  add(new THREE.BoxGeometry(0.09,0.07,0.2),0x343944,KM.paint,m(0.12,0.13,0.2));add(new THREE.SphereGeometry(0.02,6,4),0x5dff86,KM.lamp,m(0.14,0.17,0.28));
   return kitMerge(q);
 }
 function bitShape(){
-  var U=18,Z=16,p=[],ix=[],i,j,g=new THREE.BufferGeometry();
+  var U=15,Z=12,p=[],ix=[],i,j,g=new THREE.BufferGeometry();
   for(j=0;j<=Z;j++)for(i=0;i<=U;i++){var v=j/Z,a=i/U*6.2832,f=(a*3/6.2832+v*3.2)%1,r=(0.2*Math.pow(1-v,0.8)+0.004)*(0.72+0.42*(1-f)*(1-f*0.2));p.push(Math.cos(a)*r,Math.sin(a)*r,v*0.86);}
   for(j=0;j<Z;j++)for(i=0;i<U;i++){var a0=j*(U+1)+i,b0=a0+U+1;ix.push(a0,a0+1,b0,a0+1,b0+1,b0);}
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));g.setIndex(ix);g=g.toNonIndexed();g.computeVertexNormals();
