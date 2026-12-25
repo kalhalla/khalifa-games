@@ -93,7 +93,7 @@ function wlSkyThings(sec){
     for(i=0;i<p.count;i++){n.fromBufferAttribute(p,i).normalize();var d=Math.acos(Math.min(1,n.dot(hit)))+0.09*Math.sin(n.x*13+n.y*9)+0.06*Math.sin(n.z*21-n.y*17),k=d<0.62?Math.min(1,(0.62-d)*7):0,r=62*(1-0.30*k+0.05*k*Math.sin(n.x*30)*Math.sin(n.y*27));p.setXYZ(i,n.x*r,n.y*r,n.z*r);}
     g.computeVertexNormals();
     P=skyPlanet(62,t3,0xff5a2a,{geo:g,glow:1});P.position.set(-78,-84,-255);P.rotation.set(0.2,-0.5,0.25);G.add(P);
-    var ch=new THREE.InstancedMesh(wlChunk(71,1),new THREE.MeshLambertMaterial({color:0x4a2a2c,emissive:0x240602,fog:false,vertexColors:true}),30),o2=new THREE.Object3D(),R=wlSeed(55),q=new THREE.Vector3();
+    var ch=new THREE.InstancedMesh(wlChunk(71,1),new THREE.MeshLambertMaterial({color:0x2a1a1e,emissive:0x1c0502,fog:false,vertexColors:true}),30),o2=new THREE.Object3D(),R=wlSeed(55),q=new THREE.Vector3();
     for(i=0;i<30;i++){q.copy(hit).multiplyScalar(56+R()*66);q.x+=(R()-0.5)*(30+i*2);q.y+=(R()-0.5)*(30+i*2);q.z+=(R()-0.5)*30;o2.position.copy(q);o2.rotation.set(R()*6,R()*6,R()*6);o2.scale.setScalar(1.2+R()*R()*9);o2.updateMatrix();ch.setMatrixAt(i,o2.matrix);}
     ch.frustumCulled=false;P.add(ch);
     var gl=mkGlow(0xff5a18,110,0.5);gl.position.copy(hit).multiplyScalar(46);P.add(gl);
