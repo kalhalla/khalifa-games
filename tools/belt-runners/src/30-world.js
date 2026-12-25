@@ -320,7 +320,7 @@ function wlPebbles(sec,F,turn){
 var debris=[],emitAcc=0,debrisM=null,ZEROM=new THREE.Matrix4().makeScale(0,0,0);
 (function(){
   var dmat=wlRockMat({color:0x8a7867,vertexColors:true},0.5);
-  var dg=wlChunk(31,1).scale(0.4,0.4,0.4);debrisM=new THREE.InstancedMesh(dg,dmat,56);debrisM.castShadow=true;debrisM.receiveShadow=true;debrisM.frustumCulled=false;W.add(debrisM);
+  var dg=wlChunk(31,1).scale(0.4,0.4,0.4);debrisM=new THREE.InstancedMesh(dg,dmat,56);debrisM.receiveShadow=true;debrisM.frustumCulled=false;W.add(debrisM);
   for(var i=0;i<56;i++){
     var m=new THREE.Object3D();m.visible=false;
     debris.push({m:m,on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,rx:0,ry:0,rz:0});
@@ -377,7 +377,7 @@ var wlRockTone=[0.5,0.38,0.28],wlSec=-1,WLS=[
 ];
 /* called when a level loads: dress the world for sector 0, 1 or 2. Asking for the same sector again costs nothing. */
 function applySector(sec){
-  sec=sec===1||sec===2?sec:0;if(sec===wlSec)return;wlSec=sec;
+  sec=sec===1||sec===2?sec:0;sun.color.setHex(WLS[sec].sun[0]);sun.intensity=WLS[sec].sun[1];if(sec===wlSec)return;wlSec=sec;
   var q=WLS[sec],i,k,cc=new THREE.Color(),b=q.belt,r=q.rock,im,rl;
   scene.background.setHex(q.bg);scene.fog.color.setHex(q.fog[0]);scene.fog.near=q.fog[1];scene.fog.far=q.fog[2];
   sun.color.setHex(q.sun[0]);sun.intensity=q.sun[1];rim.color.setHex(q.rim[0]);rim.intensity=q.rim[1];wlHemi.color.setHex(q.hemi[0]);wlHemi.groundColor.setHex(q.hemi[1]);wlHemi.intensity=q.hemi[2];
@@ -389,7 +389,7 @@ function applySector(sec){
   if(sec===2&&!wlWreck)wlWreck=wlWrecks();if(wlWreck)wlWreck.visible=sec===2;
   var im0=inc[0].m.material;if(!im0.userData.wl){wlRockPatch(im0,0.36);im0.needsUpdate=true;}
   [rock.material,wlBeltM,wlStone,im0,debrisM.material].forEach(function(m){wlRockSet(m,r[0],r[1],r[2],r[3],r[4],r[5]);});
-  rock.material.roughness=sec===1?0.30:0.95;rock.material.userData.wl.wDp.value=sec===1?0.16:0;
+  rock.material.roughness=sec===1?0.46:0.95;rock.material.userData.wl.wDp.value=sec===1?0.16:0;
   debrisM.material.color.setHex(q.bits);wlStone.color.setHex(q.stone);im0.color.setHex(q.inc);
   wlRockTone=[[0.50,0.37,0.27],[0.62,0.80,0.86],[0.30,0.20,0.19]][sec];
   wlGemTint(q);

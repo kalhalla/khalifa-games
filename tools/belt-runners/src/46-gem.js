@@ -112,7 +112,7 @@ function syncDrill(dt){
   wlGemSync();wlShipSync(dt);
   for(k=0;k<4;k++){
     var q=SEAM[k],c=cracks[k],d=dials[k],live=on&&q&&q.pr<1;
-    c.visible=!!(on&&q);d.bg.visible=d.fg.visible=!!live;d.gl.visible=!!live;if(!q)continue;
+    c.visible=!!(on&&q);d.bg.visible=d.fg.visible=!!live&&state==='play';d.gl.visible=!!live;if(!q)continue;
     q.hot*=Math.exp(-4*dt);for(i=0;i<players.length;i++)if(players[i].drill===k)q.hot=1;
     var pu=0.8+0.2*Math.sin(camClock*4+k),A=wlSeam,B=wlSeamHot,h=q.hot*0.55;
     c.material.uniforms.h.value=q.hot;c.material.uniforms.pr.value=q.pr;c.material.color.setRGB((A[0]+(B[0]-A[0])*h)*(pu+0.3*h),(A[1]+(B[1]-A[1])*h)*(pu+0.3*h),(A[2]+(B[2]-A[2])*h)*(pu+0.3*h));

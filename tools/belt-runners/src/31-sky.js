@@ -35,7 +35,7 @@ function skyPlanet(R,tex,air,o){
     vertexShader:'varying vec3 p,n,v,wn;void main(){p=position;wn=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);v=normalize(cameraPosition-w.xyz);n=mat3(modelMatrix)*position;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader:['varying vec3 p,n,v,wn;uniform sampler2D T;uniform vec3 s,a,rN;uniform float e;uniform vec2 rg;uniform mat4 modelMatrix;',
       'void main(){vec3 d=normalize(p);vec2 u=vec2(atan(d.z,d.x)/6.2831853+.5,acos(clamp(d.y,-1.,1.))/3.1415927);vec3 c=texture2D(T,u).rgb;c*=c;vec3 N=normalize(wn);float l=dot(N,s),day=smoothstep(-.10,.55,l),f=1.-max(dot(N,v),0.);',
-      ' if(rg.y>0.){vec3 up=normalize(mat3(modelMatrix)*rN);float k=-dot(n,up)/dot(s,up);if(k>0.){float q=length(n+s*k);float z=smoothstep(rg.x,rg.x*1.04,q)*(1.-smoothstep(rg.y*.96,rg.y,q));day*=1.-.72*z*(.6+.4*sin(q*1.7));}}',
+      ' if(rg.y>0.){vec3 up=normalize(mat3(modelMatrix)*rN);float k=-dot(n,up)/dot(s,up);if(k>0.){float q=length(n+s*k);float z=smoothstep(rg.x*.97,rg.x*1.1,q)*(1.-smoothstep(rg.y*.9,rg.y*1.02,q));day*=1.-.6*z;}}',
       ' vec3 o=c*day*1.35;o+=c*a*.035;o+=c*vec3(1.,.45,.2)*.35*smoothstep(-.12,.02,l)*(1.-smoothstep(.02,.28,l));',
       e_(),
       ' o=mix(o,a*(.12+1.1*day),pow(f,3.2)*.85*smoothstep(-.35,.4,l));gl_FragColor=vec4(o,1.);}'].join('\n')})));

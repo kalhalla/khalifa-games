@@ -29,7 +29,7 @@ function hazSetup(){
   hzIdle=0;  hazClear();
   (LV.haz||[]).forEach(function(c){var K=HAZ[c.k];if(!K)return;var h={c:c,g:new THREE.Group()};W.add(h.g);K.setup(h,c);hazOn.push(h);});
 }
-function hazClear(){hazOn.forEach(function(h){W.remove(h.g);h.g.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material&&!(hzMats&&o.material===hzMats.solid))o.material.dispose();});});hazOn=[];}
+function hazClear(){hazOn.forEach(function(h){W.remove(h.g);h.g.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material&&o.material!==wlStone&&!(hzMats&&o.material===hzMats.solid))o.material.dispose();});});hazOn=[];}
 /* bots pull their full share only while a person is flying. If everyone on the crew sits still, the bots slack off too, so nobody wins by waiting. */
 var hzIdle=0;
 function hazStep(dt){hzIdle+=dt;for(var j=0;j<players.length;j++)if((players[j]===ME()||players[j].remote)&&players[j].thrusting)hzIdle=0;LV.crew=hzIdle>5?0.05:CREW;
@@ -73,12 +73,25 @@ function hzMat(){
   hzMats={solid:kitMat({envMapIntensity:0.8},0.35)};
   return hzMats;
 }
+/* steam or burning gas: soft clouds that face the camera, thick at the mouth and torn at the edges */
+function hzSteam(col,hot){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{T:{value:wlTex},c:{value:new THREE.Color(col)},t:fxT,a:{value:1},hot:{value:hot?1:0}},
+  vertexShader:'varying vec2 q;varying float s,z;void main(){q=position.xy;vec4 o=instanceMatrix[3];float r=length(instanceMatrix[0].xyz);s=fract(o.x*3.7+o.y*5.1);z=o.z;vec4 m=modelViewMatrix*vec4(o.xyz,1.);m.xy+=position.xy*r;gl_Position=projectionMatrix*m;}',
+  fragmentShader:'varying vec2 q;varying float s,z;uniform sampler2D T;uniform vec3 c;uniform float t,a,hot;void main(){float d=length(q);float n=texture2D(T,q*.20+vec2(z*.05-t*.35,z*.03)).r;float f=smoothstep(1.,.05,d+(.5-n)*1.1);f*=f;float near=exp(-max(z,0.)*.16);vec3 k=mix(c*(.45+.5*n),mix(vec3(1.),vec3(1.,.85,.5),hot),near*.55*n*1.4)*(.75+.25*q.y);gl_FragColor=vec4(k*f*a*.55,f*a*mix(.30,.12,hot));}'});}
+/* the band of shade behind something solid when the flare burns: cool, hatched, brightest along the line you must reach, gone at the far end */
+function hzShadeMat(edge){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{o:{value:0},t:fxT},
+  vertexShader:'varying vec2 p;varying vec2 m;void main(){p=position.xz;m=vec2(position.x*length(instanceMatrix[0].xyz),position.z*length(instanceMatrix[2].xyz));gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+  fragmentShader:edge?'varying vec2 p,m;uniform float o,t;void main(){float x=1.-abs(p.x)*2.,e=smoothstep(0.,.08,p.y)*pow(1.-p.y,1.2);float d=.55+.45*smoothstep(.35,.5,abs(fract(m.y*.5-t*.7)-.5));gl_FragColor=vec4(vec3(.42,.85,1.)*x*d*e*o*1.3,0.);}'
+    :'varying vec2 p,m;uniform float o,t;void main(){float x=abs(p.x)*2.,e=pow(1.-p.y,1.3);float h=smoothstep(.40,.5,abs(fract((m.x+m.y)*.42)-.5));float g=.22+.5*pow(x,5.)+.10*h;gl_FragColor=vec4(vec3(.10,.38,.95)*g*e*o,(.62*e)*o);}'});}
 function hzFlat(col,op,add){return new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false,toneMapped:false,fog:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending});}
 /* many small solids into one painted mesh, so a whole machine costs one draw. parts: [geometry, colour, x,y,z, rx,ry,rz] */
 function hzMerge(parts){
+  /* rock is drawn as rock, with the same stone as the asteroid */
+  var stone=parts.filter(function(q){return q[0].userData.rock;});parts=parts.filter(function(q){return !q[0].userData.rock;});
   var m=new THREE.Mesh(kitMerge(parts.map(function(q){var c=hzCol.setHex(q[1]),hi=Math.max(c.r,c.g,c.b),lo=Math.min(c.r,c.g,c.b),rock=q[0].userData&&q[0].userData.rock,box=q[0].userData&&q[0].userData.box;
     hzO.position.set(q[2]||0,q[3]||0,q[4]||0);hzO.rotation.set(q[5]||0,q[6]||0,q[7]||0);hzO.scale.set(1,1,1);hzO.updateMatrix();
-    return {g:q[0],c:q[1],k:q[8]||(rock?[0.9,0,0]:(hi-lo<0.12&&hi>0.3?KM.steel:KM.paint)),m:hzO.matrix.clone()};})),hzMat().solid);m.castShadow=m.receiveShadow=true;return m;
+    return {g:q[0],c:q[1],k:q[8]||(rock?[0.9,0,0]:(hi-lo<0.12&&hi>0.3?KM.steel:KM.paint)),m:hzO.matrix.clone()};})),hzMat().solid);m.castShadow=m.receiveShadow=true;
+  if(stone.length){var s=new THREE.Mesh(wlMerge(stone.map(function(q){return {g:q[0],m:wlMat(q[2]||0,q[3]||0,q[4]||0,q[5]||0,q[6]||0,q[7]||0)};})),wlStone);s.castShadow=s.receiveShadow=true;m.add(s);}
+  return m;
 }
 /* flat shapes on the play layer: a list of corners [x,z], two triangles for every four */
 function hzQuads(q){
@@ -107,7 +120,7 @@ HAZ.vent={
     /* the lane it will fill, and arrows running along it */
     h.lane=new THREE.Mesh(hzQuads([[-1.1,0.8],[1.1,0.8],[-1.1-0.09*L,L],[1.1+0.09*L,L]]),hzFlat(h.col,0));h.lane.position.y=0.05;h.g.add(h.lane);
     h.ar=new THREE.InstancedMesh(hzQuads([[-1,-0.55],[0,0.25],[-1,0],[0,0.8],[1,-0.55],[0,0.25],[1,0],[0,0.8]]),hzFlat(0xffffff,0.8),5);h.ar.position.y=0.12;h.ar.frustumCulled=false;h.g.add(h.ar);
-    h.puff=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),hzFlat(h.col,0.22,true),34);h.puff.frustumCulled=false;h.g.add(h.puff);
+    h.puff=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2),hzSteam(h.col,hot),54);h.puff.frustumCulled=false;h.g.add(h.puff);
     h.gl=mkGlow(h.col,3,0.2);h.gl.position.set(0,0.95,1.1);h.g.add(h.gl);
   },
   step:function(h,c,dt){
@@ -121,21 +134,21 @@ HAZ.vent={
   },
   sync:function(h,c,dt){
     var ph=hzPh(c),i,u,L=h.len,on=ph.s===2,pu=0.5+0.5*Math.sin(t*(7+9*ph.u));
-    h.lane.material.opacity=on?0.22:(ph.s===1?0.1+0.22*ph.u*(CALM?0.6:pu):0.035);
-    h.ar.material.opacity=on?0.75:(ph.s===1?0.25+0.55*ph.u:0.12);
+    h.lane.material.opacity=on?0.07:(ph.s===1?0.1+0.22*ph.u*(CALM?0.6:pu):0.035);
+    h.ar.material.opacity=on?0.22:(ph.s===1?0.2+0.5*ph.u:0.10);
     for(i=0;i<5;i++){u=((i+t*(on?2.4:0.5))/5)%1;var sc=(0.75+0.09*u*L)*Math.min(1,6*u,6*(1-u));hzO.position.set(0,0,1.6+u*(L-2.6));hzO.rotation.set(0,0,0);hzO.scale.set(sc,1,1.1);hzO.updateMatrix();h.ar.setMatrixAt(i,hzO.matrix);}
     h.ar.instanceMatrix.needsUpdate=true;
     /* the plume runs out from the mouth when it starts and is cut off at the mouth when it stops */
-    for(i=0;i<34;i++){
+    for(i=0;i<54;i++){
       var sp=(i*0.618)%1,q=((sp+t*(on?1.5:0.35))%1),x=0,s1=0;
-      if(on){x=q*L;s1=x<ph.u*c.on*26?(0.45+0.085*x)*(0.7+0.5*((i*0.37)%1))*Math.min(1,(1-q)*5):0;}
-      else if(ph.s===1&&i<9){x=q*(1+2.2*ph.u);s1=0.32*ph.u*(1-q)+0.05;}
+      if(on){x=q*L;s1=x<ph.u*c.on*26?(0.62+0.125*x)*(0.7+0.6*((i*0.37)%1))*Math.min(1,(1-q)*4):0;}
+      else if(ph.s===1&&i<14){x=q*(1+2.2*ph.u);s1=0.32*ph.u*(1-q)+0.05;}
       else if(ph.s===0&&ph.n>=0&&ph.left>c.T-c.on-0.7&&t>c.T-(c.off||0)-0.1){var dn=(c.T-c.on-ph.left)/0.7;x=(dn+(1-dn)*q)*L;s1=(0.45+0.085*x)*0.8*(1-dn);}
       var sw=i*2.4+t*3,rr=(0.35+0.06*x)*((i*0.29)%1);
       hzO.position.set(Math.cos(sw)*rr,0.95+Math.sin(sw)*rr,0.7+x);hzO.rotation.set(i+t*3,i*2,t*2);hzO.scale.setScalar(Math.max(0.0001,s1));hzO.updateMatrix();h.puff.setMatrixAt(i,hzO.matrix);
     }
     h.puff.instanceMatrix.needsUpdate=true;
-    h.gl.material.opacity=on?0.9:0.12+0.6*ph.u;h.gl.scale.setScalar(on?6:2.4+2*ph.u);
+    h.gl.material.opacity=on?0.5:0.10+0.4*ph.u;h.gl.scale.setScalar(on?4.5:2.2+1.6*ph.u);h.puff.material.uniforms.a.value=on?1:0.8;
     hzCue(h,ph,c.say||'Geyser building! Keep out of the lane, or ride it',function(s){if(s===2)hzSnd(function(){var v=nearV(h.x,h.z);burstN(c.on,0.38*v,700,1900,0.7);tone(70,0.6,'sine',0.25*v,40);});});
   },
   avoid:function(h,c,p,v){
@@ -272,9 +285,9 @@ HAZ.flare={
     h.floor=new THREE.Mesh(new THREE.PlaneGeometry(110,110).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:GLOW,color:0xff5a10,transparent:true,opacity:0,depthWrite:false,toneMapped:false,fog:false,blending:THREE.AdditiveBlending}));h.floor.position.y=-0.35;h.g.add(h.floor);
     /* cool strips of shade, brighter at the edges so the line you must reach is clear */
     var g=hzQuads([[-0.5,0],[0.5,0],[-0.5,1],[0.5,1]]);
-    h.sh=new THREE.InstancedMesh(g,hzFlat(0x1c63d8,0),3);h.sh.position.y=-0.2;h.sh.frustumCulled=false;h.sh.renderOrder=1;h.g.add(h.sh);
-    h.ed=new THREE.InstancedMesh(g,hzFlat(0x8fe9ff,0),6);h.ed.position.y=0.02;h.ed.frustumCulled=false;h.ed.renderOrder=2;h.g.add(h.ed);
-    h.st=new THREE.InstancedMesh(hzBox(0.06,0.06,1),hzFlat(0xffa040,0.6,true),70);h.st.frustumCulled=false;h.g.add(h.st);
+    h.sh=new THREE.InstancedMesh(g,hzShadeMat(0),3);h.sh.position.y=-0.2;h.sh.frustumCulled=false;h.sh.renderOrder=1;h.g.add(h.sh);
+    h.ed=new THREE.InstancedMesh(g,hzShadeMat(1),6);h.ed.position.y=0.02;h.ed.frustumCulled=false;h.ed.renderOrder=2;h.g.add(h.ed);
+    h.st=new THREE.InstancedMesh(hzBox(0.035,0.035,1),hzFlat(0xff9a40,0.5,true),70);h.st.frustumCulled=false;h.g.add(h.st);
     h.sun=mkGlow(0xff8a30,20,0);h.g.add(h.sun);h.hot=mkGlow(0xfff0c0,8,0);h.g.add(h.hot);
   },
   step:function(h,c,dt){
@@ -288,7 +301,7 @@ HAZ.flare={
   },
   sync:function(h,c,dt){
     var ph=hzPh(c),s=hzSun(c,ph.n),on=ph.s===2,i,w=ph.s?1:0,e=ph.s===1?ph.u:(on?1:0),ry=Math.atan2(-s.x,-s.z),live=on||ph.s===1;
-    h.floor.material.opacity=on?0.62:0.2*e;h.sh.material.opacity=live?0.2+0.35*e:0;h.ed.material.opacity=live?0.35+0.6*e:0;
+    h.floor.material.opacity=on?0.24:0.09*e;h.sh.material.uniforms.o.value=live?0.35+0.65*e:0;h.ed.material.uniforms.o.value=live?0.35+0.65*e:0;h.k=(h.k||0)+((on?1:0)-(h.k||0))*Math.min(1,5*dt);sun.color.setRGB(1,0.88-0.40*h.k,0.72-0.55*h.k);sun.intensity=WLS[wlSec].sun[1]*(1+0.5*h.k);
     h.floor.visible=h.sh.visible=h.ed.visible=h.sun.visible=h.hot.visible=live;h.st.visible=on;
     if(live){
       h.sun.position.set(s.x*62,7,s.z*62);h.sun.scale.setScalar(on?72:14+30*e);h.sun.material.opacity=on?1:0.35+0.5*e;
@@ -296,7 +309,7 @@ HAZ.flare={
       var B=[[0,0,RR,30],[SH.x,SH.z,SH.r,14],[D.pos.x,D.pos.z,D.r+0.35,D.lock||D.falling?0:9]];
       for(i=0;i<3;i++){var b=B[i],L=Math.max(0.001,b[3]);
         hzO.rotation.set(0,ry,0);hzO.position.set(b[0],0,b[1]);hzO.scale.set(b[2]*2,1,L);hzO.updateMatrix();h.sh.setMatrixAt(i,hzO.matrix);
-        for(var q=-1;q<=1;q+=2){hzO.position.set(b[0]+s.z*b[2]*q,0,b[1]-s.x*b[2]*q);hzO.scale.set(0.16,1,L);hzO.updateMatrix();h.ed.setMatrixAt(i*2+(q>0?1:0),hzO.matrix);}}
+        for(var q=-1;q<=1;q+=2){hzO.position.set(b[0]+s.z*b[2]*q,0,b[1]-s.x*b[2]*q);hzO.scale.set(0.5,1,L);hzO.updateMatrix();h.ed.setMatrixAt(i*2+(q>0?1:0),hzO.matrix);}}
       h.sh.instanceMatrix.needsUpdate=h.ed.instanceMatrix.needsUpdate=true;
     }
     if(on){for(i=0;i<70;i++){var r1=(i*0.618)%1,r2a=(i*0.377)%1,al=(1-((r2a+t*(CALM?0.5:1.1))%1)*2)*34,ac=(r1-0.5)*56-0,cz0=D.pos.z*0.6,x=s.x*al-s.z*ac,z=s.z*al+s.x*ac+cz0;

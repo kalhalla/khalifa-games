@@ -119,8 +119,9 @@ function sync(dt){
   var hsp=Math.hypot(hv.x,hv.z);
   for(i=0;i<inc.length;i++){var ie=inc[i];if(ie.on&&ie.inPlane){var dh=Math.hypot(ie.x-ME().pos.x,ie.z-ME().pos.z)-ie.r;if(dh<7)shake=Math.max(shake,0.22*(1-dh/7));}}
   shake*=Math.exp(-4.5*dt);
-  cam.position.x+=(Math.random()-0.5)*shake*1.3;cam.position.y+=(Math.random()-0.5)*shake*1.3;cam.position.z+=(Math.random()-0.5)*shake*1.3;
-  var rl=camRoll+(Math.random()-0.5)*shake*0.09;cam.up.copy(camUp.set(Math.sin(rl)*cyw,Math.cos(rl),-Math.sin(rl)*syw).transformDirection(W.matrixWorld));
+  /* a shudder, not static: smooth at any frame rate, and almost nothing if the player asks for less motion */
+  var shk=Math.min(1.1,shake)*(CALM?0.15:1);cam.position.x+=shk*0.42*(Math.sin(camClock*67)+0.6*Math.sin(camClock*103+1));cam.position.y+=shk*0.42*(Math.sin(camClock*73+2)+0.6*Math.sin(camClock*97+4));cam.position.z+=shk*0.30*Math.sin(camClock*61+5);
+  var rl=camRoll+shk*0.03*Math.sin(camClock*59+3);cam.up.copy(camUp.set(Math.sin(rl)*cyw,Math.cos(rl),-Math.sin(rl)*syw).transformDirection(W.matrixWorld));
   cam.lookAt(tgtW);
   fovK+=((Math.min(1,hsp/9)*9*(state==='play'?1:0)+shake*5+(swoopT>0?10:0))-fovK)*Math.min(1,6*dt);
   cam.fov=camBaseFov+fovK;cam.updateProjectionMatrix();
