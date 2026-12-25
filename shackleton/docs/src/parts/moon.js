@@ -874,7 +874,7 @@
   // jitter (sx, sy, sz) around it for irregular shapes.
   // To take a boulder out of the world (picture, contact shadow, collision and
   // camera block together), put its seed here. Seeds are the mesh names: 'boulder <seed>'.
-  const MN_CLEARED = [];
+  const MN_CLEARED = [8602.8,8603.8,8604.8,9600.8,9601.8,9602.8,9603.8,9604.8,9605.8,9606.8,9607.8,9608.8,9900.8,9901.8,9902.8,9903.8];
   function placeBoulder(x, surfaceY, z, diameter, seed, collide) {
     if (MN_CLEARED.includes(+seed.toFixed(1))) return null;
     const sx = diameter * (0.5 + rng(seed + 0.1) * 0.5);
