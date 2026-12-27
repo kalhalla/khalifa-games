@@ -136,3 +136,4 @@ function updateLaunchHUD() {
   }
   if ($('objective').textContent !== t) $('objective').textContent = t;
 }
+

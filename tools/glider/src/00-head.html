@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>GLIDER — endless soaring over alpine valleys and island archipelagos</title>
+<meta name="description" content="A free browser soaring game. Trade altitude for speed, ride thermals and ridge lift, thread golden rings, and fly as far as physics allows. Two endless worlds plus a daily flight — one seed, every pilot, resets at midnight UTC. No download.">
+<link rel="canonical" href="https://khalifa.games/glider/">
+<meta property="og:title" content="GLIDER">
+<meta property="og:description" content="Endless soaring in your browser — thermals, ridge lift, ring chains, and a shared daily flight.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://khalifa.games/glider/">
+<meta property="og:image" content="https://khalifa.games/glider/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://khalifa.games/glider/social.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b7bf0'/%3E%3Cpath d='M3 18 L16 13 L29 18 L16 16 Z' fill='%23ffffff'/%3E%3Cpath d='M14.5 16.5 L16 24 L17.5 16.5 Z' fill='%23e8e6e0'/%3E%3C/svg%3E">
+<style>
+  :root { --f: "DIN Alternate", "Bahnschrift", "Avenir Next Condensed", "Roboto Condensed", "Barlow Condensed", "Helvetica Neue", "Arial Narrow", system-ui, sans-serif; --ink: 9, 19, 34; --ice: #a9e0f6; --gold: #ffd36b; }
+  html, body {
+    margin: 0; height: 100%; width: 100%; overflow: hidden; background: #9cc8f0;
+    position: fixed; inset: 0;                 /* pin to the viewport */
+    touch-action: none;                        /* never treat touches as scroll/zoom */
+    overscroll-behavior: none;                 /* kill pull-to-refresh & bounce */
+    -webkit-user-select: none; user-select: none;
+  }
+  canvas { display: block; touch-action: none; }
+  .hud {
+    position: absolute; color: #fff; font: 14px/1.4 var(--f);
+    text-shadow: 0 1px 4px rgba(20,40,80,.65); pointer-events: none; letter-spacing: .04em;
+  }
+  #top { top: 14px; left: 0; right: 0; text-align: center; }
+  #top b { font-size: 34px; font-weight: 600; letter-spacing: .02em; }
+  #top { font-variant-numeric: tabular-nums; }
+  #top::before { content: ""; position: absolute; z-index: -1; left: 50%; top: -40px; width: 460px; height: 170px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(var(--ink), .50), rgba(var(--ink), .22) 55%, transparent); }
+  #right { right: 16px; bottom: 14px; text-align: right; opacity: .9; padding: 10px 14px; border-radius: 10px; background: rgba(var(--ink), .38); transition: opacity 1.2s; }
+  #right.gone { opacity: 0; }
+  #msg { top: 42%; left: 0; right: 0; text-align: center; font-size: 22px; color: #ffd9b0; }
+  .dim { opacity: .95; font-size: 12.5px; }
+  /* the instrument: one glass dial (climb), with the figures a pilot reads beside it */
+  #panel { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 12px; color: #fff; pointer-events: none; font-family: var(--f); font-variant-numeric: tabular-nums; }
+  #panel::before { content: ""; position: absolute; z-index: -1; inset: -26px -34px -26px -40px; background: radial-gradient(closest-side, rgba(var(--ink), .38), rgba(var(--ink), .15) 58%, transparent); }
+  #dial { width: 104px; height: 104px; filter: drop-shadow(0 2px 7px rgba(var(--ink), .5)); }
+  #dial text { font: 600 9px var(--f); fill: rgba(255,255,255,.75); text-anchor: middle; }
+  #dial #vnum { font-size: 14px; fill: #fff; }
+  .fig { display: block; line-height: 1.02; margin-bottom: 7px; text-shadow: 0 1px 4px rgba(var(--ink), .75); }
+  .fig b { font-size: 23px; font-weight: 600; } .fig i { font-style: normal; font-size: 12px; opacity: .8; margin-left: 3px; }
+  .way { font-size: 12.5px; line-height: 1.5; letter-spacing: .03em; text-shadow: 0 1px 4px rgba(var(--ink), .8); white-space: nowrap; }
+  .way svg { width: 13px; height: 13px; vertical-align: -2px; margin-right: 5px; fill: currentColor; }
+  #liftbox { color: var(--gold); }
+  @media (max-height: 480px) { #panel { top: 12px; left: max(14px, env(safe-area-inset-left)); transform: none; } #dial { width: 88px; height: 88px; } .fig b { font-size: 19px; } .fig { margin-bottom: 4px; } #panel { gap: 9px; } }
+  @media (max-width: 480px) { #panel { left: 10px; gap: 8px; top: 168px; } #dial { width: 84px; height: 84px; } .fig b { font-size: 19px; } }
+  #coach {
+    bottom: 178px; left: 0; right: 0; text-align: center;
+    font-size: 17px; color: #fff3cf; opacity: 0;
+    transition: opacity .5s; padding: 0 150px;
+  }
+  .tbtn.on { border-color: rgba(255,233,168,.8); }
+  body.cockpit #panel { display: none; }   /* the 3D panel replaces them */
+  #menu {
+    position: absolute; inset: 0; display: none; z-index: 30;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(rgba(8,16,28,.22), rgba(8,16,28,.46));
+    font-family: var(--f); color: #fff; text-align: center;
+  }
+  body.menu #menu { display: flex; }
+  body.menu .hud, body.menu #touch, body.menu #panel, body.menu #vvm { display: none !important; }
+  #menuTitle { font-size: 64px; font-weight: 700; letter-spacing: .28em; text-shadow: 0 4px 24px rgba(0,0,0,.5); }
+  #menuSub { margin: 2px 0 26px; letter-spacing: .22em; font-size: 13px; opacity: .8; }
+  #menuCards { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; padding: 0 16px; }
+  .mapCard {
+    width: 250px; padding: 18px 16px 14px; border-radius: 16px; cursor: pointer;
+    background: rgba(12,22,36,.78); border: 2px solid rgba(255,255,255,.25);
+    transition: transform .15s, border-color .15s;
+  }
+  .mapCard:hover { transform: translateY(-3px); border-color: #8de08a; }
+  .mapName { font-weight: 700; letter-spacing: .1em; font-size: 17px; }
+  .mapTag { font-size: 11.5px; opacity: .75; margin: 6px 0 10px; }
+  .mapStripe { height: 96px; border-radius: 9px; margin-bottom: 10px; background-size: cover !important; background-position: center !important; }
+  .alpineStripe { background: url("THUMB:alpine"), linear-gradient(105deg, #cfe8ff 0%, #9aa6b4 22%, #f4f7fb 38%, #5b8f3c 60%, #2a7a90 100%); }
+  .highStripe { background: url("THUMB:highland"), linear-gradient(105deg, #dcecf7 0%, #8a8f9c 16%, #a8794f 30%, #7fb24a 50%, #e6d9a6 62%, #2f9bb5 78%, #1c4f7c 100%); }
+  #mapHighland { border-color: rgba(120,200,235,.45); }
+  #mapHighland:hover { border-color: #78c8eb; }
+  #mapHighland .mapGo { color: #9fdcf5; border-color: #78c8eb; }
+  .coastStripe  { background: url("THUMB:coastal"), linear-gradient(105deg, #ddf2ff 0%, #e9e6df 26%, #86c34c 48%, #49cdd8 72%, #0e5e96 100%); }
+  .mapBest { font-size: 12px; color: #ffd76a; margin-bottom: 10px; }
+  .mapCard { display: flex; flex-direction: column; align-items: center; } .mapCard .mapStripe { align-self: stretch; } .mapTag { min-height: 2.4em; } .mapGo { margin-top: auto; }
+  .mapGo {
+    display: inline-block; padding: 8px 22px; border-radius: 10px; font-weight: 700; letter-spacing: .14em;
+    color: #8de08a; border: 2px solid #8de08a; font-size: 13px;
+  }
+  #menuHint { margin-top: 24px; font-size: 12px; opacity: .65; letter-spacing: .06em; }
+  #menu { overflow-y: auto; -webkit-overflow-scrolling: touch; justify-content: safe center; padding: 12px 0; box-sizing: border-box; }
+  @media (max-height: 560px), (max-width: 640px) {
+    #menuTitle { font-size: 32px; }
+    #menuSub { margin: 0 0 10px; font-size: 11px; }
+    #menuCards { gap: 8px; padding: 0 8px; }
+    .mapCard { width: 130px; padding: 10px 8px 9px; border-radius: 12px; }
+    .mapName { font-size: 12px; letter-spacing: .06em; }
+    .mapTag { font-size: 9.5px; margin: 4px 0 6px; }
+    .mapStripe { height: 44px; margin-bottom: 6px; border-radius: 6px; }
+    .mapBest { font-size: 10.5px; margin-bottom: 7px; }
+    .mapGo { padding: 5px 14px; font-size: 11px; }
+    #menuHint { display: none; }
+    #menuMute { margin-top: 10px; }
+  }
+  
+  #mapDaily { border-color: rgba(255,215,106,.45); }
+  #mapDaily:hover { border-color: #ffd76a; }
+  #mapDaily .mapGo { color: #ffd76a; border-color: #ffd76a; }
+  .dailyStripeDefault { background: linear-gradient(105deg, #1d2a44 0%, #58441c 45%, #ffd76a 100%); }
+  #dailyTag {
+    top: 88px; left: 0; right: 0; text-align: center; display: none;
+    font-size: 12px; color: #ffd76a; letter-spacing: .2em;
+  }
+  #objective {
+    top: 86px; left: 0; right: 0; width: fit-content; margin: 0 auto; padding: 4px 14px !important; border-radius: 9px; background: rgba(var(--ink), .42); text-align: center; display: none;
+    font-size: 13px; color: #8de08a; letter-spacing: .14em; font-weight: 700;
+    text-shadow: 0 2px 8px rgba(0,0,0,.6);
+  }
+  body.school #objective, body.winch #objective { display: block; }
+  body.school.dead #objective, body.school.menu #objective,
+  body.winch.dead #objective, body.winch.menu #objective { display: none !important; }
+  body.winch #objective { color: #9fdcf5; }
+  #btnLaunch {
+    position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 12; display: none;
+    padding: 14px 34px; border-radius: 14px; border: 2px solid #9fdcf5; color: #fff; cursor: pointer;
+    background: rgba(12,22,36,.72); font: 700 17px var(--f); letter-spacing: .2em;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  body.launchReady #btnLaunch, body.launchWire #btnLaunch { display: block; }
+  body.launchReady #btnLaunch { animation: launchPulse 1.5s ease-in-out infinite; }
+  @keyframes launchPulse { 50% { box-shadow: 0 0 26px rgba(159,220,245,.75); } }
+  body.menu #btnLaunch, body.dead #btnLaunch, body.paused #btnLaunch { display: none !important; }
+  #mapSchool { border-color: rgba(141,224,138,.45); }
+  #mapSchool:hover { border-color: #8de08a; }
+  .schoolStripe { background: url("THUMB:school"), linear-gradient(105deg, #2a6de0 0%, #cfe8ff 30%, #9cc45a 62%, #f4f7f2 78%, #4f8f33 100%); }
+  #death {
+    position: absolute; inset: 0; display: none; z-index: 25;
+    align-items: center; justify-content: center;
+    background: rgba(8,16,28,.45); font-family: var(--f);
+  }
+  body.dead #death { display: flex; }
+  body.menu #death { display: none !important; }
+  #deathCard {
+    background: rgba(12,22,36,.88); border: 2px solid rgba(255,255,255,.25);
+    border-radius: 18px; padding: 24px 34px 20px; text-align: center; color: #fff;
+    min-width: 270px; box-shadow: 0 12px 48px rgba(0,0,0,.45);
+  }
+  #deathTitle { font-size: 12px; letter-spacing: .24em; opacity: .75; }
+  #deathDist { font-size: 46px; font-weight: 700; margin: 4px 0 2px; text-shadow: 0 2px 12px rgba(0,0,0,.4); }
+  #deathSub { font-size: 13px; opacity: .85; }
+  #deathBest { font-size: 13px; color: #ffd76a; margin: 10px 0 18px; letter-spacing: .06em; }
+  .dbtn {
+    display: inline-block; padding: 10px 22px; border-radius: 10px; margin: 0 6px;
+    border: 2px solid rgba(255,255,255,.5); font-weight: 700; font-size: 13px;
+    letter-spacing: .12em; cursor: pointer; user-select: none; -webkit-user-select: none;
+  }
+  .dbtn:hover { background: rgba(255,255,255,.08); }
+  .dbtn.go { border-color: #8de08a; color: #8de08a; }
+  #deathHint { margin-top: 14px; font-size: 11px; opacity: .55; }
+  #preStart {
+    position: absolute; inset: 0; display: none; z-index: 28;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(8,16,28,.5); color: #fff; text-align: center;
+    font-family: var(--f); letter-spacing: .18em;
+  }
+  body.prestart #preStart { display: flex; }
+  #preTitle { font-size: 32px; font-weight: 700; text-shadow: 0 4px 18px rgba(0,0,0,.5); }
+  #preSub { font-size: 13px; opacity: .85; margin-top: 12px; line-height: 1.9; }
+  #vvm {
+    position: absolute; display: none; width: 20px; height: 20px;
+    border: 2px solid rgba(150,255,176,.9); border-radius: 50%;
+    box-shadow: 0 0 6px rgba(150,255,176,.5); pointer-events: none;
+  }
+  #vvm::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px;
+    margin: -1.5px; border-radius: 50%; background: rgba(150,255,176,.9);
+  }
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch #right { display: none; }            /* keyboard hints off on touch */
+  #touch, #touch * { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #joy {
+    position: absolute; left: 26px; bottom: 30px; width: 132px; height: 132px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(var(--ink), .30) 40%, rgba(var(--ink), .46));
+    border: 1px solid rgba(255,255,255,.42);
+  }
+  #joyKnob {
+    position: absolute; left: 50%; top: 50%; width: 56px; height: 56px;
+    margin: 0; transform: translate(-50%, -50%); border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, rgba(255,255,255,.92), rgba(205,220,235,.70)); box-shadow: 0 2px 10px rgba(0,0,0,.4);
+  }
+  #btns {
+    position: absolute; right: 14px; bottom: 16px;
+    display: flex; flex-wrap: wrap; flex-direction: row; gap: 7px;
+    width: 151px; justify-content: flex-end;
+  }
+  .tbtn {
+    width: 72px; box-sizing: border-box; padding: 10px 6px; text-align: center;
+    font: 600 11px/1 var(--f); letter-spacing: .04em; color: #fff;
+    border-radius: 12px; background: rgba(var(--ink), .46);
+    border: 1px solid rgba(255,255,255,.38);
+    text-shadow: 0 1px 3px rgba(0,0,0,.5);
+  }
+  .tbtn.pressed { background: rgba(255,220,150,.45); }
+  
+  /* loader: pure HTML/CSS, visible the instant the page parses */
+  #loader {
+    position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    background: linear-gradient(#1d2a44 0%, #58441c 70%, #8a5a20 100%);
+    font-family: var(--f); color: #fff;
+    transition: opacity .6s; pointer-events: none;
+  }
+  #loader.done { opacity: 0; }
+  #loadTitle { font-size: 52px; font-weight: 700; letter-spacing: .28em; text-shadow: 0 4px 24px rgba(0,0,0,.5); }
+  #loadSub { font-size: 13px; letter-spacing: .2em; opacity: .8; animation: loadPulse 1.6s ease-in-out infinite; }
+  @keyframes loadPulse { 0%, 100% { opacity: .45; } 50% { opacity: .95; } }
+  /* pause */
+  #pause {
+    position: absolute; inset: 0; display: none; z-index: 24;
+    align-items: center; justify-content: center;
+    background: rgba(8,16,28,.55); font-family: var(--f); color: #fff;
+  }
+  body.paused #pause { display: flex; }
+  #pauseCard { text-align: center; }
+  #pauseTitle { font-size: 34px; font-weight: 700; letter-spacing: .3em; margin-bottom: 18px; }
+  #pauseHint { margin-top: 14px; font-size: 12px; opacity: .65; letter-spacing: .08em; }
+  #btnPauseHud {
+    top: 14px; right: 14px; left: auto; cursor: pointer; pointer-events: auto;
+    font-size: 15px; padding: 6px 10px; border-radius: 8px;
+    background: rgba(12,22,36,.5); border: 1px solid rgba(255,255,255,.25);
+  }
+  body.dead #btnPauseHud, body.menu #btnPauseHud, body.paused #btnPauseHud { display: none; }
+  #menuMute {
+    margin-top: 12px; display: inline-block; cursor: pointer; font-size: 12px;
+    letter-spacing: .1em; opacity: .75; border: 1px solid rgba(255,255,255,.3);
+    border-radius: 8px; padding: 6px 14px;
+  }
+  .hud { text-shadow: 0 0 2px rgba(8,18,34,.85), 0 1px 5px rgba(8,18,34,.65), 0 0 14px rgba(8,18,34,.35) !important; }
+  @media (max-height: 480px) { #btnLaunch { bottom: 9%; padding: 11px 28px; } }
+  #sites { display: none; flex-direction: column; align-items: center; }
+  body.sites #sites { display: flex; }
+  body.sites #menuCards, body.sites #menuHint { display: none; }
+  #sitesTitle { font-size: 20px; font-weight: 700; letter-spacing: .14em; }
+  #sitesSub { font-size: 13px; opacity: .75; margin: 4px 0 18px; }
+  #siteCards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 0 16px; max-width: 980px; }
+  .siteCard { width: 176px; min-height: 150px; padding: 14px 12px; border-radius: 14px; border: 2px solid rgba(255,255,255,.18); background: rgba(12,22,36,.72); color: #fff; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .siteCard:hover, .siteCard:focus-visible { border-color: #9fdcf5; outline: none; }
+  .siteCard svg { width: 40px; height: 40px; fill: none; stroke: #9fdcf5; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .siteCard b { font-size: 14px; } .siteCard i { font-style: normal; font-size: 10.5px; letter-spacing: .14em; color: #ffd76a; }
+  .siteCard span { font-size: 11.5px; opacity: .8; line-height: 1.35; }
+  #sitesBack { margin-top: 16px; padding: 9px 18px; border-radius: 10px; border: 1px solid rgba(255,255,255,.3); background: none; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+  @media (max-height: 560px), (max-width: 640px) {
+    #siteCards { gap: 8px; } #sitesSub { margin-bottom: 8px; }
+    .siteCard { width: 150px; min-height: 0; padding: 9px 8px; } .siteCard svg { width: 28px; height: 28px; } .siteCard b { font-size: 12.5px; } .siteCard span { font-size: 10.5px; }
+    #sitesBack { margin-top: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="loader">
+  <div id="loadTitle">GLIDER</div>
+  <div id="loadSub">reading the wind&hellip;</div>
+</div>
+<script>
+  // pre-module safety net: if the engine fails to load, say so instead of hanging
+  window.addEventListener('error', function () {
+    if (window.__gliderBooted) return;
+    var s = document.getElementById('loadSub');
+    if (s) { s.textContent = 'failed to load — please refresh'; s.style.animation = 'none'; }
+  }, true);
+</script>
+<div class="hud" id="top"><b id="dist">0.00 km</b><div class="dim"><span id="time">0 s</span> aloft &nbsp;·&nbsp; <span id="mult">×1.0</span> &nbsp;·&nbsp; <span id="score">0</span> pts</div></div>
+<div class="hud" id="right">W/S pitch · A/D roll · C view<br>Shift tuck · R restart · P pause · T assist <b id="assistState">ON</b><div class="dim">hold a dive, then zoom-climb</div></div>
+<div class="hud" id="btnPauseHud">&#10074;&#10074;</div>
+<div id="pause">
+  <div id="pauseCard">
+    <div id="pauseTitle">PAUSED</div>
+    <div class="dbtn go" id="btnResume">RESUME</div>
+    <div class="dbtn" id="btnMute">SOUND ON</div>
+    <div id="pauseHint">P resumes · M for worlds</div>
+  </div>
+</div>
+<div class="hud" id="msg"></div>
+<div id="touch">
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="btns">
+    <div class="tbtn" id="btnTuck">TUCK</div>
+    <div class="tbtn" id="btnView">COCKPIT</div>
+    <div class="tbtn" id="btnAssist">ASSIST ON</div>
+    <div class="tbtn" id="btnRestart">RESTART</div>
+    <div class="tbtn" id="btnMaps">MAPS</div>
+  </div>
+</div>
+<div id="panel">
+  <svg id="dial" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="rgba(9,19,34,.62)" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/><g stroke="rgba(255,255,255,.8)" stroke-linecap="round"><path d="M75.2 74.3L80.2 79.2" stroke-width="1.7"/><path d="M68.4 83.2L70.4 86.7" stroke-width="0.8"/><path d="M57.3 84.2L58.7 91.1" stroke-width="1.7"/><path d="M46.7 87.9L46.3 91.8" stroke-width="0.8"/><path d="M36.9 82.5L34.3 88.9" stroke-width="1.7"/><path d="M26.1 79.5L23.6 82.6" stroke-width="0.8"/><path d="M21.0 69.6L15.2 73.5" stroke-width="1.7"/><path d="M13.7 61.1L9.8 62.3" stroke-width="0.8"/><path d="M15.0 50.0L8.0 50.0" stroke-width="1.7"/><path d="M13.7 38.9L9.8 37.7" stroke-width="0.8"/><path d="M21.0 30.4L15.2 26.5" stroke-width="1.7"/><path d="M26.1 20.5L23.6 17.4" stroke-width="0.8"/><path d="M36.9 17.5L34.3 11.1" stroke-width="1.7"/><path d="M46.7 12.1L46.3 8.2" stroke-width="0.8"/><path d="M57.3 15.8L58.7 8.9" stroke-width="1.7"/><path d="M68.4 16.8L70.4 13.3" stroke-width="0.8"/><path d="M75.2 25.7L80.2 20.8" stroke-width="1.7"/></g><text x="69.8" y="72.1">8</text><text x="39.7" y="78.5">4</text><text x="22.5" y="53.0">0</text><text x="39.7" y="27.5">4</text><text x="69.8" y="33.9">8</text>
+    <path id="vfill" fill="none" stroke-width="3.6" stroke-linecap="round"/><g id="vneedle"><path d="M10 50 44 47.6 44 52.4z" fill="#fff"/></g><circle cx="50" cy="50" r="15.5" fill="rgb(14,26,44)" stroke="rgba(255,255,255,.35)" stroke-width=".8"/><text id="vnum" x="50" y="54.8">0.0</text>
+    <g id="lmark"><path d="M50 -0.5 55.5 9 50 6.6 44.5 9z" fill="#ffd36b" stroke="rgba(9,19,34,.8)" stroke-width=".7"/></g></svg>
+  <div><span class="fig"><b id="spd">0</b><i>m/s</i></span><span class="fig"><b id="alt">0</b><i>m high</i></span>
+    <div class="way" id="liftbox"><svg viewBox="0 0 16 16" id="tarrow"><path d="M8 0.8 14 15 8 11.6 2 15z"/></svg><span id="tlabel">lift</span> <span id="tdist"></span></div>
+    <div class="way" id="windbox"><svg viewBox="0 0 16 16" id="warrow"><path d="M8 0.8 14 15 8 11.6 2 15z"/></svg>wind</div></div>
+</div>
+<div class="hud" id="coach"></div>
+<div class="hud" id="objective"></div>
+<div id="btnLaunch">LAUNCH</div>
+<div id="vvm"></div>
+<div class="hud" id="dailyTag">DAILY FLIGHT · <span id="dailyTagDate"></span></div>
+<div id="death">
+  <div id="deathCard">
+    <div id="deathTitle">FLIGHT OVER</div>
+    <div id="deathDist">0.00 km</div>
+    <div id="deathSub"></div>
+    <div id="deathBest"></div>
+    <div class="dbtn" id="btnShare">SHARE</div><div class="dbtn go" id="btnAgain">FLY AGAIN</div>
+    <div id="deathHint">R restarts · M for worlds</div>
+  </div>
+</div>
+<div id="preStart">
+  <div id="preTitle">DAILY FLIGHT</div>
+  <div id="preSub"><span id="preDate"></span> · same sky for everyone<br>tap or press any key to launch</div>
+</div>
+<div id="menu">
+  <div id="menuTitle">GLIDER</div>
+  <div id="menuSub">— choose your world —</div>
+  <div id="menuCards">
+    <div class="mapCard" id="mapSchool">
+      <div class="mapName">FLIGHT SCHOOL</div>
+      <div class="mapTag">glide &middot; turn &middot; lift &middot; land &middot; ~3 minutes</div>
+      <div class="mapStripe schoolStripe"></div>
+      <div class="mapBest" id="bestSchool">new pilot? start here</div>
+      <div class="mapGo">LEARN &#9656;</div>
+    </div>
+    <div class="mapCard" id="mapAlpine">
+      <div class="mapName">ALPINE VALLEY</div>
+      <div class="mapTag">high peaks · river thermals · ridge winds</div>
+      <div class="mapStripe alpineStripe"></div>
+      <div class="mapBest" id="bestAlpine">not yet flown</div>
+      <div class="mapGo">FLY &#9656;</div>
+    </div>
+    <div class="mapCard" id="mapCoastal">
+      <div class="mapName">COASTAL ARCHIPELAGO</div>
+      <div class="mapTag">sea cliffs · island hopping · lighthouses</div>
+      <div class="mapStripe coastStripe"></div>
+      <div class="mapBest" id="bestCoastal">not yet flown</div>
+      <div class="mapGo">FLY &#9656;</div>
+    </div>
+    <div class="mapCard" id="mapHighland">
+      <div class="mapName">HIGHLAND LOCHS</div>
+      <div class="mapTag">rivers, lochs &amp; sea · winch, tow &amp; catapult</div>
+      <div class="mapStripe highStripe"></div>
+      <div class="mapBest" id="bestHighland">not yet flown</div>
+      <div class="mapGo">LAUNCH &#9656;</div>
+    </div>
+    <div class="mapCard" id="mapDaily">
+      <div class="mapName">DAILY FLIGHT</div>
+      <div class="mapTag" id="dailyMeta">one seed per day · resets midnight UTC</div>
+      <div class="mapStripe dailyStripeDefault" id="dailyStripe"></div>
+      <div class="mapBest" id="bestDaily">not yet flown today</div>
+      <div class="mapGo">FLY &#9656;</div>
+    </div>
+  </div>
+  <div id="sites">
+    <div id="sitesTitle"></div><div id="sitesSub">where will you launch from?</div>
+    <div id="siteCards"></div>
+    <button id="sitesBack">&#8592; worlds</button>
+  </div>
+  <div id="menuHint">1 – 5 or tap a card &nbsp;·&nbsp; M in flight returns here</div>
+  <div id="menuMute">SOUND ON</div>
+</div>
+<script type="module">
+import * as THREE from "./three.module.min.js";
+
