@@ -7,8 +7,8 @@ function step(dt){
     if(p.fireCd>0)p.fireCd-=dt;
     if(p.flash>0)p.flash-=dt;
     if(p.respawn>0){
-      p.respawn-=dt;
-      if(p.respawn<=0){p.pos=V(p.sp.x,p.sp.z);p.vel=V(0,0);p.g.visible=true;}
+      p.respawn-=dt;if(p.ghost)ghostStep(p,dt);
+      if(p.respawn<=0){p.ghost=0;p.pos=V(p.sp.x,p.sp.z);p.vel=V(0,0);p.g.visible=true;}
       continue;
     }
     var ix=0,iz=0;
@@ -122,8 +122,8 @@ function step(dt){
     var pr=Math.hypot(p.pos.x,p.pos.z);
     if(p===ME()&&pr>26&&pr<=LOST&&!p.rope&&toastT<=0)toast('Drifting away! Harpoon the rock');
     if(pr>LOST){
-      release(p);p.respawn=LV.jobs?4:2.0;p.tum=p.weak=0;p.g.visible=false;if(LV.jobs)crewMates(p).forEach(function(q){say(q,'They\'re gone! Hold on till they\'re back',0.3);});
-      tellP(p,'Lost in space! Respawning',0,0);
+      release(p);if(LV.jobs)ghostStart(p,p===ME()||p.remote);else p.respawn=2.0;p.tum=p.weak=0;p.g.visible=false;if(LV.jobs)crewMates(p).forEach(function(q){say(q,'They\'re gone! Hold on till they\'re back',0.3);});
+      if(!p.ghost)tellP(p,'Lost in space! Respawning',0,0);
     }
   }
   if(!D.falling&&Math.hypot(D.pos.x,D.pos.z)>LOST){

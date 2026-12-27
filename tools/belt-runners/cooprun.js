@@ -1,0 +1,26 @@
+// two real pages through a relay: every button a friend can press, checked on both screens. node coopjobs.js
+const {start,BOTS,sleep}=require('./kit');let WS;for(const p of ['ws','/opt/npm-tools/node_modules/ws'])try{WS=require(p);break;}catch(e){}
+const rooms={};let mx=0,srv=new WS.WebSocketServer({port:0});srv.on('connection',(ws,q)=>{const R=rooms[q.url]=rooms[q.url]||new Set(),id=Math.random().toString(16).slice(2,10),cast=m=>R.forEach(o=>{if(o!==ws&&o.readyState===1)o.send(m);});R.add(ws);cast(JSON.stringify({t:'join',id}));ws.on('message',m=>{m=''+m;mx=Math.max(mx,m.length);if(m.length>600)return;cast('{"f":"'+id+'","d":'+m+'}');});ws.on('close',()=>{R.delete(ws);cast(JSON.stringify({t:'leave',id}));});});
+// (run version) price, votes, coin toss, ghosts and the clip, on two linked pages. node cooprun.js
+let bad=0;const ok=(n,v)=>{if(!v)bad++;console.log((v?'ok    ':'WRONG ')+n);};
+(async()=>{const k=await start(),r='relay=ws://localhost:'+srv.address().port+'/room/',o={w:260,h:480,live:true,touch:true,save:{unlocked:14,stars:[],tut:1}};
+const h=await k.open({...o,q:'?'+r+'&menu'});await h.d('hostRoom(2);1');const code=await h.d('NET.code');await sleep(500);const c=await k.open({...o,q:'?'+r+'&join='+code});await c.d("$('lbJoinGo').click();1");await c.waitForFunction(()=>__dbg('NET.joined'));
+for(const p of [h,c])await p.d('GOV.lvl=-999;1');
+const both=async e=>[await h.d(e),await c.d(e)],same=async(n,e,t)=>{const j=await both(e);ok(n+' | '+j[0]+(j[0]===j[1]?'':' <> '+j[1]),j[0]===j[1]&&(!t||t(j[0])));};
+const quiet="LV.inc=0;incT=1e9;LV.shower=null;LV.foes=[];1",win=async()=>{await h.d("D.lock=false;D.pop=false;D.pos=V(SH.x,SH.z+0.3);1");await sleep(900);};
+await h.d("$('lbStart').click();1");await sleep(1200);await h.d(quiet);await same('run starts on the same rock',"RUN.on+' '+LV.n+' '+LV.val+' '+LV.sec",v=>/^true/.test(v));
+await h.d("D.lock=false;D.pop=false;SEAM.forEach(function(q){q.pr=1});D.pos=V(0,-11);D.vel=V(0,0);1");await sleep(500);await h.d("gemHurt('Test bump');1");await sleep(400);await same('a knock takes money off, on both',"$('gemHp').textContent",v=>v!=='£6,000');
+await win();await same('screen between rocks',"RUN.view+' '+$('runT').textContent+' '+$('runBig').textContent+' '+$('runNext').textContent",v=>/^pick/.test(v));
+await c.d("$('runMore').click();1");await sleep(300);ok('host sees the friend\'s vote: '+await h.d("$('runVotes').textContent"),/Friend: one more/.test(await h.d("$('runVotes').textContent")));ok('still waiting for the host',(await h.d('RUN.view'))==='pick');
+await h.d("$('runMore').click();1");await sleep(1600);await h.d(quiet);await same('agreed: next rock',"state+' '+RUN.n+' '+LV.n+' '+RUN.hold+' '+players.map(function(p){return p.job}).join('')",v=>/^play 1/.test(v));
+await h.d("players[1].pos=V(0,-41);players[1].vel=V(0,-3);1");await sleep(500);await same('friend becomes a ghost',"!!players[1].ghost+' '+GH[1].visible",v=>v==='true true');ok('button says '+await c.d("$('actT').textContent"),(await c.d("$('actT').textContent"))==='BOO!');
+await h.d("var e=inc[0];e.r=1.2;e.mass=5;e.x=players[1].pos.x+3;e.z=players[1].pos.z;e.y=6;e.vx=e.vz=0;e.vy=-0.3;e.frag=false;e.imm=0;e.age=0;showInc(e);1");await sleep(900);await c.d("act('b');1");await sleep(500);ok('BOO blows the rock away: '+await h.d('inc[0].vx.toFixed(1)'),(await h.d('inc[0].vx'))>5);
+await h.d("inc[0].on=false;inc[0].m.visible=false;players[1].respawn=0.2;1");await sleep(700);await same('back from the dead',"!!players[1].ghost+' '+(players[1].respawn>0)",v=>v==='false false');
+await sleep(7500);await h.d("players[0].pos=V(0,9);knock(players[0],0,1,11);1");await sleep(9000);console.log('   client',await c.d("JSON.stringify([CLIP.has,CLIP.pri,CLIP.due>0,CLIP.rec.map(function(o){return o&&[o.r.state,Math.round(performance.now()-o.t0),o.keep]}),!!CLIP.cv,GOV.lvl,state,RUN.on])"));j=await both("CLIP.dead+' '+CLIP.type+' '+(CLIP.blob?Math.round(CLIP.blob.size/1024)+' KB':'none')");ok('clip caught on both '+j,/KB/.test(j[0])&&/KB/.test(j[1]));
+await win();await h.d("$('runBank').click();1");await c.d("$('runMore').click();1");await sleep(500);ok('coin toss: '+await c.d("$('runVotes').textContent"),/coin/.test(await c.d("$('runVotes').textContent")));await sleep(3200);const s=await both("RUN.view+state+RUN.n");ok('both follow the coin: '+s,s[0]===s[1]&&!/wait/.test(s[0]));
+if(await h.d("state")==='play'){await h.d(quiet);await win();await c.d("$('runBank').click();1");await h.d("$('runBank').click();1");await sleep(900);}
+await same('banked',"$('runT').textContent+' '+$('runBig').textContent+' '+RUN.cr",v=>/^Banked/.test(v));ok('clip offered '+await both("!$('runClip').hidden"),await c.d("!$('runClip').hidden"));
+await h.d("$('runGo').click();1");await sleep(1200);await h.d(quiet);await same('host starts a new run',"state+RUN.n+RUN.hold+LV.n",v=>/^play00/.test(v));
+await h.d("RUN.hold=5000;D.lock=false;D.pop=false;D.pos=V(0,-14);RUN.val=700;gemHurt('Smash');1");await sleep(700);await same('smashed: the hold goes too',"RUN.view+' '+$('runT').textContent+' '+$('runS').textContent",v=>/^bust/.test(v));
+await h.d("playLevel(2);1");await sleep(900);await same('levels still work after a run',"RUN.on+state+LV.n");
+console.log('largest message',mx,'of 600 | errors',k.errs.length,'| wrong',bad);await k.close();srv.close();process.exit();})();var j;

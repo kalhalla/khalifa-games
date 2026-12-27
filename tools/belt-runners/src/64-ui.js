@@ -36,6 +36,7 @@ function uiHide(){uiStop();uiShow('');}
 function uiGoBack(){
   var b=UIV.back;
   if(UIV.cur==='vMap'&&NET.role==='host'&&b==='lbHost'){showLobby('lbHost');return;}
+  if(UIV.cur==='vShop'&&b==='vRun'){uiShow('vRun');return;}
   if(UIV.cur==='vShop'&&b==='vRes'&&lastR){uiShow('vRes');uiStarsNow(lastR);$('rCr').textContent=SAVE.cr;uiOffer();return;}
   if(UIV.cur==='vPause'){setPause(false);return;}
   uiHome();
@@ -47,7 +48,7 @@ function uiReady(){var n=0;UPG.forEach(function(u){var c=upCost(u.id);if(c&&c<=S
 function uiHomeFill(){
   var i=uiNextLv(),n=0,k=uiReady(),all=SAVE.unlocked>=LEVELS.length,st=dailyStreak(),db=dailyBest();
   SAVE.stars.forEach(function(s){n+=s|0;});
-  $('hPlayT').innerHTML=(all&&n>=LEVELS.length*3?'Play again':all?'Go for three stars':SAVE.unlocked?'Continue':'Play')+'<small>Level '+(i+1)+': '+uiEsc(LEVELS[i].n)+'</small>';
+  $('hPlayT').innerHTML='Start a run<small>'+(SAVE.run?'Your best: '+gbp(SAVE.run.v):'How long will you push your luck?')+'</small>';
   $('hMapS').textContent=n+' of '+LEVELS.length*3+' stars';
   $('hShopS').textContent=k?(k===1?'1 upgrade':k+' upgrades')+' ready':SAVE.cr+' credits';$('hShop').classList.toggle('hot',k>0);
   $('hDay').disabled=SAVE.unlocked<1;$('hDay').hidden=!!JOBTEST;
@@ -117,14 +118,14 @@ function uiDaily(){
   uiShow('vDay');
 }
 function uiHostBtns(){
-  var i=uiNextLv();$('lbStart').innerHTML='<span>Start<small>Level '+(i+1)+': '+uiEsc(LEVELS[i].n)+'</small></span>'+uiIcon('play');
+  $('lbStart').innerHTML='<span>Start a run<small>Everyone shares the haul</small></span>'+uiIcon('play');
   $('lbDaily').hidden=$('lbDailyRow').hidden=!!JOBTEST||SAVE.unlocked<1;$('lbDaily').textContent='Daily contract: '+genDaily(dayKey(0)).n;
 }
 
 /* ---- pause ---- */
 function uiPause(on){
   if(!on){uiHide();return;}
-  $('pauseS').textContent=(DAILY.on?'Daily contract: ':'Level '+(playLv+1)+': ')+LV.n;uiSound();uiShow('vPause');
+  $('pauseS').textContent=(RUN.on?'Asteroid '+(RUN.n+1)+': ':DAILY.on?'Daily contract: ':'Level '+(playLv+1)+': ')+LV.n;$('pRetry').textContent=RUN.on?'New run':'Restart';uiSound();uiShow('vPause');
 }
 
 /* ---- result ---- */
@@ -195,7 +196,7 @@ function uiResult(R){
 /* ---- wiring ---- */
 function uiInit(){
   SND.musicOff=!!(SAVE.set&&SAVE.set.musicOff);
-  $('hPlay').onclick=function(){NET.role='solo';playLevel(uiNextLv());};
+  runInit();$('hPlay').onclick=function(){NET.role='solo';startRun();};
   $('hMap').onclick=uiMap;$('hShop').onclick=function(){uiShop();};$('hDay').onclick=uiDaily;$('hCrew').onclick=function(){uiShow('vCrew');};
   $('hSnd').onclick=$('pSnd').onclick=function(){$('snd').click();uiSound();};$('pMus').onclick=uiMusic;
   $('hShare').onclick=shareGame;
@@ -246,7 +247,7 @@ function uiTick(dt){
   else if(UIV.vo){UIV.vo=false;UIV.ox=UIV.oy=0;cam.clearViewOffset();}
   if(state!=='play')return;
   var left=LV.limit>0?Math.max(0,Math.ceil(LV.limit-t)):-1,i,st=$('hudStars').children,bar=$('hudBar'),n,crew=$('hudCrew').children,p,m=ME();
-  uiSet('hudSec',left<0?'':''+left);uiSet('hudLv',left<0?(DAILY.on?'Daily':'Level '+(playLv+1)):'s');
+  uiSet('hudSec',left<0?'':''+left);uiSet('hudLv',left<0?(RUN.on?'Rock '+(RUN.n+1):DAILY.on?'Daily':'Level '+(playLv+1)):'s');
   uiFlag($('hudClock'),'urg','urgent',left>=0&&left<15);
   uiFlag(st[2],'s3','off',t>LV.par);uiFlag(st[1],'s2','off',t>Math.round(LV.par*1.8));
   uiFlag($('hudTask'),'haul','haul',!D.lock);

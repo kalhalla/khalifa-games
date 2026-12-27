@@ -6,7 +6,7 @@ function readSave(raw){try{
   var o={unlocked:int(sv.unlocked,0,LEVELS.length),stars:[],best:[],cr:int(sv.cr,0,9999999),up:{}},i;
   for(i=0;i<LEVELS.length;i++){o.stars.push(int(sv.stars[i],0,3));o.best.push(sv.best&&+sv.best[i]>0?+sv.best[i]:0);}
   UPG.forEach(function(u){o.up[u.id]=int(sv.up&&sv.up[u.id],0,u.cost.length);});
-  if(sv.day&&typeof sv.day.k==='number'&&sv.day.best>0)o.day=sv.day;if(sv.tut)o.tut=1;if(sv.set)o.set=sv.set;
+  if(sv.day&&typeof sv.day.k==='number'&&sv.day.best>0)o.day=sv.day;if(sv.tut)o.tut=1;if(sv.run&&+sv.run.v>0)o.run={v:int(sv.run.v,0,1e9),n:int(sv.run.n,0,9999)};if(sv.set)o.set=sv.set;
   SAVE=o;
 }catch(_){}}
 /* ---------- upgrades: bought with credits, kept for good. Each person uses their own; the crew upgrade is the host's ---------- */

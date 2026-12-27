@@ -44,9 +44,9 @@ function jobReset(){
   var i,p,a;JB.am=AMMAX;JB.cd=0;JB.pop=true;JB.shT=LV.shower?LV.shower[0]:0;JB.shN=0;JB.shG=0;JB.hurtT=-9;JB.site=0;JB.gold=0;JB.pv=V(0,0);JB.blew=[];JB.ft=(LV.foes||[]).map(function(c){return c.t;});JB.told={};
   D.hp=LV.hp||0;
   for(i=0;i<EN.length;i++)killFoe(EN[i]);
-  for(i=0;i<players.length;i++){p=players[i];p.heat=p.jam=p.tum=p.weak=p.sw=0;p.spot=false;p.bc=1.5;p.bt=0;p.nx0=0;
+  for(i=0;i<players.length;i++){p=players[i];p.heat=p.jam=p.tum=p.weak=p.sw=0;p.ghost=p.off=0;p.spot=false;p.bc=1.5;p.bt=0;p.nx0=0;
     /* the first job alternates from level to level, so nobody is always the Gunner */
-    p.job=!LV.jobs?'':(i===2?'d':((i+(NET.role==='solo'?0:playLv))%2?'g':'d'));}
+    p.job=!LV.jobs?'':(i===2?'d':((i+(NET.role==='solo'?0:(RUN.on?RUN.n:playLv)))%2?'g':'d'));}
   a=LV.alt;altM.visible=!!a;
   if(a){JB.ax=(RR+a.r*0.3)*Math.sin(a.a);JB.az=-(RR+a.r*0.3)*Math.cos(a.a);JB.ar=a.r;altSync();}
   (LV.mines||[]).forEach(function(m){var e=spawnFoe(2);if(e){e.x=m[0];e.z=m[1];}});
@@ -57,7 +57,7 @@ function altSync(){var s=JB.ar/1.7;altM.scale.set(s,s*1.25,s);altM.position.set(
 /* the crew freed the other stone: from here on that one is "the diamond" */
 function takeSite(s){
   if(s!==1||JB.site===1||!LV.alt)return;JB.site=1;
-  var x=D.pos.x,z=D.pos.z,r=D.r;D.pos=V(JB.ax,JB.az);D.r=JB.ar;D.nat=0;LV.m=LV.alt.m;weigh();JB.ax=x;JB.az=z;JB.ar=r;altSync();
+  var x=D.pos.x,z=D.pos.z,r=D.r;D.pos=V(JB.ax,JB.az);D.r=JB.ar;D.nat=0;LV.m=LV.alt.m;if(RUN.on)RUN.val=RUN.val0=LV.alt.val;weigh();JB.ax=x;JB.az=z;JB.ar=r;altSync();
   var q=D.r/1.7;D.mesh.scale.set(q,q*1.25,q);
 }
 function jobBonus(){return (JB.gold?60:0)+(JB.site&&LV.alt?LV.alt.pay:0);}
@@ -137,7 +137,8 @@ function blast(x,z,R,sp){
 }
 
 /* ---------- the diamond can crack ---------- */
-function gemHurt(txt){
+function gemHurt(txt,dv){
+  if(RUN.on){runHurt(txt,dv||3);return;}
   if(!LV.hp||D.lock||D.cap||D.falling||t-JB.hurtT<1.1||state!=='play')return;
   JB.hurtT=t;D.hp--;doFx(9,D.pos.x,1.2,D.pos.z);
   if(D.hp<=0){finish(false,'The diamond smashed to pieces. '+(LV.glass?'It cannot take hard knocks: brake before you reach the hull.':'The short cut is quick, but one bad swing is all it takes.'));return;}
@@ -149,7 +150,7 @@ function killFoe(e){e.on=false;e.g.visible=false;e.ln.visible=false;e.fuse=0;}
 function spawnFoe(k){
   var e=null,i;for(i=0;i<EN.length;i++)if(!EN[i].on){e=EN[i];break;}if(!e)return null;
   var a=rnd()*6.283,R=33;if(k===1){a=Math.atan2(D.pos.x,-D.pos.z)+(rnd()<0.5?-1:1)*(0.9+rnd()*0.7);}
-  e.on=true;e.k=k;e.x=R*Math.sin(a);e.z=-R*Math.cos(a);e.vx=e.vz=0;e.st=0;e.ti=-1;e.age=0;e.hp=k===1?3:1;e.fuse=0;e.hit=0;showFoe(e);
+  e.on=true;e.k=k;e.x=R*Math.sin(a);e.z=-R*Math.cos(a);e.vx=e.vz=0;e.st=0;e.ti=-1;e.age=0;e.hp=k===1?3:1;e.fuse=0;e.hit=0;e.wait=0;showFoe(e);
   if(k<2)sfx('warn',e.x,e.z);
   var key='f'+k;if(k<2&&!JB.told[key]&&state==='play'){JB.told[key]=1;var g=gunner(),d=digger();
     say(g,k?'Claim jumpers! Shoot them off the diamond':'Space leech! Shoot it before it grabs someone',0.2);say(d,k?'Claim jumpers! They want your diamond':'Space leech coming. Stay near your Gunner',0.2);}
@@ -176,6 +177,7 @@ function foeStep(dt){
         r=Math.hypot(p.pos.x,p.pos.z)||1;e.x=p.pos.x+p.pos.x/r*0.9;e.z=p.pos.z+p.pos.z/r*0.9;e.vx=p.vel.x;e.vz=p.vel.z;
         hzPush(p,p.pos.x/r,p.pos.z/r,9.5,6,dt);continue;
       }
+      if(e.wait>0){e.wait-=dt;e.vx*=Math.exp(-0.8*dt);e.vz*=Math.exp(-0.8*dt);e.x+=e.vx*dt;e.z+=e.vz*dt;continue;}
       p=players[e.ti];if(!p||p.respawn>0||jobOff(p)){e.ti=rnd()<0.6?players.indexOf(digger()):players.indexOf(gunner());continue;}
       dx=p.pos.x-e.x;dz=p.pos.z-e.z;d=Math.hypot(dx,dz)||1;
       e.vx+=(dx/d*6.2-e.vx)*Math.min(1,1.6*dt);e.vz+=(dz/d*6.2-e.vz)*Math.min(1,1.6*dt);
@@ -216,6 +218,7 @@ function bestThreat(p){
 }
 /* the one big button does the sensible thing */
 function autoAct(p){
+  if(p.ghost&&p.respawn>0){boo(p);return;}
   if(p.respawn>0||p.tum>0)return;
   var m=crewMates(p),i,b;for(i=0;i<m.length;i++)if(inTrouble(m[i])&&!(p.rope&&p.rope.type==='p')&&Math.hypot(m[i].pos.x-p.pos.x,m[i].pos.z-p.pos.z)<36){rescue(p,m[i]);return;}
   if(p.weak>0)return;
@@ -250,7 +253,7 @@ function jobStep(dt){
   if(!LV.jobs)return;var i,p,work=false;
   if(JB.cd>0)JB.cd-=dt;
   for(i=0;i<players.length;i++){p=players[i];
-    if(jobOff(p)){p.respawn=9;p.g.visible=false;release(p);continue;}else if(p.respawn>5)p.respawn=0.1;
+    if(jobOff(p)){p.off=1;p.respawn=9;p.g.visible=false;release(p);continue;}else if(p.off){p.off=0;p.respawn=0.1;}
     if(p.jam>0){p.jam-=dt;if(p.jam<=0){p.heat=0;say(p,'Drill\'s cool again');}}
     else if(p.drill<0)p.heat=Math.max(0,p.heat-dt*0.22);
     if(p.drill>=0||(p.rope&&p.rope.type==='d'))work=true;
@@ -259,7 +262,7 @@ function jobStep(dt){
   if(LV.alt&&hzLive()&&!D.pop)collideStatic(D,JB.ax,JB.az,JB.ar,0.2);
   JB.am=Math.min(AMMAX,JB.am+dt*(work?0.62:0.16));
   foeStep(dt);if(state!=='play')return;
-  if(LV.hp){if(!D.lock&&!JB.pop&&!D.falling&&!D.cap){var dv=Math.hypot(D.vel.x-JB.pv.x,D.vel.z-JB.pv.z);if(dv>LV.hard)gemHurt();}
+  if(LV.hp){if(!D.lock&&!JB.pop&&!D.falling&&!D.cap){var dv=Math.hypot(D.vel.x-JB.pv.x,D.vel.z-JB.pv.z);if(dv>LV.hard)gemHurt('',dv);if(state!=='play')return;}
     JB.pop=D.lock||D.pop;JB.pv.x=D.vel.x;JB.pv.z=D.vel.z;}
 }
 /* heat and accuracy: called while the drill is biting. Returns how fast it cuts. */
@@ -310,12 +313,12 @@ function jobSend(now){
   if(!LV.jobs||now-jobNetT<100)return;jobNetT=now;
   var f=[],i,e,b=0,s=0;for(i=0;i<EN.length;i++){e=EN[i];if(e.on)f.push([i,e.k,r2(e.x),r2(e.z),e.st,e.hp,e.ti]);}
   for(i=0;i<3;i++){if(players[i].jam>0)b|=1<<i;if(players[i].sw>0)s|=1<<i;if(players[i].spot)b|=8<<i;}
-  send({t:'e',j:players.map(function(p){return p.job;}).join(''),a:Math.round(JB.am*10),h:players.map(function(p){return Math.round((p.heat||0)*100);}),b:b,s:s,c:JB.cd>0?1:0,p:D.hp,g:JB.gold,f:f});
+  send({t:'e',j:players.map(function(p){return p.job;}).join(''),a:Math.round(JB.am*10),h:players.map(function(p){return Math.round((p.heat||0)*100);}),b:b,s:s,c:JB.cd>0?1:0,p:RUN.on?RUN.val:D.hp,g:JB.gold,f:f});
 }
 function jobRecv(d){
   if(!LV.jobs||state!=='play')return;var i,e,q,now=performance.now(),j=String(d.j||'');
   for(i=0;i<3;i++){var p=players[i];if(j[i]==='d'||j[i]==='g')p.job=j[i];p.heat=num(d.h&&d.h[i],0,100)/100;p.jam=(d.b>>i)&1;p.spot=!!((d.b>>(i+3))&1);p.sw=(d.s>>i)&1;}
-  JB.am=num(d.a,0,100)/10;JB.cd=num(d.c,0,9);D.hp=num(d.p,0,9)|0;JB.gold=num(d.g,0,1);
+  JB.am=num(d.a,0,100)/10;JB.cd=num(d.c,0,9);if(RUN.on)RUN.val=num(d.p,0,1e8);else D.hp=num(d.p,0,9)|0;JB.gold=num(d.g,0,1);
   if(Array.isArray(d.f))for(i=0;i<d.f.length&&i<EN.length;i++){q=d.f[i];if(!Array.isArray(q))continue;e=EN[q[0]|0];if(!e)continue;var was=e.on&&e.k===(q[1]|0);
     e.on=true;e.k=num(q[1],0,2)|0;e.nx=num(q[2],-90,90);e.nz=num(q[3],-90,90);if(!was){e.x=e.nx;e.z=e.nz;showFoe(e);}e.st=num(q[4],0,2)|0;if(num(q[5],0,9)<e.hp)e.hit=1;e.hp=num(q[5],0,9);e.ti=num(q[6],-1,2)|0;e.seen=now;}
 }
@@ -327,6 +330,7 @@ function jobScr(x,y,z){jobV.set(x,y,z);W.localToWorld(jobV);jobV.project(cam);re
 /* what did that tap land on? Generous for small, fast things. Returns true if it was dealt with. */
 function jobTap(x,y){
   if(!LV.jobs)return false;W.updateMatrixWorld(true);cam.updateMatrixWorld(true);
+  if(ME().ghost){act('b');return true;}
   var me=ME(),best=null,bd=1e9,i,s,d,pick=function(px,k,j,lim){if(!px)return;d=Math.hypot(px[0]-x,px[1]-y);if(d<lim&&d<bd){bd=d;best=[k,j];}};
   crewMates(me).forEach(function(q){if(inTrouble(q))pick(jobScr(q.pos.x,1,q.pos.z),'p',players.indexOf(q),90);});if(best){act('p',best[1]);return true;}
   if(me.weak>0||me.tum>0){toast('Your line is jammed! Steer for the rock');return true;}
@@ -352,6 +356,9 @@ function jobSync(dt){
     var m=e.ms[e.k];if(e.k===2){m.rotation.y+=dt*0.7;e.ring.material.opacity=0.35+0.3*Math.sin(camClock*5+i);}
     else{var fx=e.k===1?D.pos.x:(players[e.ti]?players[e.ti].pos.x:0),fz=e.k===1?D.pos.z:(players[e.ti]?players[e.ti].pos.z:0);m.rotation.y=Math.atan2(fx-e.x,fz-e.z);if(e.k===0)m.rotation.x=0.15*Math.sin(camClock*7+i);}
     e.ln.visible=e.k===1&&e.st===1;if(e.ln.visible){var a=e.ln.geometry.attributes.position.array;a[0]=e.x;a[1]=1;a[2]=e.z;a[3]=D.pos.x;a[4]=1;a[5]=D.pos.z;e.ln.geometry.attributes.position.needsUpdate=true;}}
+  ghostSync();
+  /* the moments worth keeping: somebody has just been launched */
+  for(i=0;i<players.length;i++){var tq=players[i].tum>0;if(tq&&!players[i].was&&state==='play')clipMark(players[i]===ME()?3:2,'KNOCKED INTO SPACE');players[i].was=tq;}
   for(i=0;i<players.length;i++)if(players[i].tum>0&&!CALM)players[i].g.rotation.set(camClock*7+i,camClock*5,camClock*6);
   if(altM.visible)altM.rotation.y+=0;
   setCls('acts','on',on&&!PAUSED);if(!on)return;
@@ -359,12 +366,14 @@ function jobSync(dt){
   var hu=Math.max(0,1-(camClock-(JB.flash||-9))*1.6);if(wlGem.edge)wlGem.edge.material.opacity=0.16+0.84*hu;
   var g=me.job==='g',tr=false;crewMates(me).forEach(function(q){if(inTrouble(q)&&Math.hypot(q.pos.x-me.pos.x,q.pos.z-me.pos.z)<36)tr=true;});if(me.rope&&me.rope.type==='p')tr=false;
   var down=me.respawn>0||me.tum>0||me.weak>0,hk=me.rope&&me.rope.type==='d';
-  setTxt('actT',down?'HELP!':tr?'CATCH':g?'FIRE':hk?'LET GO':me.jam>0?'JAMMED':D.lock?'LINE':'HOOK');
-  setTxt('actS',g?Math.floor(JB.am)+' shots':D.lock?'heat '+Math.round((me.heat||0)*100)+'%':'');setTxt('jobN',g?'GUNNER':'DIGGER');
-  setCls('actB','hot',tr&&!down);setCls('actB','gun',g);setCls('actB','bad',down||(g?JB.am<1:me.jam>0));
+  var gh=me.ghost&&me.respawn>0;if(gh)down=false;
+  setTxt('actT',gh?'BOO!':down?'HELP!':tr?'CATCH':g?'FIRE':hk?'LET GO':me.jam>0?'JAMMED':D.lock?'LINE':'HOOK');
+  setTxt('actS',gh?'back in a bit':g?Math.floor(JB.am)+' shots':D.lock?'heat '+Math.round((me.heat||0)*100)+'%':'');setTxt('jobN',gh?'GHOST':g?'GUNNER':'DIGGER');
+  setCls('actB','hot',tr&&!down);setCls('actB','gun',g);setCls('actB','bad',!gh&&down||!gh&&(g?JB.am<1:me.jam>0));
   var v=g?JB.am/AMMAX:(me.jam>0?1:me.heat||0);v=Math.round(v*50)*2;if(jobSeen.v!==v){jobSeen.v=v;$('actB').style.setProperty('--v',v);}
   var ask=crewMates(me).some(function(q){return q.sw>0;});setCls('swapB','hot',ask);setCls('swapB','bad',JB.cd>0);setTxt('swapT',me.sw>0?'ASKED':'SWAP');
-  var hp='';if(LV.hp)for(i=0;i<LV.hp;i++)hp+=i<D.hp?'\u25C6':'\u25C7';setTxt('gemHp',hp);
+  if(RUN.on){runSync();}else{setTxt('aboard','');
+  var hp='';if(LV.hp)for(i=0;i<LV.hp;i++)hp+=i<D.hp?'\u25C6':'\u25C7';setTxt('gemHp',hp);}
   if((actHold||K.Space)&&g&&!down){actT-=dt;if(actT<=0){actT=0.24;act('b');}}
 }
 (function(){
@@ -379,7 +388,7 @@ function jobLine(m){
   var q=coachTouch,mate=crewMates(m).some(inTrouble);
   if(m.tum>0)return 'Knocked into space! Your partner can catch you';
   if(m.weak>0)return 'Your jets are spluttering. Steer back to the rock!';
-  if(m.respawn>0)return 'Gone! Back in a moment';
+  if(m.respawn>0)return m.ghost?'You\'re a ghost! Fly about and press BOO to scare rocks away':'Gone! Back in a moment';
   if(mate)return (q?'Press':'Press Space or')+' CATCH to throw them a line!';
   if(D.cap||D.falling)return '';
   if(m.job==='g'){

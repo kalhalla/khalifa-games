@@ -29,12 +29,12 @@ function lobbyInit(){
   $('mTrio').onclick=function(){hostRoom(3);};
   $('lbShare').onclick=shareGame;
   $('lbLink').onclick=function(){this.select();};
-  $('lbStart').onclick=function(){playLevel(uiNextLv());};
+  $('lbStart').onclick=startRun;
   $('lbDaily').onclick=function(){playDaily();};
   $('lbPick').onclick=function(){uiMap();};
   $('lbBack').onclick=function(){uiLeaveCrew();goHome();};
   $('lbLeave').onclick=function(){uiLeaveCrew();goHome();};
-  $('lbJoinSolo').onclick=function(){uiLeaveCrew();playLevel(uiNextLv());};
+  $('lbJoinSolo').onclick=function(){uiLeaveCrew();startRun();};
   $('lbJoinGo').onclick=function(){
     netClose();
     NET.role='client';NET.code=joinCode;NET.tag=code5()+code5();NET.joined=false;

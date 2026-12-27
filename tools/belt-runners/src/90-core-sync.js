@@ -134,7 +134,7 @@ function sync(dt){
   fovK+=((Math.min(1,hsp/9)*9*(state==='play'?1:0)+shake*5+(swoopT>0?10:0))-fovK)*Math.min(1,6*dt);
   var home=state==='menu'?1:0;homeK+=(home-homeK)*Math.min(1,4*dt);if(homeK>0.01){var vw=window.innerWidth,vh=window.innerHeight,ls=vw>vh;cam.setViewOffset(vw,vh,ls?-vw*0.17*homeK:0,ls?0:vh*0.20*homeK,vw,vh);}else if(cam.view&&cam.view.enabled)cam.clearViewOffset();
   cam.fov=camBaseFov+fovK;cam.updateProjectionMatrix();
-  meMark.visible=state==='play'&&ME().respawn<=0;meMark.position.set(h.x,(ME().hy||0)+2.75+0.12*Math.sin(camClock*4),h.z);W.localToWorld(meMark.position);meMark.quaternion.copy(cam.quaternion);meMark.scale.setScalar(Math.max(0.35,cam.position.distanceTo(meMark.position)/26));meMark.material.color.setHex(ME().color);
+  meMark.visible=state==='play'&&(ME().respawn<=0||!!ME().ghost);meMark.position.set(h.x,(ME().hy||0)+2.75+0.12*Math.sin(camClock*4),h.z);W.localToWorld(meMark.position);meMark.quaternion.copy(cam.quaternion);meMark.scale.setScalar(Math.max(0.35,cam.position.distanceTo(meMark.position)/26));meMark.material.color.setHex(ME().color);
   /* key light always comes across the picture from one side, so every shape has a lit face and a dark one */
   var sa=camYaw*0.5+0.35*Math.sin(camClock*0.07)-0.25;
   sun.position.set(tgtW.x+Math.cos(sa)*26,tgtW.y+17,tgtW.z+Math.sin(sa)*-26+8);sun.target.position.copy(tgtW);
@@ -178,7 +178,7 @@ function govern(now){
   var d=now-GOV.last;GOV.last=now;
   if(state!=='play'||d>250||d<=0){GOV.t=GOV.n=0;return;}
   GOV.t+=d;GOV.n++;if(GOV.t<2000)return;
-  var ms=GOV.t/GOV.n;GOV.t=GOV.n=0;
+  var ms=GOV.ms=GOV.t/GOV.n;GOV.t=GOV.n=0;
   if(ms<22||GOV.lvl>=3)return;
   GOV.lvl++;var pr=Math.min(window.devicePixelRatio||1,DPRCAP);
   if(GOV.lvl<3){renderer.setPixelRatio(Math.min(pr,GOV.lvl===1?1.5:1.1));resize();}
@@ -196,7 +196,7 @@ function frame(now){
     if(NET.role==='host')hostTick(now);
   }
   sync(dt);sndFrame(dt);coachTick(dt);
-  draw();
+  draw();clipFrame(now);
 }
 if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.__dbg=function(c){return eval(c);};
 /* start: a new player lands straight in level 1; everyone else gets the home screen */
@@ -204,7 +204,7 @@ setupLevel();camT.x=0;camT.z=-6;
 function boot(){
   if(joinCode){showLobby('lbJoin');if(CG.on&&CG.room)$('lbJoinGo').click();return;}
   if(CG.on&&CG.inst){hostRoom(3);return;}
-  if(!JOBTEST&&!SAVE.tut&&SAVE.unlocked===0&&!/[?&]menu\b/.test(location.search)){NET.role='solo';playLevel(0);return;}
+  if(!JOBTEST&&!SAVE.tut&&SAVE.unlocked===0&&!/[?&]menu\b/.test(location.search)){NET.role='solo';startRun();return;}
   lv=Math.min(SAVE.unlocked,LEVELS.length-1);setupLevel();goHome();
 }
 cgInit(function(){

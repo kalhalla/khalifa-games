@@ -7,7 +7,7 @@ var CREWT=[0,0,3,6];
 function people(){var n=1;for(var i=1;i<players.length;i++)if(players[i].remote)n++;return n;}
 function weigh(){D.m=LV.m+(LV.jobs?(people()>2?7:0):CREWT[people()]);}
 function setupLevel(){
-  LV=Object.assign({},DAILY.on?DAILY.lv:LEVELS[lv]);if(LV.limit>0&&!LV.jobs)LV.limit+=12*(people()-1); /* heavier stones, so more time per extra person */playLv=lv;TIER=LV.tier||0;applySector(LV.sec||0);
+  LV=Object.assign({},RUN.on?runRock(RUN.seed,RUN.n):DAILY.on?DAILY.lv:LEVELS[lv]);if(LV.limit>0&&!LV.jobs)LV.limit+=12*(people()-1); /* heavier stones, so more time per extra person */playLv=lv;TIER=LV.tier||0;applySector(LV.sec||0);
   D.r=LV.r;weigh();D.pos=V(0,-(RR+D.r*0.3));D.vel=V(0,0);D.ang=0.4;D.av=0;D.lock=true;D.pop=false;setSeams();buildCrust();rock.rotation.set(0,rock.rotation.y%6.2832,0);D.fall=0;D.falling=false;D.cap=false;D.winch=false;D.freeT=0;
   var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
   SH.hx=0;SH.hz=-LV.sd;SH.x=0;SH.z=-LV.sd;SH.vx=SH.vz=SH.ang=SH.av=0;SH.nat=0;buildShip();shipG.position.set(0,0,SH.z);
@@ -16,12 +16,12 @@ function setupLevel(){
   incT=LV.inc>0?LV.inc*0.9:1e9;
 }
 /* what the menus may call */
-function playLevel(i){DAILY.on=false;lv=int(i,0,LEVELS.length-1);reset();}
-function playDaily(){DAILY.on=true;DAILY.lv=genDaily(dayKey(0));reset();}
-function retry(){if(NET.role!=='client')reset();}
+function playLevel(i){DAILY.on=RUN.on=false;lv=int(i,0,LEVELS.length-1);reset();}
+function playDaily(){RUN.on=false;DAILY.on=true;DAILY.lv=genDaily(dayKey(0));reset();}
+function retry(){if(NET.role==='client')return;if(RUN.on)startRun();else reset();}
 function nextLevel(){if(NET.role==='client')return;playLevel(Math.min(lv+1,LEVELS.length-1));}
 function isOpen(i){return JOBTEST?i<JOBTEST:i<=SAVE.unlocked;}
-function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(NET.role==='client')uiLeaveCrew();hush();if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();menuPose();}
+function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(NET.role==='client')uiLeaveCrew();hush();if(state==='play')cgPlay(false);setPause(false,true);state='menu';clearTimeout(RUN.timer);RUN.on=false;RUN.view='';document.body.classList.remove('run');sndScene('menu',LV.sec||0);uiHome();menuPose();}
 /* the picture behind the menu: the job half done, three on the ropes. Looks only; starting a level sets everything afresh */
 function menuPose(){
   if(NET.role!=='solo')return;D.lock=D.pop=D.cap=D.falling=false;D.pos=V(0.6,-(RR+D.r+3.4));D.vel=V(0,0);D.ang=0.75;hazClear();
@@ -46,9 +46,9 @@ function reset(){
     var p=players[i];release(p);
     p.pos=V(p.sp.x,p.sp.z);p.vel=V(0,0);p.respawn=0;p.g.visible=true;p.distract=0;p.fireCd=0;p.nag=0;p.drill=-1;p.sk=-1;
   }
-  uiHide();jobReset();
+  uiHide();runBegin();if(RUN.on&&RUN.n===0)clipForget();jobReset();
   cgPlay(true);sfx('start');sndScene('play',LV.sec||0);
-  try{if(window.kgEvent)window.kgEvent('start',(DAILY.on?'D':'L'+(lv+1))+'-'+NET.role);}catch(_){}
+  try{if(window.kgEvent)window.kgEvent('start',(RUN.on?'R'+(RUN.n+1):DAILY.on?'D':'L'+(lv+1))+'-'+NET.role);}catch(_){}
   coachReset();
   camYawA=0;camYawM=0;camPitchM=0;
   if(NET.role==='host')send(goMsg());
@@ -59,12 +59,13 @@ function celebrate(){
 }
 /* the run is over, on the device that runs the physics: tell friends, then settle up */
 function finish(win,msg){
-  if(NET.role==='host')send(win?{t:'end',w:1,tm:Math.round(t*10)/10}:{t:'end',w:0,tm:Math.round(t*10)/10,m:msg});
+  if(NET.role==='host')send(win?{t:'end',w:1,tm:Math.round(t*10)/10,v:RUN.val}:{t:'end',w:0,tm:Math.round(t*10)/10,m:msg});
   settle(win,msg);
 }
 /* everyone settles their own stars, credits and records, then the menus show the result */
 function settle(win,msg){
   if(state!=='play')return;
+  if(RUN.on){runSettle(win,msg||'');return;}
   hush();cgPlay(false);PAUSED=false;
   try{if(window.kgEvent)window.kgEvent(win?'win':'lose',(DAILY.on?'D':'L'+(playLv+1))+'-'+NET.role+'-'+Math.round(t));}catch(_){}
   var tm=Math.round(t*10)/10,n=win?(t<=LV.par?3:(t<=LV.par*1.8?2:1)):0,i=playLv,dy=DAILY.on,
