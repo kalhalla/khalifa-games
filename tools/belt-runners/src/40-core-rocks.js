@@ -35,7 +35,7 @@ function showInc(e){
 function spawnInc(){
   var e=freeInc(),i,act=0;
   for(i=0;i<inc.length;i++)if(inc[i].on)act++;
-  if(!e||act>6)return;
+  if(!e||act>(LV.jobs?9:6))return;
   var r=1.3+rnd()*0.9+TIER*0.18+(LV.rk||0),base=(rnd()<0.55||D.falling)?players[Math.floor(rnd()*players.length)].pos:D.pos;
   var ax=base.x+(rnd()-0.5)*12,az=base.z+(rnd()-0.5)*12;
   var d0=Math.hypot(ax,az),minR=RR+r+2.2;
@@ -77,6 +77,9 @@ function updateInc(dt){
     incT-=dt;
     if(incT<=0){spawnInc();incT=LV.inc*(0.7+rnd()*0.6);}
   }
+  if(LV.shower&&hzIdle<8){/* now and then they all come at once: more than one gun can stop */
+    JB.shT-=dt;if(JB.shT<=0){JB.shT=LV.shower[1]*(0.85+rnd()*0.3);JB.shN=LV.shower[2];JB.shG=0.8;sayAll('ROCK SHOWER! Take cover',0.6);}
+    if(JB.shN>0&&(JB.shG-=dt)<=0){JB.shG=0.35+rnd()*0.35;JB.shN--;spawnInc();}}
   moveInc(dt);
   for(i=0;i<inc.length;i++){
     e=inc[i];if(!e.on||e.imm>0)continue;
@@ -92,6 +95,7 @@ function updateInc(dt){
 }
 function ropeAnchor(p){
   var o=p.rope;
+  if(o.type==='p'){var qp=players[o.pi]||p;return [qp.pos.x,qp.pos.z];}
   if(o.type==='d'){var c=Math.cos(D.ang),s=Math.sin(D.ang);return [D.pos.x+o.ox*c-o.oz*s,D.pos.z+o.ox*s+o.oz*c];}
   if(o.sh){var q=shipPt(o.lx,o.lz);o.ax=q[0];o.az=q[1];}
   return [o.ax,o.az];
@@ -124,6 +128,8 @@ function incHits(){
     for(j=0;j<players.length;j++){
       p=players[j];if(p.respawn>0)continue;
       if(hitBy(e,p,p.r,p.m,0,1-0.13*upv(p,'suit'))&&t-e.lastFx>0.25){
+        /* a proper rock does not nudge you, it launches you */
+        if(LV.jobs&&e.r>0.85&&!(p.tum>0)){var kl=Math.hypot(p.vel.x,p.vel.z)||1,kr=Math.hypot(p.pos.x,p.pos.z)||1,kx=p.vel.x/kl+p.pos.x/kr*0.7,kz=p.vel.z/kl+p.pos.z/kr*0.7,kq=Math.hypot(kx,kz)||1;e.lastFx=t;doFx(2,p.pos.x,0.8,p.pos.z);knock(p,kx/kq,kz/kq,TIER?12:10.5);continue;}
         e.lastFx=t;shake=Math.max(shake,p===ME()?1:0.5);tellP(p,'Hit by a rock!',1,0.16);
         doFx(2,p.pos.x,0.8,p.pos.z);
       }

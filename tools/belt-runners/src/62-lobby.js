@@ -3,7 +3,7 @@ var joinCode=(new URLSearchParams(location.search).get('join')||'').toUpperCase(
 function showLobby(which){if(which==='lbHost')uiHostBtns();uiShow(which==='lbMain'?'lbMain':which);if(which==='lbMain')uiHomeFill();}
 function lobbyRefresh(){
   var h='';
-  for(var i=0;i<3;i++){
+  for(var i=0;i<NET.max;i++){
     var p=players[i],here=i===0||p.remote,seat=i<NET.max,who=i===0?'You':(p.remote?(cleanName(p.nm)||'Friend'):'Bot');
     h+='<div><i class="'+(here?'on':'')+'" style="--c:'+CHEX[i]+'"></i>'+who+(seat&&!here?' <small>until a friend joins</small>':'')+'</div>';
   }

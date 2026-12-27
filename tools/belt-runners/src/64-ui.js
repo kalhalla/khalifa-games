@@ -12,6 +12,7 @@ function uiWait(ms,f){UIV.timers.push(setTimeout(f,ms));}
 function uiStop(){UIV.timers.forEach(clearTimeout);UIV.timers=[];if(UIV.crT){cancelAnimationFrame(UIV.crT);UIV.crT=null;}}
 /* the level the big button plays: the next new one, then any without three stars */
 function uiNextLv(){
+  if(JOBTEST)return Math.min(SAVE.unlocked,JOBTEST-1);
   if(SAVE.unlocked<LEVELS.length)return SAVE.unlocked;
   for(var i=0;i<LEVELS.length;i++)if((SAVE.stars[i]|0)<3)return i;
   return LEVELS.length-1;
@@ -49,7 +50,7 @@ function uiHomeFill(){
   $('hPlayT').innerHTML=(all&&n>=LEVELS.length*3?'Play again':all?'Go for three stars':SAVE.unlocked?'Continue':'Play')+'<small>Level '+(i+1)+': '+uiEsc(LEVELS[i].n)+'</small>';
   $('hMapS').textContent=n+' of '+LEVELS.length*3+' stars';
   $('hShopS').textContent=k?(k===1?'1 upgrade':k+' upgrades')+' ready':SAVE.cr+' credits';$('hShop').classList.toggle('hot',k>0);
-  $('hDay').disabled=SAVE.unlocked<1;
+  $('hDay').disabled=SAVE.unlocked<1;$('hDay').hidden=!!JOBTEST;
   $('hDayS').textContent=SAVE.unlocked<1?'Opens after level 1':db?'Best today '+uiSecs(db):st?st+'-day streak: keep it going':genDaily(dayKey(0)).n;
   $('hDay').classList.toggle('hot',SAVE.unlocked>0&&!db&&st>0);
   $('hShare').hidden=!!CG.on||document.documentElement.className==='cg';
@@ -117,7 +118,7 @@ function uiDaily(){
 }
 function uiHostBtns(){
   var i=uiNextLv();$('lbStart').innerHTML='<span>Start<small>Level '+(i+1)+': '+uiEsc(LEVELS[i].n)+'</small></span>'+uiIcon('play');
-  $('lbDaily').hidden=$('lbDailyRow').hidden=SAVE.unlocked<1;$('lbDaily').textContent='Daily contract: '+genDaily(dayKey(0)).n;
+  $('lbDaily').hidden=$('lbDailyRow').hidden=!!JOBTEST||SAVE.unlocked<1;$('lbDaily').textContent='Daily contract: '+genDaily(dayKey(0)).n;
 }
 
 /* ---- pause ---- */
@@ -128,6 +129,7 @@ function uiPause(on){
 
 /* ---- result ---- */
 function uiAdvice(R){
+  if(/smashed/.test(R.msg))return R.msg;
   if(/time ran out/i.test(R.msg)){
     if(D.lock)return drillPct()<0.5?'Get to a seam sooner, and keep pushing straight into the rock.':'So close to breaking it out. Steer against the bucking and the drill stays on.';
     return D.onD?'Fly out ahead of the diamond, straight at the ship, and it will follow.':'Harpoon the diamond as it bursts out, while it is already moving.';
@@ -158,7 +160,7 @@ function uiCount(from,to){
 function uiResult(R){
   var g=$('go'),host=NET.role==='host',nx,i,h='',P=R.pay,step=CALM?0:300;
   uiStop();UIV.back='';
-  $('rTitle').textContent=R.win?'Delivered':/time ran out/i.test(R.msg)?'Out of time':'Lost to space';
+  $('rTitle').textContent=R.win?'Delivered':/time ran out/i.test(R.msg)?'Out of time':/smashed/.test(R.msg)?'Smashed':'Lost to space';
   $('rSub').textContent=R.win?(R.daily?'Daily contract: ':'Level '+(R.lv+1)+': ')+R.name:uiAdvice(R);
   $('rStars').hidden=!R.win;$('rTimes').hidden=!R.win;
   if(R.win){
@@ -169,13 +171,14 @@ function uiResult(R){
       '<div><dt>'+(goal[0]===3?'Three':'Two')+' stars</dt><dd>'+goal[1]+' s</dd></div>'+
       (R.record?'<div class="rec"><dt>Record</dt><dd>New best!</dd></div>':'<div><dt>'+(R.daily?'Best today':'Your best')+'</dt><dd>'+uiSecs(R.best)+'</dd></div>');
   }
-  $('rPayD').textContent=R.win?'Delivery '+P.base+', stars '+P.stars+(P.first?', first time '+P.first:'')+(R.daily&&R.streak>1?'. '+R.streak+' days in a row':''):'Salvage pay +'+P.total+(P.total>6?' for freeing the diamond':'');
+  $('rPayD').textContent=R.win?'Delivery '+P.base+', stars '+P.stars+(P.first?', first time '+P.first:'')+(P.bonus?', bonus '+P.bonus:'')+(R.daily&&R.streak>1?'. '+R.streak+' days in a row':''):'Salvage pay +'+P.total+(P.total>6?' for freeing the diamond':'');
   $('rCr').textContent=SAVE.cr-P.total;uiOffer();
   /* one dominant button: onwards after a win, again after a loss */
   var again=!R.win,label;
   if(R.client){label='Waiting for the host';nx=null;}
   else if(again){label='Try again';nx=retry;}
   else if(R.daily){i=uiNextLv();label='Play level '+(i+1);nx=function(){playLevel(uiNextLv());};}
+  else if(R.last&&JOBTEST){label='That was the test. Pick a level';nx=uiMap;}
   else if(R.last){label=R.stars<3?'Go for three stars':'See every level';nx=R.stars<3?retry:uiMap;}
   else{label='Next level<small>'+uiEsc(LEVELS[R.lv+1].n)+'</small>';nx=nextLevel;}
   g.innerHTML='<span>'+label+'</span>'+(nx?uiIcon('play'):'');g.disabled=!nx;g.onclick=nx;
@@ -258,7 +261,7 @@ function uiTick(dt){
     uiSet('hudLabel',D.cap?'Docking':'To ship');uiSet('hudVal',d.toFixed(0)+' m');fill(0,Math.max(0,Math.min(1,1-d/UIV.haul0)));
   }
   /* one light per miner: lit while they are drilling, or while they are on the rope */
-  for(i=0;i<3;i++){p=players[i];
+  for(i=0;i<3;i++){p=players[i];uiFlag(crew[i],'co'+i,'gone',jobOff(p));
     if(!UIV.seen['cc'+i]){UIV.seen['cc'+i]=1;crew[i].style.setProperty('--c',CHEX[i]);}
     uiFlag(crew[i],'c'+i,'on',D.lock?p.drill>=0:!!(p.rope&&p.rope.type==='d'));}
 }

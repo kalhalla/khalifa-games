@@ -64,7 +64,7 @@ function polar(th){return V(6.7*Math.sin(th),-6.7*Math.cos(th));}
 var crust=new THREE.Group(),socket=null,cracks=[],dials=[];W.add(crust);
 function dialGeo(r0,r1){var g=new THREE.RingGeometry(r0,r1,40,1,Math.PI/2,-Math.PI*2);return g;}
 (function(){
-  for(var k=0;k<4;k++){
+  for(var k=0;k<6;k++){
     var c=new THREE.Mesh(new THREE.BufferGeometry(),wlCrackMat());c.visible=false;W.add(c);
     c.add(new THREE.Object3D());cracks.push(c);
     var g=mkGlow(0xffb030,3.4,0.6);W.add(g);
@@ -101,25 +101,26 @@ function buildCrust(){
   }
   socket.material.color.setHex(WLS[sec].gem[1]);socket.material.emissive.setHex(WLS[sec].gem[1]);socket.material.emissiveIntensity=0.45;
   socket.position.set(0,0.95/0.62,-(RR+D.r*0.3));socket.scale.set(D.r,D.r/0.62,D.r);
-  for(k=0;k<4;k++){
+  for(k=0;k<6;k++){
     var s=SEAM[k],c=cracks[k];c.visible=!!s;if(!s)continue;
     /* a jagged crack over the rim, from the seam towards the diamond, with two short forks */
-    var P=[[s.a,-1.0]],n=7,sg=s.a<0?-1:1,a1=sg*Math.max(0.12,Math.abs(s.a)-0.42);
+    var ca=s.site?LV.alt.a:0,P=[[s.a,-1.0]],n=7,sg=s.a<ca?-1:1,a1=s.gold?s.a+0.42:ca+sg*Math.max(0.12,Math.abs(s.a-ca)-0.42);
     for(i=0;i<n;i++){var u1=i/(n-1);P.push([s.a+(a1-s.a)*u1,0.4+1.5*u1+(i%2?0.28:-0.22)]);}
     wlNearTo(Math.sin(s.a),0.12,-Math.cos(s.a));c.geometry.dispose();c.geometry=crackJoin([wlCrack(P,0.62),wlCrack([[s.a,0.35],[s.a+sg*0.13,0.75],[s.a+sg*0.16,1.2],[s.a+sg*0.27,1.45]],0.42),wlCrack([[s.a,0],[s.a+sg*0.12,-0.3],[s.a+sg*0.17,-0.9]],0.42)]);
   }
 }
+var JGOLD=[1,0.95,0.12];
 function crackJoin(l){var o=new THREE.BufferGeometry();['position','cu'].forEach(function(k){var n=0,a;l.forEach(function(g){n+=g.attributes[k].array.length;});a=new Float32Array(n);n=0;l.forEach(function(g){a.set(g.attributes[k].array,n);n+=g.attributes[k].array.length;});o.setAttribute(k,new THREE.BufferAttribute(a,3));});l.forEach(function(g){g.dispose();});return o;}
 var dialV=new THREE.Vector3(),dialC=new THREE.Vector3(),dialZ=new THREE.Vector3(0,0,1);
 function syncDrill(dt){
-  var k,i,on=D.lock&&state!=='won';crust.visible=!!D.lock;
-  if(socket)socket.visible=!D.lock;
+  var k,i,on=D.lock&&state!=='won';crust.visible=!!D.lock||JB.site===1;
+  if(socket)socket.visible=!D.lock&&JB.site!==1;seamMove();var nx9=LV.seq?seqNext():-1;
   wlGemSync();wlShipSync(dt);
-  for(k=0;k<4;k++){
+  for(k=0;k<6;k++){
     var q=SEAM[k],c=cracks[k],d=dials[k],live=on&&q&&q.pr<1;
     c.visible=!!(on&&q);d.bg.visible=d.fg.visible=!!live&&state==='play';d.gl.visible=!!live;if(!q)continue;
     q.hot*=Math.exp(-4*dt);for(i=0;i<players.length;i++)if(players[i].drill===k)q.hot=1;
-    var pu=0.8+0.2*Math.sin(camClock*4+k),A=wlSeam,B=wlSeamHot,h=q.hot*0.55;
+    var pu=0.8+0.2*Math.sin(camClock*4+k),A=q.gold?JGOLD:wlSeam,B=q.gold?JGOLD:wlSeamHot,h=q.hot*0.55,wait=LV.seq&&!q.gold&&k!==nx9&&q.pr<1?0.28:1;pu*=wait;
     c.material.uniforms.h.value=q.hot;c.material.uniforms.pr.value=q.pr;c.material.color.setRGB((A[0]+(B[0]-A[0])*h)*(pu+0.3*h),(A[1]+(B[1]-A[1])*h)*(pu+0.3*h),(A[2]+(B[2]-A[2])*h)*(pu+0.3*h));
     if(!live)continue;
     d.gl.position.set(q.x*1.06,0.9,q.z*1.06);d.gl.material.opacity=0.14*pu+0.16*h;d.gl.scale.setScalar(2.6+q.pr+h);
@@ -127,7 +128,8 @@ function syncDrill(dt){
     /* flat on the rock, tipped just enough towards the camera that it never closes to a line */
     d.up=(d.up||0)+((q.hot>0.3||q.pr>0?1:0)-(d.up||0))*Math.min(1,6*dt);dialV.set(q.x,0.9,q.z).normalize().transformDirection(W.matrixWorld);dialC.set(0,0,1).applyQuaternion(cam.quaternion);
     var fc=dialV.dot(dialC);dialV.addScaledVector(dialC,Math.max(0.35,1.1-Math.max(0,fc)*1.1)).normalize();d.bg.quaternion.setFromUnitVectors(dialZ,dialV);
-    var hid=fc<-0.15?0.45:1;d.bg.material.opacity=0.85*hid;d.fg.material.opacity=hid;
+    var hid=(fc<-0.15?0.45:1)*(wait<1?0.3:1),sp9=false;for(i=0;i<players.length;i++)if(players[i].drill===k&&players[i].spot)sp9=true;
+    d.bg.material.color.setRGB(A[0],A[1],A[2]);if(LV.jobs&&sp9)d.fg.material.color.setRGB(0.45,1,0.55);else d.fg.material.color.setRGB(0.5*A[0]+0.5*B[0],0.5*A[1]+0.5*B[1],0.5*A[2]+0.5*B[2]);d.gl.material.color.setRGB(A[0],A[1],A[2]);d.bg.material.opacity=0.85*hid;d.fg.material.opacity=hid;
     d.bg.scale.setScalar(Math.max(0.5,cam.position.distanceTo(d.bg.position)/22)*(0.62+0.38*d.up)*(1+0.08*h*Math.sin(camClock*40)+(q.pr===0?0.07*Math.sin(camClock*4+k):0)));
     d.fg.position.copy(d.bg.position);d.fg.quaternion.copy(d.bg.quaternion);d.fg.scale.copy(d.bg.scale);
     d.fg.geometry.setDrawRange(0,Math.max(0,Math.round(q.pr*40))*6);

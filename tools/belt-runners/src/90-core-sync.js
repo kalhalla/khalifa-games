@@ -79,23 +79,30 @@ function sync(dt){
   if(K.KeyQ||K.KeyE){camYawM+=((K.KeyE?1:0)-(K.KeyQ?1:0))*1.4*dt;camManual=5;}
   if(camManual<=0&&swoopT<=0){camYawM*=Math.exp(-1.1*dt);camPitchM*=Math.exp(-1.1*dt);}
   var ax=D.pos.x*0.6+h.x*0.4-SH.x,az=D.pos.z*0.6+h.z*0.4-SH.z,al=Math.hypot(ax,az);
-  if(al>7&&swoopT<=0){var ya=Math.atan2(ax,az),dy=ya-camYawA;dy-=Math.round(dy/(Math.PI*2))*Math.PI*2;camYawA+=dy*Math.min(1,0.9*dt)*Math.min(1,(al-7)/6);}
+  /* while there is drilling to do, stand outside the rock on the side you are on, looking in: the seam is always in front of you */
+  var dc=D.lock&&state==='play'&&swoopT<=0,fc0=h;
+  if(dc&&LV.jobs&&ME().job==='g'&&ME().respawn<=0){var dg=digger();if(dg.respawn<=0)fc0=V(h.x*0.35+dg.pos.x*0.65,h.z*0.35+dg.pos.z*0.65);}
+  if(dc){if(Math.hypot(fc0.x,fc0.z)>2){var yd=Math.atan2(fc0.x,fc0.z)-camYawA-camOff;yd-=Math.round(yd/(Math.PI*2))*Math.PI*2;camYawA+=yd*Math.min(1,2.4*dt);}}
+  else if(al>7&&swoopT<=0){var ya=Math.atan2(ax,az),dy=ya-camYawA;dy-=Math.round(dy/(Math.PI*2))*Math.PI*2;camYawA+=dy*Math.min(1,0.9*dt)*Math.min(1,(al-7)/6);}
   if(swoopT>0){swoopT-=dt;camYawM+=0.9*dt;}
-  var yawPrev=camYaw;camOff+=((D.lock&&state!=='won'?DCAM:0)-camOff)*Math.min(1,1.1*dt);camYaw+=(camYawA+camOff+camYawM+tb*0.10*Math.sin(camClock*0.19)-camYaw)*Math.min(1,2.6*dt);
+  var yawPrev=camYaw;camOff+=((D.lock&&state!=='won'&&!dc?DCAM:0)-camOff)*Math.min(1,1.1*dt);if(ME().tum>0&&!CALM){camYawM+=1.5*dt;camManual=0.5;shake=Math.max(shake,0.12);}camYaw+=(camYawA+camOff+camYawM+tb*0.10*Math.sin(camClock*0.19)-camYaw)*Math.min(1,2.6*dt);
   var rollT=Math.max(-0.16,Math.min(0.16,(camYaw-yawPrev)/Math.max(dt,0.004)*-0.12))+tb*0.03*Math.sin(camClock*0.31);
   camRoll+=(rollT-camRoll)*Math.min(1,2*dt);
   var tx=h.x*0.42+D.pos.x*0.36+SH.x*0.22,tz=h.z*0.42+D.pos.z*0.36+SH.z*0.22;
-  if(D.lock){tx=h.x*0.45+D.pos.x*0.55;tz=h.z*0.35+(D.pos.z-1.5)*0.65;}
+  if(dc){var fr=Math.hypot(fc0.x,fc0.z)||1,fq=Math.min(1,(RR+0.6)/fr);tx=fc0.x*(0.45+0.55*fq);tz=fc0.z*(0.45+0.55*fq);}
+  else if(D.lock){tx=h.x*0.45+D.pos.x*0.55;tz=h.z*0.35+(D.pos.z-1.5)*0.65;}
   if(swoopT>0){tx=SH.x;tz=SH.z;}
   var k=Math.min(1,3*dt);camT.x+=(tx-camT.x)*k;camT.z+=(tz-camT.z)*k;
-  var cyw=Math.cos(camYaw),syw=Math.sin(camYaw),tV=Math.tan(camBaseFov*Math.PI/360),tH=tV*cam.aspect,fitP=swoopT>0?[[SH.x,SH.z,SH.r+1]]:[[h.x,h.z,1.3],[D.pos.x,D.pos.z,D.r+0.4]];
-  if(swoopT<=0){if(D.lock){/* only the two nearest seams: showing all four makes everyone tiny */var sn=SEAM.filter(function(q){return q.pr<1;}).sort(function(a,b){return Math.hypot(a.x-h.x,a.z-h.z)-Math.hypot(b.x-h.x,b.z-h.z);});for(i=0;i<Math.min(state==='menu'?0:2,sn.length);i++)fitP.push([sn[i].x,sn[i].z,0.9]);}else fitP.push([SH.x,SH.z,SH.r*(state==='menu'?1.25:0.75)]);}
+  var cyw=Math.cos(camYaw),syw=Math.sin(camYaw),tV=Math.tan(camBaseFov*Math.PI/360),tH=tV*cam.aspect,fitP=swoopT>0?[[SH.x,SH.z,SH.r+1]]:dc?[[h.x,h.z,1.3]]:[[h.x,h.z,1.3],[D.pos.x,D.pos.z,D.r+0.4]];
+  if(dc){if(Math.hypot(D.pos.x-fc0.x,D.pos.z-fc0.z)<8)fitP.push([D.pos.x,D.pos.z,D.r*0.8]);}
+  if(LV.jobs&&state==='play'&&swoopT<=0){crewMates(ME()).forEach(function(q){if(q.respawn<=0&&Math.hypot(q.pos.x-h.x,q.pos.z-h.z)<(dc&&!inTrouble(q)?8:24))fitP.push([q.pos.x,q.pos.z,1.2]);});for(i=0;i<EN.length;i++){var e9=EN[i];if(e9.on&&e9.k<2&&Math.hypot(e9.x-h.x,e9.z-h.z)<15)fitP.push([e9.x,e9.z,1]);}}
+  if(swoopT<=0){if(D.lock){/* only the two nearest seams: showing all four makes everyone tiny */var sn=SEAM.filter(function(q){return q.pr<1;}).sort(function(a,b){return Math.hypot(a.x-h.x,a.z-h.z)-Math.hypot(b.x-h.x,b.z-h.z);});for(i=0;i<Math.min(state==='menu'?0:(dc?1:2),sn.length);i++)fitP.push([sn[i].x,sn[i].z,0.9]);}else fitP.push([SH.x,SH.z,SH.r*(state==='menu'?1.25:0.75)]);}
   /* danger counts as part of the shot: the camera pulls back to take in any rock about to cross near you */
   if(state==='play'&&swoopT<=0)for(i=0;i<inc.length;i++){var ie0=inc[i];if(!ie0.on||!ie0.vy)continue;var tq=-ie0.y/ie0.vy;if(tq<-0.1||tq>3.4)continue;
     var rx0=ie0.x+ie0.vx*Math.max(0,tq),rz0=ie0.z+ie0.vz*Math.max(0,tq);if(Math.hypot(rx0-h.x,rz0-h.z)<9||Math.hypot(rx0-D.pos.x,rz0-D.pos.z)<D.r+4)fitP.push([rx0,rz0,ie0.r*0.6]);}
   /* how far back to sit so the crew, the diamond and the ship are all in frame, at a given height */
   function fit(el){
-    var ce=Math.cos(el),se=Math.sin(el),R=13;
+    var ce=Math.cos(el),se=Math.sin(el),R=dc?10:13;
     for(var q=0;q<fitP.length;q++){
       var fx=fitP[q][0]-camT.x,fz=fitP[q][1]-camT.z,rt=fx*cyw-fz*syw,bk=fx*syw+fz*cyw;
       R=Math.max(R,bk*ce+(Math.abs(rt)+fitP[q][2])/(tH*0.94),bk*ce+(Math.abs(bk*se)+fitP[q][2])/(tV*0.80));
@@ -109,8 +116,8 @@ function sync(dt){
     for(var q=1;q<14;q++){var u=q/14,x=cx+(qx-cx)*u,y=cy+(1.2-cy)*u,z=cz+(qz-cz)*u;if((x*x+z*z)/(RR*RR)+y*y/(RR*RR*0.384)<1.0)return true;if(gem&&Math.hypot(x-D.pos.x,y-1.1,z-D.pos.z)<D.r*1.02&&Math.hypot(x-qx,z-qz)>0.8)return true;if(gem&&shipBlocks(x,y,z,qx,qz))return true;}
     return false;
   }
-  var el0=0.56,R0=fit(el0);
-  if(swoopT<=0)while(el0<1.3&&(hidden(el0,R0,h.x,h.z,!D.falling)||hidden(el0,R0,D.pos.x,D.pos.z))){el0+=0.09;R0=fit(el0);}
+  var el0=dc?0.74:0.56,R0=fit(el0);
+  if(swoopT<=0)while(el0<1.3&&(hidden(el0,R0,h.x,h.z,!D.falling)||(!dc&&hidden(el0,R0,D.pos.x,D.pos.z)))){el0+=0.09;R0=fit(el0);}
   camEl+=(el0-camEl)*Math.min(1,(el0>camEl?4:0.9)*dt);
   camZoom+=((swoopT>0?0.95:camZoomU)-camZoom)*Math.min(1,3*dt);
   var R1=fit(camEl);camR+=(R1-camR)*Math.min(1,(R1>camR?4.5:1.0)*dt);
@@ -133,7 +140,7 @@ function sync(dt){
   sun.position.set(tgtW.x+Math.cos(sa)*26,tgtW.y+17,tgtW.z+Math.sin(sa)*-26+8);sun.target.position.copy(tgtW);
   rim.position.set(tgtW.x-Math.cos(sa)*22,tgtW.y+5,tgtW.z-18);rim.target.position.copy(tgtW);skySun.value.copy(sun.position).sub(tgtW).normalize();
   if(dockMat){var dd2=Math.hypot(D.pos.x-SH.x,D.pos.z-SH.z);dockMat.opacity=0.18+0.3*Math.max(0,1-dd2/12)+0.06*Math.sin(camClock*4);for(var pl2=0;pl2<portLights.length;pl2++)portLights[pl2].scale.setScalar(1+0.25*Math.sin(camClock*5+pl2*3));}
-  shipArrow();syncDrill(dt);hazSync(dt);updDust(dt,hsp);
+  shipArrow();syncDrill(dt);hazSync(dt);jobSync(dt);updDust(dt,hsp);
   if(camClock-lastSpark>0.16){lastSpark=camClock;var sa2=rnd()*Math.PI*2;emit(D.pos.x+Math.cos(sa2)*D.r*0.8,1+(rnd()-0.5)*D.r*1.4,D.pos.z+Math.sin(sa2)*D.r*0.8,(rnd()-0.5)*0.6,0.8,(rnd()-0.5)*0.6,0.7,dLight.color.r,dLight.color.g,dLight.color.b);}
   updParticles(dt);
   for(i=0;i<inc.length;i++){
@@ -159,7 +166,8 @@ function sync(dt){
 var saV=new THREE.Vector3(),saOn=false;
 function shipArrow(){
   var e=$('shipArrow'),on=false,x=0,y=0,a=0;
-  if(state==='play'&&!PAUSED){saV.set(SH.x,2,SH.z);W.localToWorld(saV);saV.project(cam);var b=saV.z>1;x=b?-saV.x:saV.x;y=b?-saV.y:saV.y;
+  var sq=-1;if(LV.jobs&&D.lock){sq=LV.seq?seqNext():seamNear(ME().pos.x,ME().pos.z,99);}e.classList.toggle('seam',sq>=0);
+  if(state==='play'&&!PAUSED){if(sq>=0)saV.set(SEAM[sq].x,1,SEAM[sq].z);else saV.set(SH.x,2,SH.z);W.localToWorld(saV);saV.project(cam);var b=saV.z>1;x=b?-saV.x:saV.x;y=b?-saV.y:saV.y;
     if(b||Math.abs(x)>1.02||Math.abs(y)>1.02){on=true;var w=window.innerWidth,h=window.innerHeight,mx=1-64/w,my=1-(h>w?230:90)/h,k=Math.min(mx/Math.max(1e-3,Math.abs(x)),my/Math.max(1e-3,Math.abs(y)));x*=k;y*=k;a=Math.atan2(-y*h,x*w);}}
   if(on!==saOn){saOn=on;e.classList.toggle('on',on);}
   if(on){e.style.transform='translate('+((x+1)/2*window.innerWidth).toFixed(1)+'px,'+((1-y)/2*window.innerHeight).toFixed(1)+'px)';e.firstElementChild.style.transform='rotate('+a.toFixed(3)+'rad)';}
@@ -196,7 +204,7 @@ setupLevel();camT.x=0;camT.z=-6;
 function boot(){
   if(joinCode){showLobby('lbJoin');if(CG.on&&CG.room)$('lbJoinGo').click();return;}
   if(CG.on&&CG.inst){hostRoom(3);return;}
-  if(!SAVE.tut&&SAVE.unlocked===0&&!/[?&]menu\b/.test(location.search)){NET.role='solo';playLevel(0);return;}
+  if(!JOBTEST&&!SAVE.tut&&SAVE.unlocked===0&&!/[?&]menu\b/.test(location.search)){NET.role='solo';playLevel(0);return;}
   lv=Math.min(SAVE.unlocked,LEVELS.length-1);setupLevel();goHome();
 }
 cgInit(function(){

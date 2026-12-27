@@ -1,11 +1,11 @@
 /* ---------- levels and saved progress ---------- */
 var LEVELS=[
   /* the Dustway: brown rock */
-  {sec:0,tier:0,n:'Loose Tooth',r:1.0,m:6,sd:17,limit:0,inc:0,distract:0,seams:2,work:2.4,par:15,hint:'Push into each glowing seam to drill the diamond free. Then harpoon it and fly it home.'},
-  {sec:0,tier:1,n:'Mind Your Head',r:1.4,m:10,sd:19,limit:90,inc:16,distract:0.05,seams:2,work:3,par:20,hint:'Rocks fly through here, and a red ring marks where each one crosses. Keep clear, or lose your rope.'},
-  {sec:0,tier:2,n:'Butterfingers',r:1.7,m:14,sd:22,limit:100,inc:12,distract:0.14,seams:3,work:3,par:28,hint:'Three seams, and your crew keep wandering off. Harpoon the diamond while it is still moving.'},
-  {sec:0,tier:3,n:'Wide Load',r:2.1,m:20,sd:25,limit:100,inc:10,distract:0.14,seams:3,work:3.6,par:33,hint:'It barely fits the cargo door. Line it up early, because it will not stop quickly.'},
-  {sec:0,tier:4,n:'Old Stubborn',r:2.5,m:25,sd:27,limit:110,inc:9,distract:0.16,seams:4,work:3.6,par:46,hint:'Four seams and the heaviest stone in the Dustway. Get it moving and keep it moving.'},
+  {sec:0,tier:0,jobs:1,n:'Loose Tooth',r:1.0,m:6,sd:17,limit:0,inc:8,shower:[24,30,3],distract:0,seams:2,gold:2.5,work:3,par:26,hint:'One of you drills, the other shoots. The gold seam round the back pays extra, if you crack it before the diamond comes loose.',foes:[{k:0,t:16,every:13,max:1}]},
+  {sec:0,tier:2,jobs:1,n:'Mind Your Head',r:1.4,m:9,sd:21,limit:90,inc:6,rk:0.3,shower:[14,22,5],distract:0,seams:2,work:3.4,par:30,hp:3,hard:2.3,glass:1,hint:'This one is glass: three hard knocks and it shatters. The geyser is quick, but can you stop in time?',haz:[{k:'vent',x:5.6,z:-9.5,d:-0.42,len:15,T:8,on:3,warn:2.2,off:1}]},
+  {sec:0,tier:2,jobs:1,n:'Butterfingers',r:1.1,m:6,sd:23,limit:65,inc:9,shower:[17,24,4],distract:0,seams:2,work:3.4,acc:0.09,par:36,alt:{a:1.95,r:2.0,m:13,seams:4,pay:120},hint:'Two diamonds, time for one. The small one is easy. The big one pays 120 more, and the magnet wants it too.',haz:[{k:'mag',x:8.6,z:-11.5,R:8.5,T:9,on:3.2,warn:2}],foes:[{k:0,t:8,every:9,max:2}]},
+  {sec:0,tier:3,jobs:1,n:'Wide Load',r:1.9,m:8,sd:31,limit:135,inc:9,shower:[20,26,4],distract:0,seams:3,work:3.2,acc:0.12,par:60,hp:3,hard:3.4,round:1,hint:'Short cut: straight through the boom, and three hits will smash it. Long way: round the side, through the mines.',haz:[{k:'arm',x:0,z:-18,len:5.2,w:0.5,a0:1.2,n:2,say:'Time it, or go round'}],mines:[[8.5,-11.5],[9.5,-18],[8,-24.5],[-8.5,-11.5],[-9.5,-18],[-8,-24.5]]},
+  {sec:0,tier:4,jobs:1,n:'Old Stubborn',r:2.3,m:10,sd:27,limit:150,inc:7,shower:[13,20,6],distract:0,seams:4,work:3.3,acc:0.13,seq:1,blast:1,par:58,hint:'Bright seam first, in order. Drill it safely, or have the Gunner shoot it open and get blown off the rock. Claim jumpers are waiting.',foes:[{k:1,t:2.5,every:9,max:2,free:1},{k:0,t:12,every:16,max:1}]},
   /* the Whistling Ring: ice */
   {sec:1,tier:2,n:'Tailwind',r:1.6,m:15,sd:25,limit:100,inc:16,distract:0.1,seams:3,work:3.8,par:24,hint:'That ice boulder blows a geyser across your path. Catch it right and it does the hauling.',haz:[{k:'vent',x:5.6,z:-9.5,d:-0.42,len:15,T:9,on:3,warn:2.2,off:1}]},
   {sec:1,tier:3,n:'Crosswinds',r:1.8,m:17,sd:26,limit:90,inc:15,distract:0.1,seams:3,work:3.8,par:36,hint:'Two geysers now, taking turns. Each one shoves you the opposite way.',haz:[{k:'vent',x:6.4,z:-11.5,d:-0.95,len:14,T:10,on:2.8},{k:'vent',x:-6.4,z:-15.5,d:0.95,len:14,T:10,on:2.8,off:5}]},
@@ -202,7 +202,7 @@ HAZ.arm={
         var nx=q.x/q.d,nz=q.z/q.d,wx=-q.az*c.w*q.s,wz=q.ax*c.w*q.s; /* how fast that part of the arm is moving */
         b.pos.x+=nx*(min-q.d);b.pos.z+=nz*(min-q.d);
         var rv=(wx-b.vel.x)*nx+(wz-b.vel.z)*nz;if(rv<=0)continue;
-        if(b===D){j=Math.min(2.8,rv*1.1)*hzGem(nx,nz);D.vel.x+=nx*j;D.vel.z+=nz*j;if(rv>1&&h.cd<=0){h.cd=0.6;doFx(3,D.pos.x-nx*D.r,1,D.pos.z-nz*D.r);}}
+        if(b===D){j=Math.min(2.8,rv*1.1)*hzGem(nx,nz);D.vel.x+=nx*j;D.vel.z+=nz*j;if(rv>1&&h.cd<=0){h.cd=0.6;if(LV.hp&&LV.jobs)gemHurt('The boom hit it!');doFx(3,D.pos.x-nx*D.r,1,D.pos.z-nz*D.r);}}
         else{j=rv*(1+0.9*hzSuit(b));b.vel.x+=nx*j;b.vel.z+=nz*j;if(rv>2&&h.cd<=0){h.cd=0.4;tellP(b,'Batted by the boom!',0.8,0.1);doFx(5,b.pos.x,1,b.pos.z);}}
       }
       for(i=0;i<players.length;i++){p=players[i];if(!p.rope||p.respawn>0)continue;

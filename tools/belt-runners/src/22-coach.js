@@ -66,7 +66,7 @@ function coachTick(dt){
   document.body.classList.toggle('coaching',on);
   if(state==='play'&&!PAUSED&&m&&!COACH.cut){
     COACH.t+=dt;
-    if(on)txt=coachLine(m,dt);
+    if(on)txt=LV.jobs?jobLine(m):coachLine(m,dt);
     else if(playLv>0||DAILY.on){
       if(COACH.t<6.5&&(DAILY.on?!dailyBest():!SAVE.best[playLv]))txt=coachHint();
     }

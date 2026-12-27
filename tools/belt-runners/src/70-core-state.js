@@ -5,9 +5,9 @@ var state='menu',t=0,TIER=0,PAUSED=false,lastR=null;
    Set again whenever someone joins or leaves. */
 var CREWT=[0,0,3,6];
 function people(){var n=1;for(var i=1;i<players.length;i++)if(players[i].remote)n++;return n;}
-function weigh(){D.m=LV.m+CREWT[people()];}
+function weigh(){D.m=LV.m+(LV.jobs?(people()>2?7:0):CREWT[people()]);}
 function setupLevel(){
-  LV=Object.assign({},DAILY.on?DAILY.lv:LEVELS[lv]);if(LV.limit>0)LV.limit+=12*(people()-1); /* heavier stones, so more time per extra person */playLv=lv;TIER=LV.tier||0;applySector(LV.sec||0);
+  LV=Object.assign({},DAILY.on?DAILY.lv:LEVELS[lv]);if(LV.limit>0&&!LV.jobs)LV.limit+=12*(people()-1); /* heavier stones, so more time per extra person */playLv=lv;TIER=LV.tier||0;applySector(LV.sec||0);
   D.r=LV.r;weigh();D.pos=V(0,-(RR+D.r*0.3));D.vel=V(0,0);D.ang=0.4;D.av=0;D.lock=true;D.pop=false;setSeams();buildCrust();rock.rotation.set(0,rock.rotation.y%6.2832,0);D.fall=0;D.falling=false;D.cap=false;D.winch=false;D.freeT=0;
   var s=D.r/1.7;D.mesh.scale.set(s,s*1.25,s);
   SH.hx=0;SH.hz=-LV.sd;SH.x=0;SH.z=-LV.sd;SH.vx=SH.vz=SH.ang=SH.av=0;SH.nat=0;buildShip();shipG.position.set(0,0,SH.z);
@@ -20,7 +20,7 @@ function playLevel(i){DAILY.on=false;lv=int(i,0,LEVELS.length-1);reset();}
 function playDaily(){DAILY.on=true;DAILY.lv=genDaily(dayKey(0));reset();}
 function retry(){if(NET.role!=='client')reset();}
 function nextLevel(){if(NET.role==='client')return;playLevel(Math.min(lv+1,LEVELS.length-1));}
-function isOpen(i){return i<=SAVE.unlocked;}
+function isOpen(i){return JOBTEST?i<JOBTEST:i<=SAVE.unlocked;}
 function goHome(){if(NET.role==='host'&&state==='play')send({t:'end',w:0,tm:r2(t),m:'The host went back to the menu.'});if(NET.role==='client')uiLeaveCrew();hush();if(state==='play')cgPlay(false);setPause(false,true);state='menu';sndScene('menu',LV.sec||0);uiHome();menuPose();}
 /* the picture behind the menu: the job half done, three on the ropes. Looks only; starting a level sets everything afresh */
 function menuPose(){
@@ -46,7 +46,7 @@ function reset(){
     var p=players[i];release(p);
     p.pos=V(p.sp.x,p.sp.z);p.vel=V(0,0);p.respawn=0;p.g.visible=true;p.distract=0;p.fireCd=0;p.nag=0;p.drill=-1;p.sk=-1;
   }
-  uiHide();
+  uiHide();jobReset();
   cgPlay(true);sfx('start');sndScene('play',LV.sec||0);
   try{if(window.kgEvent)window.kgEvent('start',(DAILY.on?'D':'L'+(lv+1))+'-'+NET.role);}catch(_){}
   coachReset();
@@ -70,7 +70,8 @@ function settle(win,msg){
   var tm=Math.round(t*10)/10,n=win?(t<=LV.par?3:(t<=LV.par*1.8?2:1)):0,i=playLv,dy=DAILY.on,
       old=dy?3:(SAVE.stars[i]|0),first=win&&(dy?!dailyBest():SAVE.unlocked<=i),R;
   var pay=payFor(win,dy?8:i,n,old,first,!D.lock);
-  R={win:win,msg:msg||'',daily:dy,lv:i,name:LV.n,t:tm,par:LV.par,par2:Math.round(LV.par*1.8),stars:n,oldStars:dy?0:old,best:0,record:false,pay:pay,first:first,last:!dy&&i>=LEVELS.length-1,streak:0,client:NET.role==='client'};
+  if(win&&LV.jobs){pay.bonus=jobBonus();pay.total+=pay.bonus;}
+  R={win:win,msg:msg||'',daily:dy,lv:i,name:LV.n,t:tm,par:LV.par,par2:Math.round(LV.par*1.8),stars:n,oldStars:dy?0:old,best:0,record:false,pay:pay,first:first,last:!dy&&i>=(JOBTEST||LEVELS.length)-1,streak:0,client:NET.role==='client'};
   SAVE.cr+=pay.total;
   if(win&&dy){R.record=dailyRecord(LV.seed,tm);R.best=dailyBest();R.streak=dailyStreak();}
   else if(win){

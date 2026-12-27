@@ -153,6 +153,7 @@ function crewPose(p,i,dt){
       il=Math.hypot(p.input.x,p.input.z),thr=p.thrusting&&il>0.05&&p.respawn<=0&&(state==='play'||state==='menu');
   /* which way to face: the seam, then the way the pack is pushing, then the way we drift */
   var want=p.yaw;if(dq)want=Math.atan2(dq.x*0.8-p.pos.x,dq.z*0.8-p.pos.z);else if(D.lock&&Math.hypot(p.pos.x,p.pos.z)<RR+3.2)want=Math.atan2(-p.pos.x,-p.pos.z);else if(thr)want=Math.atan2(p.input.x,p.input.z);else if(p.rope&&p.rope.type==='d')want=Math.atan2(D.pos.x-p.pos.x,D.pos.z-p.pos.z);else if(sp>0.6)want=Math.atan2(p.vel.x,p.vel.z);
+  if(p.aimT>0)want=p.aim;
   var dy=want-p.yaw;dy-=Math.round(dy/6.2832)*6.2832;var turn=Math.max(-5.5*dt,Math.min(5.5*dt,dy*Math.min(1,(thr||dq?7:3)*dt)));p.yaw+=turn;
   /* a knock sends them tumbling for a moment */
   var kx=p.vel.x-P.vx,kz=p.vel.z-P.vz,kn=Math.hypot(kx,kz);P.vx=p.vel.x;P.vz=p.vel.z;if(kn>2.6&&dt>0)P.tum=Math.min(1.4,P.tum+kn*0.12);P.tum*=Math.exp(-1.5*dt);var tum=P.tum;
@@ -188,7 +189,7 @@ function crewPose(p,i,dt){
   B[2].position.set(0,0.44,0).applyQuaternion(qC).add(oC);B[2].quaternion.setFromEuler(cwE.set(P.hd[1],P.hd[0]-P.sp[1]*0.6,0.05*Math.sin(b),'YXZ')).premultiply(qC);cwE.order='XYZ';
   /* the tool, then hands on its grips */
   var mine=p===ME()&&state==='play';p.edge[0].visible=p.edge[1].visible=mine;if(mine)edgeW.value=Math.max(0.022,Math.min(0.09,cam.position.distanceTo(cwA.setFromMatrixPosition(p.g.matrixWorld))*0.0026));
-  var tool=!!D.lock&&!won;p.dr.visible=tool;
+  var tool=(!!D.lock||p.job==='g')&&!won;p.dr.userData.bit.visible=isDig(p);p.dr.visible=tool;
   if(tool){p.dr.position.set(P.tl[0],P.tl[1],P.tl[2]);p.dr.rotation.set(P.tl[3],P.tl[4],0,'YXZ');p.dr.updateMatrix();p.dr.userData.bit.rotation.z+=dt*(dq?24:0.8);}
   for(k=0;k<2;k++){var L=k===0,s=L?1:-1,S=cwSh.set(s*0.37,0.30,0).applyQuaternion(qC).add(oC),T=cwT.fromArray(L?P.hL:P.hR);
     if(tool){T.set(L?0.13:-0.02,L?0.24:-0.14,L?0.43:0.0).applyMatrix4(p.dr.matrix);}

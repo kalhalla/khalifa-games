@@ -17,9 +17,10 @@ function step(dt){
     }else if(p.remote){
       if(performance.now()-p.netIn.at<600){ix=p.netIn.x;iz=p.netIn.z;}
     }else if(t>1.5){
-      var b=hazAvoid(p,botInput(p,dt)),bk=botPull(p);ix=b.x*bk;iz=b.z*bk;
+      var b=hazAvoid(p,botAny(p,dt)),bk=botPull(p);ix=b.x*bk;iz=b.z*bk;
     }
     var m=Math.hypot(ix,iz);if(m>1){ix/=m;iz/=m;m=1;}
+    var jk=LV.jobs?jobInput(p,dt):1;if(jk<1){ix*=jk;iz*=jk;m*=jk;}
     p.input.x=ix;p.input.z=iz;p.thrusting=m>0.1;
     if(m>0.1){p.face.x=ix;p.face.z=iz;}
     var jt=11*(1+0.05*upv(p,'jet'));p.vel.x+=ix*jt*dt;p.vel.z+=iz*jt*dt;
@@ -36,6 +37,7 @@ function step(dt){
     p=players[i];
     if(!p.rope||p.respawn>0)continue;
     var o=p.rope,wx=0,wz=0,axp,azp;
+    if(o.type==='p'){rescuePull(p,o,dt);continue;}
     if(o.type==='d'){
       if(D.falling){release(p);continue;}
       wx=o.ox*c-o.oz*s;wz=o.ox*s+o.oz*c;axp=D.pos.x+wx;azp=D.pos.z+wz;
@@ -67,11 +69,12 @@ function step(dt){
     }
   }
   p=null;
-  D.onD=onD;
+  D.onD=onD;seamMove();
   /* someone idle while the others strain at a stone they cannot shift: tell them, once every ten seconds */
   for(i=0;i<players.length;i++){
     p=players[i];
     if(!(p===ME()||p.remote)||(playLv===0&&!DAILY.on&&!SAVE.tut))continue;
+    if(LV.jobs)continue;
     if(D.lock){p.nag=p.drill>=0||p.respawn>0?Math.min(p.nag||0,2):(p.nag||0)+dt;if(p.nag>7){p.nag=-3;tellP(p,'Fly into a glowing seam and keep pushing',0,0);}continue;}
     if(onD>0&&!D.cap&&!D.falling&&p.respawn<=0&&!(p.rope&&p.rope.type==='d')&&Math.hypot(D.pos.x,D.pos.z)<RR+D.r+4)p.nag=(p.nag||0)+dt;else p.nag=Math.min(p.nag||0,3);
     if(p.nag>7){p.nag=-3;tellP(p,'They can\'t shift it without you. Tap the diamond',0,0);}
@@ -82,6 +85,7 @@ function step(dt){
     p=players[i];if(p.respawn>0)continue;
     var near=Math.hypot(p.pos.x,p.pos.z)<RR+p.r+0.4;
     var damp=(p.thrusting?0.15:1.4)+(near?2.5:0);
+    if(p.tum>0||p.weak>0)damp=p.tum>0?0.05:0.15;
     var pd=Math.exp(-damp*dt);
     p.vel.x*=pd;p.vel.z*=pd;
     var sp=Math.hypot(p.vel.x,p.vel.z);
@@ -109,7 +113,8 @@ function step(dt){
     }
   }
   if(!D.falling&&!D.cap&&!D.lock){if(!D.pop)collideStatic(D,0,0,RR,0.15);shipCollideBody(D,D.m,0.2);}
-  incHits();
+  incHits();if(state!=='play')return;
+  jobStep(dt);if(state!=='play')return;
 
   /* lost to space */
   for(i=0;i<players.length;i++){
@@ -117,7 +122,7 @@ function step(dt){
     var pr=Math.hypot(p.pos.x,p.pos.z);
     if(p===ME()&&pr>26&&pr<=LOST&&!p.rope&&toastT<=0)toast('Drifting away! Harpoon the rock');
     if(pr>LOST){
-      release(p);p.respawn=2.0;p.g.visible=false;
+      release(p);p.respawn=LV.jobs?4:2.0;p.tum=p.weak=0;p.g.visible=false;if(LV.jobs)crewMates(p).forEach(function(q){say(q,'They\'re gone! Hold on till they\'re back',0.3);});
       tellP(p,'Lost in space! Respawning',0,0);
     }
   }
