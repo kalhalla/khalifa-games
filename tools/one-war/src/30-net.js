@@ -52,7 +52,7 @@ function onNet(m){var d=m.d,now=performance.now();
     if(d.t==='hi'){var g=String(d.g||'').slice(0,12);if(!g)return;
       if(NET.peer&&NET.ptag!==g){nsend({t:'busy',g:g});return;}
       var fresh=!NET.peer;NET.peer=m.f;NET.ptag=g;NET.seen=now;NET.newbie=!!d.n;fullSync();
-      if(fresh){word('S',playing?'Your friend has taken the '+NAME[other(role)]+' seat.':'Your friend is here.');beep(660,.12,'triangle',.2);seats();kg('joined');}
+      if(fresh){word('S',playing?'Your friend has taken the '+NAME[other(role)]+' seat.':'Your friend is here.');play('hook');buzz(40);seats();kg('joined');}
       return;}
     if(m.f!==NET.peer)return;NET.seen=now;
     if(d.t==='c'&&G&&playing){if(d.c&&typeof d.c==='object')OW.cmd(G,other(role),d.c);}

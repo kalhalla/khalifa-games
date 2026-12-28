@@ -23,7 +23,7 @@ function make(o){o=o||{};var s=(o.seed||1)>>>0;
     st:{kills:0,scrap:0,blown:0,stolen:0,planted:0,shots:0,flung:0,got:0}};}
 function byId(L,id){for(var i=0;i<L.length;i++)if(L[i].id===id)return L[i];return null;}
 function fx(G){G.fx.push([].slice.call(arguments,1));}
-/* fx codes: 1 gun shot, 2 blast, 3 enemy dies, 4 warning ring, 5 thud, 6 cash, 7 driver thrown, 8 stolen, 9 words, 10 planted, 11 ram, 12 wall hit, 13 driver down, 14 training over, 15 training step */
+/* fx codes: 1 gun shot, 2 blast, 3 enemy dies, 4 warning ring, 5 thud, 6 cash, 7 driver thrown, 8 stolen, 9 words, 10 planted, 11 ram, 12 wall hit, 13 driver down, 14 training over, 15 training step, 16 ram lands. 5 also says what: 1 a crate lands, 2 grab, 3 hook, 4 unbolt */
 function say(G,who,text){fx(G,9,who,text);}
 function setV(G,e,vx,vz){if(Math.abs(vx-e.vx)+Math.abs(vz-e.vz)>.02){e.vx=vx;e.vz=vz;G.dE[e.id]=1;}}
 function spawn(G,ty,rd){var p=ROAD[rd][0],id=G.nid++,lane=(id%3)-1;
@@ -66,13 +66,13 @@ function padUsed(G,i){for(var j=0;j<G.O.length;j++)if(G.O[j].st==='set'&&G.O[j].
 function act(G){var c=ctx(G),d=G.drv,o,e;
   if(c.a==='LET GO'){e=null;G.E.forEach(function(q){if(q.tgt===d.car)e=q;});d.st='air';d.vx=e?e.vx:0;d.vz=e?e.vz:0;d.vy=0;d.tm=0;d.car=0;}
   else if(c.a==='PLANT'){o=byId(G.O,d.car);if(o){o.st='set';o.pad=c.pad;o.x=PADS[c.pad][0];o.z=PADS[c.pad][1];o.cd=.6;G.dO[o.id]=1;G.st.planted++;fx(G,10,o.x,o.z,c.pad);}d.car=0;if(G.pad===c.pad)G.pad=0;}
-  else if(c.a==='DROP')letGo(G);
-  else if(c.a==='GRAB'||c.a==='UNBOLT'){letGo(G);o=byId(G.O,c.o);o.st='drv';o.pad=0;d.car=o.id;G.dO[o.id]=1;fx(G,5,d.x,d.z);if(G.mark&&G.mark.id===o.id)G.mark=null;}
+  else if(c.a==='DROP'){letGo(G);fx(G,5,d.x,d.z,2);}
+  else if(c.a==='GRAB'||c.a==='UNBOLT'){letGo(G);o=byId(G.O,c.o);o.st='drv';o.pad=0;d.car=o.id;G.dO[o.id]=1;fx(G,5,d.x,d.z,c.a==='UNBOLT'?4:2);if(G.mark&&G.mark.id===o.id)G.mark=null;}
   else if(c.a==='RAM'&&d.rcd<=0){d.rcd=2.2;d.ram=.3;d.hit={};var b=null,bd=5;G.E.forEach(function(q){var l=hyp(q.x-d.x,q.z-d.z);if(l<bd){bd=l;b=q;}});
     if(b&&bd>.2)d.h=Math.atan2(b.x-d.x,b.z-d.z);fx(G,11,d.x,d.z,d.h);}}
 /* the driver's legs: the other phone runs this too, so its own machine answers at once */
 function drive(d,ix,iz,dt){var l=hyp(ix,iz);if(l>1){ix/=l;iz/=l;l=1;}
-  var sp=d.car?4.7:[6.6,5.7,5,4.4][d.tow.length]||4.4,k=Math.min(1,11*dt);
+  var sp=d.car?4.7:[6.6,5.7,5,4.4][d.tow.length]||4.4,k=Math.min(1,(d.car||d.tow.length>1?6:8.5)*dt);
   if(d.ram>0){d.vx=Math.sin(d.h)*15;d.vz=Math.cos(d.h)*15;}
   else{d.vx+=(ix*sp-d.vx)*k;d.vz+=(iz*sp-d.vz)*k;if(l>.15)d.h=Math.atan2(ix,iz);}
   d.x=clamp(d.x+d.vx*dt,-K.W+.6,K.W-.6);d.z=clamp(d.z+d.vz*dt,-20,K.BOT-.5);}
@@ -148,9 +148,9 @@ function stepD(G,dt){var d=G.drv,i,o;
   drive(d,d.ix,d.iz,dt);
   if(d.ram>0){d.ram-=dt;G.E.slice().forEach(function(e){if(!d.hit[e.id]&&hyp(e.x-d.x,e.z-d.z)<2){d.hit[e.id]=1;
       if(e.ty==='w'&&e.m!=='wall'){var l=hyp(e.vx,e.vz)||0,P=ROAD[e.rd],a=P[e.wp-1],b=P[e.wp],n=hyp(b[0]-a[0],b[1]-a[1]);e.x-=(b[0]-a[0])/n*2.2;e.z-=(b[1]-a[1])/n*2.2;}
-      if(e.ty==='w')e.stun=.9;hurt(G,e,e.ty==='f'?40:25);}});}
+      if(e.ty==='w')e.stun=.9;fx(G,16,e.x,e.z);hurt(G,e,e.ty==='f'?40:25);}});}
   if(!d.car){d.pt=(d.pt||0)-dt;if(d.pt<=0){var b=null,bd=2;G.E.forEach(function(e){var l=hyp(e.x-d.x,e.z-d.z);if(l<bd){bd=l;b=e;}});if(b){d.pt=.5;hurt(G,b,7);}}
-    if(d.tow.length<3)for(i=0;i<G.O.length;i++){o=G.O[i];if(o.k==='w'&&o.st==='ground'&&G.T-o.t0>.8&&hyp(o.x-d.x,o.z-d.z)<1.5){o.st='tow';d.tow.push(o.id);G.dO[o.id]=1;fx(G,5,d.x,d.z);if(G.mark&&G.mark.id===o.id)G.mark=null;if(d.tow.length>=3)break;}}}
+    if(d.tow.length<3)for(i=0;i<G.O.length;i++){o=G.O[i];if(o.k==='w'&&o.st==='ground'&&G.T-o.t0>.8&&hyp(o.x-d.x,o.z-d.z)<1.5){o.st='tow';d.tow.push(o.id);G.dO[o.id]=1;fx(G,5,d.x,d.z,3);if(G.mark&&G.mark.id===o.id)G.mark=null;if(d.tow.length>=3)break;}}}
   if(d.tow.length&&hyp(d.x-K.SX,d.z-K.SZ)<2.6){var n=d.tow.length,c=n*K.SCRAP;d.tow.forEach(function(id){var w=byId(G.O,id);if(w){G.O.splice(G.O.indexOf(w),1);G.gone.push(id);}});d.tow=[];G.cash+=c;G.st.scrap+=n;G.st.got+=c;fx(G,6,K.SX,K.SZ,c);}}
 function stepO(G,dt){for(var i=G.O.length-1;i>=0;i--){var o=G.O[i];if(o.k!=='c')continue;
   if(o.st==='air'&&G.T>=o.tl){o.st='ground';fx(G,5,o.x,o.z,1);G.dO[o.id]=1;if(o.sky){o.sky=0;blastCrate(G,o);}}

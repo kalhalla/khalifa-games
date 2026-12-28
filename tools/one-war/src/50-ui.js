@@ -1,20 +1,16 @@
 /* ---------- sound, words, buttons, screens ---------- */
 function $(i){return document.getElementById(i);}
-var AC=null,mute=false,NAME={C:'Commander',D:'Driver'},SCR=['sHome','sHost','sJoin','sEnd','sGuide'];
-function audio(){if(!AC)try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}if(AC&&AC.state!=='running')AC.resume();}
-function beep(f,t,ty,v){if(!AC||mute||v<.005)return;var o=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime;o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g);g.connect(AC.destination);o.start(n);o.stop(n+t);}
-function swoop(a,b,t,v){if(!AC||mute)return;var o=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime;o.type='triangle';o.frequency.setValueAtTime(a,n);o.frequency.exponentialRampToValueAtTime(b,n+t);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+t);o.connect(g);g.connect(AC.destination);o.start(n);o.stop(n+t);}
-var nb=null;function noise(t,v,f){if(!AC||mute||v<.005)return;if(!nb){nb=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);var c=nb.getChannelData(0);for(var i=0;i<c.length;i++)c[i]=Math.random()*2-1;}
-  var s=AC.createBufferSource(),q=AC.createBiquadFilter(),g=AC.createGain(),n=AC.currentTime;s.buffer=nb;q.type='lowpass';q.frequency.value=f;g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+t);s.connect(q);q.connect(g);g.connect(AC.destination);s.start(n,Math.random()*.5,t);}
-var alT=0;function alarm(){var n=performance.now();if(n-alT<4000)return;alT=n;word('S','They are hitting the wall!');beep(250,.25,'sawtooth',.12);}
+var NAME={C:'Commander',D:'Driver'},SCR=['sHome','sHost','sJoin','sEnd','sGuide'];
+var alT=0;function alarm(){var n=performance.now();if(n-alT<4000)return;alT=n;word('S','They are hitting the wall!');play('warn',{v:.9});}
 function kg(n,v){try{if(window.kgEvent)window.kgEvent(n,v);}catch(e){}}
 function word(who,t){var b=document.createElement('b');b.className=who;b.textContent=t;var w=$('words'),d=document.createElement('div');d.appendChild(b);w.appendChild(d);while(w.children.length>2)w.removeChild(w.firstChild);setTimeout(function(){d.remove();},who==='S'?3200:2800);}
 function pop(t,x,z){var p=toScr(x,2.5,z),e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;z-index:4;transform:translate(-50%,-50%);font-weight:900;font-size:19px;color:#ffc83d;pointer-events:none;white-space:nowrap;text-shadow:0 1px 3px #000;left:'+OW.clamp(p.x,60,W-60)+'px;top:'+OW.clamp(p.y,110,H-130)+'px';$('game').appendChild(e);if(e.animate)e.animate([{opacity:1,translate:'0 0'},{opacity:0,translate:'0 -50px'}],{duration:1100});setTimeout(function(){e.remove();},1050);}
+document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('.big')){audio();play('click',{v:.7});}},true);
 function show(id){SCR.forEach(function(s){$(s).hidden=s!==id;});$('game').hidden=!!id;$('snd').hidden=$('help').hidden=!!id;}
 function setRole(r){role=r;sel='';$('cui').hidden=$('dtag').hidden=r!=='C';$('dui').hidden=r!=='D';$('game').className=r==='D'?'d':'';$('cash').hidden=r!=='C';inp.x=inp.z=0;stickOff();draw.c=null;}
 /* ---- the Commander's fingers ---- */
 var sel='',ptr=null,inp={x:0,z:0},keys={},steerT=0,steer=null;
-function pickSel(s){if(s==='strike'?G.strikes<1||G.run:G.cash<OW.K.COST[s]){word('S',s==='strike'?'The airstrike is still charging.':'Not enough cash. The Driver has to drag scrap home.');return;}sel=sel===s?'':s;}
+function pickSel(s){play('click',{v:.7});if(s==='strike'?G.strikes<1||G.run:G.cash<OW.K.COST[s]){word('S',s==='strike'?'The airstrike is still charging.':'Not enough cash. The Driver has to drag scrap home.');return;}sel=sel===s?'':s;}
 function tapC(px,py){var g=toGround(px,py);
   if(G.tut===1&&sel!=='g')return;
   if(sel==='g'||sel==='m'){if(g.z<8.6){word('S','Crates only land in your yard, behind the wall.');return;}order({k:'buy',ty:sel,x:g.x,z:g.z});sel='';return;}
@@ -25,7 +21,7 @@ function tapC(px,py){var g=toGround(px,py);
   bd=32;var c=null;for(i=0;i<G.O.length;i++){o=G.O[i];if(o.st!=='ground'&&o.st!=='set')continue;p=toScr(o.x,.5,o.z);l=OW.hyp(p.x-px,p.y-py);if(l<bd){bd=l;c={k:'mark',id:o.id};}}
   for(i=1;i<OW.PADS.length;i++)if(!OW.padUsed(G,i)){p=toScr(OW.PADS[i][0],0,OW.PADS[i][1]);l=OW.hyp(p.x-px,p.y-py);if(l<bd){bd=l;c={k:'mark',pad:i};}}
   if(c)order(c);else fire(g.x,g.z);}
-function fire(x,z){if(G.gcd>.05){beep(110,.06,'square',.06);return;}order({k:'fire',x:x,z:z});if(!NET.host)G.gcd=OW.K.CD;barrel.rotation.y=Math.atan2(x-4.6,z-14.6);}
+function fire(x,z){if(G.gcd>.05){play('click',{v:.5});return;}order({k:'fire',x:x,z:z});if(!NET.host)G.gcd=OW.K.CD;barrel.rotation.y=Math.atan2(x-4.6,z-14.6);}
 /* ---- the Driver's thumb ---- */
 function stickOff(){$('stick').style.display='none';ptr=null;inp.x=inp.z=0;}
 CV.addEventListener('pointerdown',function(e){audio();if(!playing||!G)return;try{CV.setPointerCapture(e.pointerId);}catch(_){}
@@ -46,7 +42,7 @@ addEventListener('keydown',function(e){keys[e.code]=1;if(!playing||e.repeat)retu
 addEventListener('keyup',function(e){keys[e.code]=0;});
 function keysIn(){var x=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);if(x||z||keysIn.on){keysIn.on=x||z;if(!ptr){inp.x=x;inp.z=z;}}}
 $('bG').onclick=function(){pickSel('g');};$('bM').onclick=function(){pickSel('m');};$('bStrike').onclick=function(){pickSel('strike');};
-$('snd').onclick=function(){mute=!mute;this.textContent=mute?'Sound off':'Sound on';};
+$('snd').onclick=function(){sndMode=(sndMode+1)%3;this.textContent=['Sound on','Music off','Sound off'][sndMode];setMode();try{localStorage.setItem('ow_snd',sndMode);}catch(e){}play('click');};
 /* ---- the coach: one instruction at a time, and a finger pointing at the thing it means ---- */
 var trained=false;try{trained=localStorage.getItem('ow_trained')==='1';}catch(e){}
 function trainedNow(){trained=true;try{localStorage.setItem('ow_trained','1');}catch(e){}kg('trained');}
