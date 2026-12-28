@@ -73,23 +73,23 @@ function onNet(m){var d=m.d,now=performance.now();
   if(!G)return;var i,q,o,L=Array.isArray(d.a)?d.a:[];
   if(d.t==='s'){var T=num(d.T,0,1e5),of=T-now/1000,p=d.p,v=d.d,D=G.drv;if(NET.off===null||of>NET.off||NET.off-of>.5)NET.off=of;else NET.off-=.002;
     G.phase=PH[p[0]|0]||'ready';G.pt=num(p[1],0,99);G.wave=num(p[2],1,9);G.wall=num(p[3],0,100);G.cash=num(p[4],0,1e5);G.gcd=num(p[5],0,99);G.strikes=num(p[6],0,9);G.scd=num(p[7],0,99);G.picked=String(p[8]||'').slice(0,8);G.tut=p[9]|0;
-    D.sx=num(v[0],-20,20);D.sz=num(v[1],-30,20);D.sy=num(v[2],0,30);D.svx=num(v[3],-30,30);D.svz=num(v[4],-30,30);D.sh=num(v[5],-20,20);D.hp=num(v[6],0,100);D.st=DST[v[7]|0]||'ok';D.car=v[8]|0;D.rcd=num(v[9],0,9);D.ram=num(v[10],0,1);D.tm=num(v[11],0,9);D.at=now;
+    D.sx=num(v[0],-32,32);D.sz=num(v[1],-62,40);D.sy=num(v[2],0,30);D.svx=num(v[3],-40,40);D.svz=num(v[4],-40,40);D.sh=num(v[5],-32,32);D.hp=num(v[6],0,100);D.st=DST[v[7]|0]||'ok';D.car=v[8]|0;D.rcd=num(v[9],0,9);D.ram=num(v[10],0,1);D.tm=num(v[11],0,9);D.at=now;
     if(!D.live){D.live=1;D.x=D.sx;D.z=D.sz;}
-    D.tow=(d.w||[]).slice(0,3).map(Number);G.run=d.r?{x:num(d.r[0],-20,20),z:num(d.r[1],-30,20)}:null;G.pad=d.m[1]|0;o=OW.byId(G.O,d.m[0]|0);G.mark=o?{id:o.id}:null;}
-  else if(d.t==='e')L.forEach(function(q){var e=OW.byId(G.E,q[0]|0);if(!e){e={id:q[0]|0,x:num(q[3],-30,30),z:num(q[4],-40,30)};G.E.push(e);}
-    e.ty=q[1]?'f':'w';e.hp=num(q[2],0,999);e.rx=num(q[3],-30,30);e.rz=num(q[4],-40,30);e.rt=num(q[5],0,1e5);e.vx=num(q[6],-20,20);e.vz=num(q[7],-20,20);e.m=EM[q[8]|0]||'go';e.tgt=q[9]|0;e.rd=q[10]?'R':'L';e.lane=q[11]|0;});
+    D.tow=(d.w||[]).slice(0,3).map(Number);G.run=d.r?{x:num(d.r[0],-32,32),z:num(d.r[1],-62,40)}:null;G.pad=d.m[1]|0;o=OW.byId(G.O,d.m[0]|0);G.mark=o?{id:o.id}:null;}
+  else if(d.t==='e')L.forEach(function(q){var e=OW.byId(G.E,q[0]|0);if(!e){e={id:q[0]|0,x:num(q[3],-40,40),z:num(q[4],-62,40)};G.E.push(e);}
+    e.ty=q[1]?'f':'w';e.hp=num(q[2],0,999);e.rx=num(q[3],-40,40);e.rz=num(q[4],-62,40);e.rt=num(q[5],0,1e5);e.vx=num(q[6],-32,32);e.vz=num(q[7],-32,32);e.m=EM[q[8]|0]||'go';e.tgt=q[9]|0;e.rd=q[10]?'R':'L';e.lane=q[11]|0;});
   else if(d.t==='o')L.forEach(function(q){var o=OW.byId(G.O,q[0]|0);if(!o){o={id:q[0]|0,a:0};G.O.push(o);}
-    o.k=q[1]===2?'w':'c';o.ty=q[1]===0?'g':q[1]===1?'m':'w';o.st=OST[q[2]|0]||'ground';o.x=num(q[3],-20,20);o.z=num(q[4],-30,20);o.pad=q[5]|0;o.fx=num(q[6],-20,20);o.fz=num(q[7],-30,20);o.t0=num(q[8],0,1e5);o.tl=num(q[9],0,1e5);o.sky=q[10]|0;});
+    o.k=q[1]===2?'w':'c';o.ty=q[1]===0?'g':q[1]===1?'m':'w';o.st=OST[q[2]|0]||'ground';o.x=num(q[3],-32,32);o.z=num(q[4],-62,40);o.pad=q[5]|0;o.fx=num(q[6],-32,32);o.fz=num(q[7],-62,40);o.t0=num(q[8],0,1e5);o.tl=num(q[9],0,1e5);o.sky=q[10]|0;});
   else if(d.t==='g')L.forEach(function(id){G.E=G.E.filter(function(e){return e.id!==id;});G.O=G.O.filter(function(e){return e.id!==id;});});
   else if(d.t==='x')L.forEach(function(f){if(Array.isArray(f))playFx(f);});
   else if(d.t==='end'){var a=(d.a||[]).map(function(v){return num(v,0,1e5);});G.phase=d.w?'won':'lost';G.wave=num(d.v,1,9);G.wall=num(d.l,0,100);G.st={kills:a[0],scrap:a[1],blown:a[2],stolen:a[3],planted:a[4],shots:a[5],flung:a[6],got:a[7]};finish();}}
 /* the guest's copy moves on its own between notes */
 function guestStep(dt,now){if(NET.off===null)return;var T=NET.off+now/1000,D=G.drv,i,e;if(now-NET.last>1500)return;G.T=T;
-  for(i=0;i<G.E.length;i++){e=G.E[i];var a=OW.clamp(T-e.rt,0,40),x=e.rx+e.vx*a,z=e.rz+e.vz*a,k=OW.hyp(x-e.x,z-e.z)>4?1:Math.min(1,16*dt);e.x+=(x-e.x)*k;e.z+=(z-e.z)*k;}
+  for(i=0;i<G.E.length;i++){e=G.E[i];var a=OW.clamp(T-e.rt,0,40),x=e.rx+e.vx*a,z=e.rz+e.vz*a,k=OW.hyp(x-e.x,z-e.z)>6?1:Math.min(1,16*dt);e.x+=(x-e.x)*k;e.z+=(z-e.z)*k;}
   G.gcd=Math.max(0,G.gcd-dt);G.pt=Math.max(0,G.pt-dt);if(D.sx===undefined)return;
   var age=Math.min(.3,(now-D.at)/1000),mine=role==='D'&&D.st==='ok',tx=D.sx+D.svx*(age+(mine?.1:0)),tz=D.sz+D.svz*(age+(mine?.1:0)),far=OW.hyp(tx-D.x,tz-D.z);
   if(mine){OW.drive(D,inp.x,inp.z,dt);D.ram=Math.max(0,D.ram-dt);}
-  k=far>5?1:Math.min(1,(mine?2.6:13)*dt);D.x+=(tx-D.x)*k;D.z+=(tz-D.z)*k;D.y+=(D.sy-D.y)*Math.min(1,18*dt);if(!mine){D.vx=D.svx;D.vz=D.svz;D.h=D.sh;}}
+  k=far>8?1:Math.min(1,(mine?2.6:13)*dt);D.x+=(tx-D.x)*k;D.z+=(tz-D.z)*k;D.y+=(D.sy-D.y)*Math.min(1,18*dt);if(!mine){D.vx=D.svx;D.vz=D.svz;D.h=D.sh;}}
 /* a person's command: straight in on the host, over the line from a guest */
 var inT=0,inL='';
 function order(c){if(NET.host||!NET.on)OW.cmd(G,role,c);else{if('x' in c){c.x=r2(c.x);c.z=r2(c.z);}nsend({t:'c',c:c});}}

@@ -21,7 +21,7 @@ document.addEventListener('visibilitychange',function(){if(!AC)return;if(documen
 /* o: x,z where it happens (left out: in your ear), v volume, r speed, gap least seconds between two of the same */
 function play(n,o){o=o||{};if(!AC||AC.state!=='running'||sndMode===2||VOICES>26)return;var now=AC.currentTime,v=o.v===undefined?1:o.v,far=0,pan=0;
   if(now-(LASTP[n]||-9)<(o.gap||.045))return;
-  if(o.x!==undefined){if(role==='D'){var d=OW.hyp(o.x-G.drv.x,o.z-G.drv.z);far=OW.clamp((d-3)/24,0,1);pan=OW.clamp((o.x-G.drv.x)/13,-.8,.8);v*=Math.pow(1-far,1.4);}else pan=OW.clamp(o.x/13,-.65,.65);}
+  if(o.x!==undefined){if(role==='D'){var d=OW.hyp(o.x-G.drv.x,o.z-G.drv.z);far=OW.clamp((d-4)/33,0,1);pan=OW.clamp((o.x-G.drv.x)/19,-.8,.8);v*=Math.pow(1-far,1.4);}else pan=OW.clamp(o.x/20,-.65,.65);}
   if(v<.02)return;var b=BUF[VARS[n]?n+(1+Math.floor(Math.random()*VARS[n])):n];if(!b)return;LASTP[n]=now;
   var s=AC.createBufferSource(),g=AC.createGain(),h=g;s.buffer=b;s.playbackRate.value=(o.r||1)*(o.x!==undefined?.95+Math.random()*.1:1);g.gain.value=v;s.connect(g);
   if(far>.15){var f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=9000*Math.pow(.12,far);h.connect(f);h=f;}
@@ -36,6 +36,6 @@ function soundTick(now){if(!AC||AC.state!=='running'||now-musT<120)return;musT=n
   if(MUS.length&&k!==musL){var up=k>musL;musL=k;for(i=0;i<4;i++)MUS[i].v.gain.setTargetAtTime(MIX[k][i]*(held?.3:1),t,up?.35:1.3);}
   var d=G.drv,v=OW.hyp(d.vx,d.vz),on=playing&&!held;
   if(LOOPS.motor){LOOPS.motor.v.gain.setTargetAtTime(on&&d.st==='ok'?(role==='D'?.28+v*.085:.05+v*.012):0,t,.08);LOOPS.motor.s.playbackRate.setTargetAtTime((d.car||d.tow.length?.8:.92)+v*.055+(d.ram>0?.5:0),t,.09);}
-  if(LOOPS.rotor){var b=0;for(i=0;i<G.E.length;i++)if(G.E[i].ty==='f')b=Math.max(b,role==='D'?Math.pow(Math.max(0,1-OW.hyp(G.E[i].x-d.x,G.E[i].z-d.z)/17),1.5):.35);LOOPS.rotor.v.gain.setTargetAtTime(on?b*.8:0,t,.12);}}
+  if(LOOPS.rotor){var b=0;for(i=0;i<G.E.length;i++)if(G.E[i].ty==='f')b=Math.max(b,role==='D'?Math.pow(Math.max(0,1-OW.hyp(G.E[i].x-d.x,G.E[i].z-d.z)/24),1.5):.35);LOOPS.rotor.v.gain.setTargetAtTime(on?b*.8:0,t,.12);}}
 /* a short buzz on phones that can (Android); iPhones don't offer it to web pages */
 function buzz(ms){try{if(sndMode<2&&navigator.vibrate&&matchMedia('(pointer:coarse)').matches)navigator.vibrate(ms);}catch(e){}}

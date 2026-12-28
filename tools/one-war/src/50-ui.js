@@ -7,13 +7,13 @@ function word(who,t){var b=document.createElement('b');b.className=who;b.textCon
 function pop(t,x,z){var p=toScr(x,2.5,z),e=document.createElement('div');e.textContent=t;e.style.cssText='position:fixed;z-index:4;transform:translate(-50%,-50%);font-weight:900;font-size:19px;color:#ffc83d;pointer-events:none;white-space:nowrap;text-shadow:0 1px 3px #000;left:'+OW.clamp(p.x,60,W-60)+'px;top:'+OW.clamp(p.y,110,H-130)+'px';$('game').appendChild(e);if(e.animate)e.animate([{opacity:1,translate:'0 0'},{opacity:0,translate:'0 -50px'}],{duration:1100});setTimeout(function(){e.remove();},1050);}
 document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('.big')){audio();play('click',{v:.7});}},true);
 function show(id){SCR.forEach(function(s){$(s).hidden=s!==id;});$('game').hidden=!!id;$('snd').hidden=$('help').hidden=!!id;}
-function setRole(r){role=r;sel='';$('cui').hidden=$('dtag').hidden=r!=='C';$('dui').hidden=r!=='D';$('game').className=r==='D'?'d':'';$('cash').hidden=r!=='C';inp.x=inp.z=0;stickOff();draw.c=null;}
+function setRole(r){role=r;sel='';$('cui').hidden=$('dtag').hidden=r!=='C';$('dui').hidden=r!=='D';$('game').className=r==='D'?'d':'';$('cash').hidden=r!=='C';inp.x=inp.z=0;stickOff();draw.c=null;PTS={};pinch=tap=null;busy=false;ZS.C=ZS.D=0;CP.x=CP.z=0;ZD.C=9999;if(!ZD.D)ZD.D=zHome('D');}
 /* ---- the Commander's fingers ---- */
 var sel='',ptr=null,inp={x:0,z:0},keys={},steerT=0,steer=null;
 function pickSel(s){play('click',{v:.7});if(s==='strike'?G.strikes<1||G.run:G.cash<OW.K.COST[s]){word('S',s==='strike'?'The airstrike is still charging.':'Not enough cash. The Driver has to drag scrap home.');return;}sel=sel===s?'':s;}
 function tapC(px,py){var g=toGround(px,py);
   if(G.tut===1&&sel!=='g')return;
-  if(sel==='g'||sel==='m'){if(g.z<8.6){word('S','Crates only land in your yard, behind the wall.');return;}order({k:'buy',ty:sel,x:g.x,z:g.z});sel='';return;}
+  if(sel==='g'||sel==='m'){if(g.z<12.9){word('S','Crates only land in your yard, behind the wall.');return;}order({k:'buy',ty:sel,x:g.x,z:g.z});sel='';return;}
   if(sel==='strike'){order({k:'strike',x:g.x,z:g.z});sel='';steer={x:g.x,z:g.z};return;}
   /* nearest thing under the finger, measured on screen: enemies first, then jobs for the Driver, else open ground */
   var b=null,bd=30,i,o,p,l;G.E.forEach(function(e){p=toScr(e.x,e.ty==='f'?3:.9,e.z);l=OW.hyp(p.x-px,p.y-py);if(l<bd){bd=l;b=e;}});
@@ -21,24 +21,37 @@ function tapC(px,py){var g=toGround(px,py);
   bd=32;var c=null;for(i=0;i<G.O.length;i++){o=G.O[i];if(o.st!=='ground'&&o.st!=='set')continue;p=toScr(o.x,.5,o.z);l=OW.hyp(p.x-px,p.y-py);if(l<bd){bd=l;c={k:'mark',id:o.id};}}
   for(i=1;i<OW.PADS.length;i++)if(!OW.padUsed(G,i)){p=toScr(OW.PADS[i][0],0,OW.PADS[i][1]);l=OW.hyp(p.x-px,p.y-py);if(l<bd){bd=l;c={k:'mark',pad:i};}}
   if(c)order(c);else fire(g.x,g.z);}
-function fire(x,z){if(G.gcd>.05){play('click',{v:.5});return;}order({k:'fire',x:x,z:z});if(!NET.host)G.gcd=OW.K.CD;barrel.rotation.y=Math.atan2(x-4.6,z-14.6);}
+function fire(x,z){if(G.gcd>.05){play('click',{v:.5});return;}order({k:'fire',x:x,z:z});if(!NET.host)G.gcd=OW.K.CD;barrel.rotation.y=0;}
 /* ---- the Driver's thumb ---- */
 function stickOff(){$('stick').style.display='none';ptr=null;inp.x=inp.z=0;}
+var PTS={},pinch=null,tap=null,busy=false;
+function pts(){return Object.keys(PTS).map(function(k){return PTS[k];});}
 CV.addEventListener('pointerdown',function(e){audio();if(!playing||!G)return;try{CV.setPointerCapture(e.pointerId);}catch(_){}
-  if(role==='C'){if(ptr===null)ptr={id:e.pointerId};tapC(e.clientX,e.clientY);return;}
+  PTS[e.pointerId]={x:e.clientX,y:e.clientY};var L=pts();
+  /* a second finger means zoom, whatever the first was doing */
+  if(L.length===2&&!steer){pinch={l:OW.hyp(L[0].x-L[1].x,L[0].y-L[1].y),d:Math.min(ZD[role]||zHome(role),zMax(role)),x:(L[0].x+L[1].x)/2,y:(L[0].y+L[1].y)/2};tap=null;busy=true;if(role==='D')stickOff();return;}
+  if(L.length>1||busy)return;
+  if(role==='C'){ptr={id:e.pointerId};if(sel==='strike'){tapC(e.clientX,e.clientY);return;}tap={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,pan:false};return;}
   if(ptr)return;ptr={id:e.pointerId,x:e.clientX,y:e.clientY};var s=$('stick').style;s.display='block';s.left=e.clientX+'px';s.top=e.clientY+'px';$('knob').style.transform='';});
-CV.addEventListener('pointermove',function(e){if(!ptr||e.pointerId!==ptr.id)return;
-  if(role==='C'){if(steer){var g=toGround(e.clientX,e.clientY);steer.x=g.x;steer.z=g.z;}return;}
+function panBy(dx,dy){var m=2*Math.min(ZD.C,fitC.d)*Math.tan(cam.fov*Math.PI/360)/H/U3;CP.x-=dx*m;CP.z-=dy*m*1.15;clampCP();}
+CV.addEventListener('pointermove',function(e){var P=PTS[e.pointerId];if(P){P.x=e.clientX;P.y=e.clientY;}
+  if(pinch){var L=pts();if(L.length<2)return;var l=OW.hyp(L[0].x-L[1].x,L[0].y-L[1].y),mx=(L[0].x+L[1].x)/2,my=(L[0].y+L[1].y)/2;if(role==='C')panBy(mx-pinch.x,my-pinch.y);pinch.x=mx;pinch.y=my;setZoom(pinch.d*pinch.l/Math.max(20,l),mx,my);return;}
+  if(!ptr||e.pointerId!==ptr.id)return;
+  if(role==='C'){if(steer){var g=toGround(e.clientX,e.clientY);steer.x=g.x;steer.z=g.z;}else if(tap){if(!tap.pan&&OW.hyp(e.clientX-tap.x,e.clientY-tap.y)>(ZD.C>fitC.d?26:10))tap.pan=true;if(tap.pan)panBy(e.clientX-tap.lx,e.clientY-tap.ly);tap.lx=e.clientX;tap.ly=e.clientY;}return;}
   var dx=e.clientX-ptr.x,dy=e.clientY-ptr.y,l=OW.hyp(dx,dy),m=Math.min(l,46);if(l>1){dx=dx/l*m;dy=dy/l*m;}$('knob').style.transform='translate('+dx+'px,'+dy+'px)';inp.x=l<7?0:dx/46;inp.z=l<7?0:dy/46;});
-function up(e){if(ptr&&e.pointerId===ptr.id){if(role==='D')stickOff();ptr=null;}}
-CV.addEventListener('pointerup',up);CV.addEventListener('pointercancel',up);document.addEventListener('contextmenu',function(e){if(e.target.id!=='lnk')e.preventDefault();});
+function up(e){delete PTS[e.pointerId];var n=pts().length;if(pinch){if(n<2)pinch=null;}if(!n)busy=false;
+  if(ptr&&e.pointerId===ptr.id){if(role==='D')stickOff();ptr=null;if(tap&&!tap.pan&&e.type==='pointerup'&&playing&&role==='C')tapC(tap.x,tap.y);}tap=null;}
+CV.addEventListener('pointerup',up);CV.addEventListener('pointercancel',up);
+CV.addEventListener('wheel',function(e){e.preventDefault();if(playing)zoomBy(Math.exp(OW.clamp(e.deltaY,-120,120)*.0022),e.clientX,e.clientY);},{passive:false});
+$('zin').onclick=function(){zoomBy(.62);};$('zout').onclick=function(){zoomBy(1.6);};
+document.addEventListener('contextmenu',function(e){if(e.target.id!=='lnk')e.preventDefault();});
 $('skip').onclick=function(){order({k:'skip'});trainedNow();};$('goB').onclick=function(){order({k:'go'});};
 /* the guide: from the menu, or in a battle from the ? button. A battle with a bot waits while it is read */
 var guideBack='sHome',held=false;function guide(from){guideBack=from;held=from===''&&!NET.peer&&!(NET.on&&!NET.host);show('sGuide');$('gBack').textContent=from===''?'Back to the battle':'Got it';$('gTrain').hidden=from!=='sHome';$('sGuide').scrollTop=0;kg('guide');}
 $('help').onclick=function(){guide('');};$('howto').onclick=function(){guide('sHome');};$('gBack').onclick=function(){held=false;show(guideBack);};$('gTrain').onclick=function(){trained=false;show('sHome');$('homeS').textContent='Training is on. Pick a seat to start.';};
 function press(){if(!playing||role!=='D')return;order({k:'act'});$('act').style.scale='.9';setTimeout(function(){$('act').style.scale='';},90);}
 $('act').addEventListener('pointerdown',function(e){e.preventDefault();audio();press();});
-addEventListener('keydown',function(e){keys[e.code]=1;if(!playing||e.repeat)return;if(role==='D'&&(e.code==='Space'||e.code==='KeyE')){e.preventDefault();press();}if(role==='C'){if(e.code==='Digit1')pickSel('g');if(e.code==='Digit2')pickSel('m');if(e.code==='Digit3')pickSel('strike');}});
+addEventListener('keydown',function(e){keys[e.code]=1;if(playing&&(e.key==='+'||e.key==='='))zoomBy(.75);if(playing&&e.key==='-')zoomBy(1.33);if(!playing||e.repeat)return;if(role==='D'&&(e.code==='Space'||e.code==='KeyE')){e.preventDefault();press();}if(role==='C'){if(e.code==='Digit1')pickSel('g');if(e.code==='Digit2')pickSel('m');if(e.code==='Digit3')pickSel('strike');}});
 addEventListener('keyup',function(e){keys[e.code]=0;});
 function keysIn(){var x=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),z=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);if(x||z||keysIn.on){keysIn.on=x||z;if(!ptr){inp.x=x;inp.z=z;}}}
 $('bG').onclick=function(){pickSel('g');};$('bM').onclick=function(){pickSel('m');};$('bStrike').onclick=function(){pickSel('strike');};
@@ -52,7 +65,7 @@ function first(L,f){for(var i=0;i<L.length;i++)if(f(L[i]))return L[i];return nul
 function coach(){var g=G,d=g.drv,n=g.tut,t,o,e,C=role==='C',r;
   if(n){t=TUT[role][n].slice();r={n:n,t:t[0],x:t[1],el:t[2]};
     var cr=first(g.O,function(q){return q.k==='c'&&q.st!=='set';}),wr=first(g.O,function(q){return q.k==='w';});e=g.E[0];
-    if(C){if(n===1&&sel==='g'){r={n:1,t:'Drop it in your yard',x:'Tap the glowing ground behind the wall.',at:[-5,11.5]};}else if(n===2)r.at=OW.PADS[2];else if(n===3)r.at=[d.x,d.z];else if(n===4&&e)r.at=[e.x,e.z,1];else if(n===5&&wr){r.at=wr.st==='tow'?[d.x,d.z]:[wr.x,wr.z];if(g.mark||wr.st==='tow'){r.t='Your Driver is on it';r.x='Scrap buys more guns. No scrap, no guns.';}}}
+    if(C){if(n===1&&sel==='g'){r={n:1,t:'Drop it in your yard',x:'Tap the glowing ground behind the wall.',at:[-7,16]};}else if(n===2)r.at=OW.PADS[2];else if(n===3)r.at=[d.x,d.z];else if(n===4&&e)r.at=[e.x,e.z,1];else if(n===5&&wr){r.at=wr.st==='tow'?[d.x,d.z]:[wr.x,wr.z];if(g.mark||wr.st==='tow'){r.t='Your Driver is on it';r.x='Scrap buys more guns. No scrap, no guns.';}}}
     else{if((n===2||n===3)&&d.car){if(g.pad){r.t='Carry it to pad '+g.pad;r.x='Stand on the pad and press PLANT.';r.at=OW.PADS[g.pad];if(OW.ctx(g).a==='PLANT')r.el='act';}else{r.t='Which pad?';r.x='Your Commander is choosing. Ask them.';}}
       else if((n===2||n===3)&&cr){r.at=[cr.x,cr.z];if(cr.st==='air'){r.t='Here comes your gun';r.x='Walk to where it lands. Don\'t stand under it.';}else if(OW.ctx(g).a==='GRAB')r.el='act';}
       else if(n===4&&e){r.at=[e.x,e.z];if(OW.hyp(e.x-d.x,e.z-d.z)<3.2)r.el='act';}
@@ -81,7 +94,7 @@ function hud(){var g=G,C=role==='C',lv=OW.level(g),w=Math.min(3,lv),brk=!g.tut&&
   var k=coach(),full=!!(k&&k.n);$('skip').hidden=!full;$('coach').hidden=!k||(brk&&!full);
   if(k){$('coach').className=full?'full':'';$('cstep').hidden=!full;if(full)txt('cstep','Training: step '+k.n+' of 5');txt('ct',k.t);$('cx').hidden=!k.x;txt('cx',k.x||'');}
   /* the pointing finger */
-  var pt=$('point'),x,y,q;if(k&&(k.el||(C&&k.at))&&!(brk&&!full)){if(k.el){q=$(k.el).getBoundingClientRect();x=q.left+q.width/2;y=q.top+4;}else{q=toScr(k.at[0],k.at[2]||.6,k.at[1]);x=q.x;y=q.y-14;}pt.hidden=false;pt.style.left=x+'px';pt.style.top=y+'px';}else pt.hidden=true;
+  var pt=$('point'),x,y,q;if(k&&(k.el||(C&&k.at))&&!(brk&&!full)){if(k.el){q=$(k.el).getBoundingClientRect();x=q.left+q.width/2;y=q.top+4;}else{q=toScr(k.at[0],k.at[2]||.6,k.at[1]);x=q.x;y=q.y-14;}if(!k.el){x=OW.clamp(x,26,W-26);y=OW.clamp(y,250,H-130);}pt.hidden=false;pt.style.left=x+'px';pt.style.top=y+'px';}else pt.hidden=true;
   var dt=$('dtag');if(C){q=toScr(d.x,d.y+2.6,d.z);dt.style.left=q.x+'px';dt.style.top=q.y+'px';}
   var gone=NET.on&&!NET.host&&performance.now()-NET.last>2500;$('wait').hidden=!gone;if(gone)txt('waitt','Waiting for your friend\'s phone. The battle is paused until they are back on this page.');}
 /* ---- screens ---- */
