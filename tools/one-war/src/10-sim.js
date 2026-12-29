@@ -5,12 +5,12 @@ var OW=(function(){
   var ROAD={L:[[-11,-44],[-11,-33],[-6.8,-24],[-12.5,-13],[-7.8,-2],[-10.5,6],[-9.5,11]],R:[[11,-44],[11,-33],[6.8,-24],[12.5,-13],[7.8,-2],[10.5,6],[9.5,11]]};
   var PADS=[null,[-15,-27],[-3.4,-19.5],[-16.6,-8],[-3.6,-4.5],[-5.2,5],[15,-27],[3.4,-19.5],[16.6,-8],[3.6,-4.5],[5.2,5]];
   var ROCKS=[[0,-30,3.2],[.4,-11.8,2.1]];
-  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:17,HPW:110,LULL:5,HOLD:20,HPF:70,GUNR:8.5,MORR:13,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
+  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:17,HPW:110,HP1:83,LULL:5,HOLD:20,HPF:70,GUNR:8.5,MORR:13,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
 /* [seconds, type, road]. w walker, f flyer */
 function run(a,t,ty,rd,n,gap){for(var i=0;i<n;i++)a.push([t+i*gap,ty,rd]);return a;}
 /* Bursts with a breather between them. A burst's 4th field is its number: the clock stops before a new one until the last is nearly beaten */
 function waveList(n){var a=[],t=0,b=0,burst=function(L){var m=0;b++;L.forEach(function(g){run(a,t+(g[3]||0),g[0],g[1],g[2],1.6);m=Math.max(m,(g[3]||0)+(g[2]-1)*1.6);});a.forEach(function(e){if(!e[3])e[3]=b;});t+=m+K.LULL;};
-  if(n===1){burst([['w','L',3]]);burst([['w','L',4]]);}
+  if(n===1){run(a,0,'w','L',7,3.4);}
   if(n===2){burst([['w','R',4]]);burst([['w','L',5]]);burst([['w','R',3],['w','L',3,.8]]);}
   if(n===3){burst([['f','L',2],['w','R',5,2]]);burst([['w','L',5],['f','R',3,4]]);burst([['w','R',4],['w','L',4,.8],['f','L',2,3],['f','R',1,7]]);}
   return a.sort(function(p,q){return p[0]-q[0];});}
@@ -29,7 +29,7 @@ function fx(G){G.fx.push([].slice.call(arguments,1));}
 function say(G,who,text){fx(G,9,who,text);}
 function setV(G,e,vx,vz){if(Math.abs(vx-e.vx)+Math.abs(vz-e.vz)>.02){e.vx=vx;e.vz=vz;G.dE[e.id]=1;}}
 function spawn(G,ty,rd){var p=ROAD[rd][0],id=G.nid++,lane=(id%3)-1;
-  var e={id:id,ty:ty,rd:rd,hp:ty==='w'?K.HPW:K.HPF,x:p[0]+lane*1.15,z:p[1]-(ty==='f'?3:0),vx:0,vz:0,wp:1,lane:lane,m:'go',tm:0,tgt:0,at:0,stun:0};
+  var e={id:id,ty:ty,rd:rd,hp:ty==='f'?K.HPF:G.wave===1?K.HP1:K.HPW,x:p[0]+lane*1.15,z:p[1]-(ty==='f'?3:0),vx:0,vz:0,wp:1,lane:lane,m:'go',tm:0,tgt:0,at:0,stun:0};
   G.E.push(e);G.dE[id]=1;}
 function kill(G,e){var i=G.E.indexOf(e);if(i<0)return;G.E.splice(i,1);G.gone.push(e.id);G.st.kills++;fx(G,3,e.x,e.z,e.ty==='f'?1:0);
   if(e.ty==='f'&&e.tgt)unlatch(G,e);
