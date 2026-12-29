@@ -5,7 +5,7 @@ var OW=(function(){
   var ROAD={L:[[-11,-44],[-11,-33],[-6.8,-24],[-12.5,-13],[-7.8,-2],[-10.5,6],[-9.5,11]],R:[[11,-44],[11,-33],[6.8,-24],[12.5,-13],[7.8,-2],[10.5,6],[9.5,11]]};
   var PADS=[null,[-15,-27],[-3.4,-19.5],[-16.6,-8],[-3.6,-4.5],[-5.2,5],[15,-27],[3.4,-19.5],[16.6,-8],[3.6,-4.5],[5.2,5]];
   var ROCKS=[[0,-30,3.2],[.4,-11.8,2.1]];
-  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:17,HPW:110,HP1:83,LULL:5,HOLD:20,HPF:70,GUNR:8.5,MORR:13,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
+  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:17,HPW:155,HP1:83,LULL:5,HOLD:20,HPF:130,GUNR:14,MORR:19,GDMG:28,GCD:2.2,GSP:27,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
 /* [seconds, type, road]. w walker, f flyer */
 function run(a,t,ty,rd,n,gap){for(var i=0;i<n;i++)a.push([t+i*gap,ty,rd]);return a;}
 /* Bursts with a breather between them. A burst's 4th field is its number: the clock stops before a new one until the last is nearly beaten */
@@ -20,12 +20,12 @@ function clamp(v,a,b){return v<a?a:v>b?b:v;}
 function make(o){o=o||{};var s=(o.seed||1)>>>0;
   return {rnd:function(){s=(s+0x6D2B79F5)|0;var t=Math.imul(s^(s>>>15),1|s);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;},
     T:0,phase:'ready',pt:K.READY,wave:o.wave||1,wall:100,cash:60+(o.wave>1?(o.wave-1)*70:0),gcd:0,strikes:0,scd:14,run:null,picked:'',
-    E:[],O:[],B:[],drv:{x:0,z:14.5,y:0,vx:0,vz:0,vy:0,h:Math.PI,hp:100,st:'ok',tm:0,rcd:0,ram:0,car:0,tow:[],hurt:9,ix:0,iz:0,hit:{}},
+    E:[],O:[],B:[],S:[],drv:{x:0,z:14.5,y:0,vx:0,vz:0,vy:0,h:Math.PI,hp:100,st:'ok',tm:0,rcd:0,ram:0,car:0,tow:[],hurt:9,ix:0,iz:0,hit:{}},
     q:null,qt:0,mark:null,pad:0,padT:0,nid:1,tut:o.tut?1:0,tt:0,fx:[],dE:{},dO:{},gone:[],
     st:{kills:0,scrap:0,blown:0,stolen:0,planted:0,shots:0,flung:0,got:0}};}
 function byId(L,id){for(var i=0;i<L.length;i++)if(L[i].id===id)return L[i];return null;}
 function fx(G){G.fx.push([].slice.call(arguments,1));}
-/* fx codes: 1 gun shot, 2 blast, 3 enemy dies, 4 warning ring, 5 thud, 6 cash, 7 driver thrown, 8 stolen, 9 words, 10 planted, 11 ram, 12 wall hit, 13 driver down, 14 training over, 15 training step, 16 ram lands. 5 also says what: 1 a crate lands, 2 grab, 3 hook, 4 unbolt */
+/* fx codes: 1 gun shot, 2 blast, 3 enemy dies, 4 warning ring, 5 thud, 6 cash, 7 driver thrown, 8 stolen, 9 words, 10 planted, 11 ram, 12 wall hit, 13 driver down, 14 training over, 15 training step, 16 ram lands, 17 a gun shell bursts. 5 also says what: 1 a crate lands, 2 grab, 3 hook, 4 unbolt */
 function say(G,who,text){fx(G,9,who,text);}
 function setV(G,e,vx,vz){if(Math.abs(vx-e.vx)+Math.abs(vz-e.vz)>.02){e.vx=vx;e.vz=vz;G.dE[e.id]=1;}}
 function spawn(G,ty,rd){var p=ROAD[rd][0],id=G.nid++,lane=(id%3)-1;
@@ -162,7 +162,7 @@ function stepO(G,dt){for(var i=G.O.length-1;i>=0;i--){var o=G.O[i];if(o.k!=='c')
   o.cd-=dt;if(held||o.cd>0)continue;
   for(j=0;j<G.E.length;j++){e=G.E[j];l=hyp(e.x-o.x,e.z-o.z);if(o.ty==='g'?l>K.GUNR:(l>K.MORR||l<2.6||e.ty==='f'))continue;var p=e.z+(e.ty==='f'?40:0);if(p>bp){bp=p;b=e;}}
   if(!b){o.cd=.15;continue;}
-  if(o.ty==='g'){o.cd=.5;fx(G,1,o.id,b.x,b.z);hurt(G,b,9);}
+  if(o.ty==='g'){var ft=Math.max(.16,hyp(b.x-o.x,b.z-o.z)/K.GSP);o.cd=K.GCD;fx(G,1,o.id,b.x,b.z,b.id,Math.round(ft*100)/100);G.S.push({id:b.id,x:b.x,z:b.z,t:G.T+ft,y:b.ty==='f'?1:0});}
   else{o.cd=3;bomb(G,b.x+b.vx*.9,b.z+b.vz*.9,.9,3,38,'m');fx(G,1,o.id,b.x,b.z);}}}
 function blastCrate(G,o){var d=G.drv;if(d.st==='ok'&&hyp(d.x-o.x,d.z-o.z)<1.3)throwDriver(G,o.x,o.z,8);}
 function step(G,dt){
@@ -178,6 +178,9 @@ function step(G,dt){
     if(!G.q.length&&!G.E.length){if(G.wave>=K.WAVES)G.phase='won';else{G.phase='pick';G.pt=K.BREAK;if(G.wave===1)G.strikes=1;}}}
   if(G.run){var r=G.run,dx=r.tx-r.x,dz=r.tz-r.z,l=hyp(dx,dz),m=Math.min(l,17*dt);if(l>.01){r.x+=dx/l*m;r.z+=dz/l*m;}r.t-=dt;
     if(r.t<=0){r.t=.25;bomb(G,r.x,r.z,.9,3.4,34,'b');if(--r.n<=0)G.run=null;}}
+  /* gun shells in the air. They follow their raider; if it is already gone they burst where it was */
+  for(var si=G.S.length-1;si>=0;si--){var h=G.S[si],he=byId(G.E,h.id);if(he){h.x=he.x;h.z=he.z;}if(G.T<h.t)continue;G.S.splice(si,1);fx(G,17,h.x,h.z,h.y);
+    G.E.slice().forEach(function(e){if(e!==he&&e.ty!=='f'&&!h.y&&hyp(e.x-h.x,e.z-h.z)<1.4)hurt(G,e,K.GDMG*.3);});if(he)hurt(G,he,K.GDMG);}
   for(var i=G.B.length-1;i>=0;i--){var b=G.B[i];if(G.T>=b.t){G.B.splice(i,1);blast(G,b.x,b.z,b.r,b.d,b.k==='b',b.k==='m');}}
   G.E.slice().forEach(function(e){if(G.E.indexOf(e)>=0)stepE(G,e,dt);});
   stepD(G,dt);stepO(G,dt);

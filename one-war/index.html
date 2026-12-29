@@ -109,7 +109,7 @@ var OW=(function(){
   var ROAD={L:[[-11,-44],[-11,-33],[-6.8,-24],[-12.5,-13],[-7.8,-2],[-10.5,6],[-9.5,11]],R:[[11,-44],[11,-33],[6.8,-24],[12.5,-13],[7.8,-2],[10.5,6],[9.5,11]]};
   var PADS=[null,[-15,-27],[-3.4,-19.5],[-16.6,-8],[-3.6,-4.5],[-5.2,5],[15,-27],[3.4,-19.5],[16.6,-8],[3.6,-4.5],[5.2,5]];
   var ROCKS=[[0,-30,3.2],[.4,-11.8,2.1]];
-  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:17,HPW:110,HP1:83,LULL:5,HOLD:20,HPF:70,GUNR:8.5,MORR:13,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
+  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:17,HPW:155,HP1:83,LULL:5,HOLD:20,HPF:130,GUNR:14,MORR:19,GDMG:28,GCD:2.2,GSP:27,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
 /* [seconds, type, road]. w walker, f flyer */
 function run(a,t,ty,rd,n,gap){for(var i=0;i<n;i++)a.push([t+i*gap,ty,rd]);return a;}
 /* Bursts with a breather between them. A burst's 4th field is its number: the clock stops before a new one until the last is nearly beaten */
@@ -124,12 +124,12 @@ function clamp(v,a,b){return v<a?a:v>b?b:v;}
 function make(o){o=o||{};var s=(o.seed||1)>>>0;
   return {rnd:function(){s=(s+0x6D2B79F5)|0;var t=Math.imul(s^(s>>>15),1|s);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;},
     T:0,phase:'ready',pt:K.READY,wave:o.wave||1,wall:100,cash:60+(o.wave>1?(o.wave-1)*70:0),gcd:0,strikes:0,scd:14,run:null,picked:'',
-    E:[],O:[],B:[],drv:{x:0,z:14.5,y:0,vx:0,vz:0,vy:0,h:Math.PI,hp:100,st:'ok',tm:0,rcd:0,ram:0,car:0,tow:[],hurt:9,ix:0,iz:0,hit:{}},
+    E:[],O:[],B:[],S:[],drv:{x:0,z:14.5,y:0,vx:0,vz:0,vy:0,h:Math.PI,hp:100,st:'ok',tm:0,rcd:0,ram:0,car:0,tow:[],hurt:9,ix:0,iz:0,hit:{}},
     q:null,qt:0,mark:null,pad:0,padT:0,nid:1,tut:o.tut?1:0,tt:0,fx:[],dE:{},dO:{},gone:[],
     st:{kills:0,scrap:0,blown:0,stolen:0,planted:0,shots:0,flung:0,got:0}};}
 function byId(L,id){for(var i=0;i<L.length;i++)if(L[i].id===id)return L[i];return null;}
 function fx(G){G.fx.push([].slice.call(arguments,1));}
-/* fx codes: 1 gun shot, 2 blast, 3 enemy dies, 4 warning ring, 5 thud, 6 cash, 7 driver thrown, 8 stolen, 9 words, 10 planted, 11 ram, 12 wall hit, 13 driver down, 14 training over, 15 training step, 16 ram lands. 5 also says what: 1 a crate lands, 2 grab, 3 hook, 4 unbolt */
+/* fx codes: 1 gun shot, 2 blast, 3 enemy dies, 4 warning ring, 5 thud, 6 cash, 7 driver thrown, 8 stolen, 9 words, 10 planted, 11 ram, 12 wall hit, 13 driver down, 14 training over, 15 training step, 16 ram lands, 17 a gun shell bursts. 5 also says what: 1 a crate lands, 2 grab, 3 hook, 4 unbolt */
 function say(G,who,text){fx(G,9,who,text);}
 function setV(G,e,vx,vz){if(Math.abs(vx-e.vx)+Math.abs(vz-e.vz)>.02){e.vx=vx;e.vz=vz;G.dE[e.id]=1;}}
 function spawn(G,ty,rd){var p=ROAD[rd][0],id=G.nid++,lane=(id%3)-1;
@@ -266,7 +266,7 @@ function stepO(G,dt){for(var i=G.O.length-1;i>=0;i--){var o=G.O[i];if(o.k!=='c')
   o.cd-=dt;if(held||o.cd>0)continue;
   for(j=0;j<G.E.length;j++){e=G.E[j];l=hyp(e.x-o.x,e.z-o.z);if(o.ty==='g'?l>K.GUNR:(l>K.MORR||l<2.6||e.ty==='f'))continue;var p=e.z+(e.ty==='f'?40:0);if(p>bp){bp=p;b=e;}}
   if(!b){o.cd=.15;continue;}
-  if(o.ty==='g'){o.cd=.5;fx(G,1,o.id,b.x,b.z);hurt(G,b,9);}
+  if(o.ty==='g'){var ft=Math.max(.16,hyp(b.x-o.x,b.z-o.z)/K.GSP);o.cd=K.GCD;fx(G,1,o.id,b.x,b.z,b.id,Math.round(ft*100)/100);G.S.push({id:b.id,x:b.x,z:b.z,t:G.T+ft,y:b.ty==='f'?1:0});}
   else{o.cd=3;bomb(G,b.x+b.vx*.9,b.z+b.vz*.9,.9,3,38,'m');fx(G,1,o.id,b.x,b.z);}}}
 function blastCrate(G,o){var d=G.drv;if(d.st==='ok'&&hyp(d.x-o.x,d.z-o.z)<1.3)throwDriver(G,o.x,o.z,8);}
 function step(G,dt){
@@ -282,6 +282,9 @@ function step(G,dt){
     if(!G.q.length&&!G.E.length){if(G.wave>=K.WAVES)G.phase='won';else{G.phase='pick';G.pt=K.BREAK;if(G.wave===1)G.strikes=1;}}}
   if(G.run){var r=G.run,dx=r.tx-r.x,dz=r.tz-r.z,l=hyp(dx,dz),m=Math.min(l,17*dt);if(l>.01){r.x+=dx/l*m;r.z+=dz/l*m;}r.t-=dt;
     if(r.t<=0){r.t=.25;bomb(G,r.x,r.z,.9,3.4,34,'b');if(--r.n<=0)G.run=null;}}
+  /* gun shells in the air. They follow their raider; if it is already gone they burst where it was */
+  for(var si=G.S.length-1;si>=0;si--){var h=G.S[si],he=byId(G.E,h.id);if(he){h.x=he.x;h.z=he.z;}if(G.T<h.t)continue;G.S.splice(si,1);fx(G,17,h.x,h.z,h.y);
+    G.E.slice().forEach(function(e){if(e!==he&&e.ty!=='f'&&!h.y&&hyp(e.x-h.x,e.z-h.z)<1.4)hurt(G,e,K.GDMG*.3);});if(he)hurt(G,he,K.GDMG);}
   for(var i=G.B.length-1;i>=0;i--){var b=G.B[i];if(G.T>=b.t){G.B.splice(i,1);blast(G,b.x,b.z,b.r,b.d,b.k==='b',b.k==='m');}}
   G.E.slice().forEach(function(e){if(G.E.indexOf(e)>=0)stepE(G,e,dt);});
   stepD(G,dt);stepO(G,dt);
@@ -547,12 +550,24 @@ var VT=0,VM={},shells=[],rings=[],towP=[{x:0,z:14},{x:0,z:14},{x:0,z:14}],shake=
 function clearView(){for(var k in VM)if(VM[k].m)SC.remove(VM[k].m);VM={};shells=[];rings=[];boom.clear();trN=0;TR.count=0;SQ=LP=LR=0;oldS='ok';shake=punch=0;for(var i=0;i<WN;i++){wallUp[i]=true;wallM[i].visible=true;ruinM[i].visible=false;}}
 function burst(kind,x,z,h,k){boom.burst({kind:kind,t:VT,p:at(x,z,h),k:k,seed:(Math.random()*1e4)|0,dir:null});}
 /* events from the rules, on both phones */
+function blast2(kind,x,z,h,k,dir){boom.burst({kind:kind,t:VT,p:at(x,z,h),k:k*(1+FAR*.8),seed:(Math.random()*1e4)|0,dir:dir||null});}
+/* a shell in flight: a glowing slug with a trail of smoke that stays behind it. w thickness in metres, id the raider it follows */
+var FAR=0;
+function shoot(a,b,t0,t1,h,w,o){shells.push({a:a,b:b,t0:t0,t1:t1,h:h,w:w,id:o&&o.id||0,hot:o&&o.hot,no:o&&o.no,u:0,fy:o&&o.fy||.8});}
+function along(p,u,v){v.copy(p.a).lerp(p.b,u);v.y+=p.h*4*u*(1-u);return v;}
+function flyShells(){for(var i=shells.length-1;i>=0;i--){var p=shells[i],e,u,L,n,j,w;if(VT<p.t0)continue;if(p.id&&(e=OW.byId(G.E,p.id)))p.b.copy(at(e.x,e.z,p.fy));
+    u=Math.min(1,(VT-p.t0)/(p.t1-p.t0));w=p.w*(1+FAR*1.1);
+    if(!p.no){L=p.a.distanceTo(p.b)+p.h*1.6;n=Math.min(40,Math.ceil((u-p.u)*L/(w*1.15*(QL<1?1.8:1))));for(j=1;j<=n;j++){var q=p.u+(u-p.u)*j/n;along(p,q,SA);boom.puff(p.t0+q*(p.t1-p.t0),SA.x,SA.y,SA.z,w*1.5,p.h>9?2.6:1.9,.13);}}
+    p.u=u;if(VT>=p.t1){shells.splice(i,1);continue;}
+    along(p,u,SA);along(p,Math.min(1,u+.02),SB).sub(SA).normalize();if(p.no)F3.fx(F3.ball,0x3a3036,SA,w*.5,w*.5,w*1.5,SB);else F3.shell(SA,SB,w*2.3,p.hot);}}
+var SA=new T3.Vector3(),SB=new T3.Vector3();
 function heard(x,z){return role==='C'?1:OW.clamp(1.3-OW.hyp(x-G.drv.x,z-G.drv.z)/24,0,1);}
 function playFx(f){var c=f[0],o,v;
-  var q;if(c===1){o=OW.byId(G.O,f[1]);if(!o)return;o.a=Math.atan2(f[2]-o.x,f[3]-o.z);o.kick=VT;var gp=at(o.x+Math.sin(o.a)*1.1,o.z+Math.cos(o.a)*1.1,1.2);boom.burst({kind:'muzzle',t:VT,p:gp,k:.7,seed:o.id,dir:null});if(o.ty==='g'){shells.push({a:gp,b:at(f[2],f[3],.8),t0:VT,t1:VT+.12,h:0,w:.4,c:0xffe08a});burst('hit',f[2],f[3],.7,.7);play('shot',{x:o.x,z:o.z,v:.5});}else{for(var q=0;q<4;q++)shells.push({a:gp,b:at(f[2]+Math.random()-.5,f[3]+Math.random()-.5,0),t0:VT+q*.06,t1:VT+.86+q*.02,h:14,w:.45,c:0xffa84a});play('rocket',{x:o.x,z:o.z,v:.75});}}
-  else if(c===2){burst('shell',f[1],f[2],.1,f[3]>3.1?1.5:1.05);boom.scar(at(f[1],f[2],.02),f[3]*1.9,(f[1]*7+f[2])|0);v=heard(f[1],f[2]);q=f[3]>3.1;play(q?'bomb':'blast',{x:f[1],z:f[2],v:q?1:.8,gap:.07});duck(q?.5:.25);shake=Math.min(1.3,shake+(q?.55:.32)*v);if(role==='D'&&OW.hyp(f[1]-G.drv.x,f[2]-G.drv.z)<8){freeze(.05);buzz(45);}}
-  else if(c===3){burst(f[3]?'air':'vehicle',f[1],f[2],f[3]?2.6:.8,.75);play('wreck',{x:f[1],z:f[2],v:.85});shake=Math.min(1.3,shake+.22*heard(f[1],f[2]));}
-  else if(c===4){rings.push({x:f[1],z:f[2],r:f[3],tl:f[4],t0:G.T,c:f[5]==='c'?0xffd24a:f[5]==='m'?0xffa84a:0xff3a1e});if(f[5]==='s'){bgA=Math.atan2(f[1]-OW.K.BGX,f[2]-OW.K.BGZ);bgK=VT;var bp=at(OW.K.BGX+Math.sin(bgA)*1.9,OW.K.BGZ+Math.cos(bgA)*1.9,2);boom.burst({kind:'muzzle',t:VT,p:bp,k:1.6,seed:3,dir:null});shells.push({a:bp,b:at(f[1],f[2],0),t0:VT,t1:VT+Math.max(.1,f[4]-G.T),h:16,w:.8,c:0xffe08a});play('cannon',{x:OW.K.BGX,z:OW.K.BGZ,v:role==='C'?.95:.8});duck(.35);punch=Math.max(punch,role==='C'?.5:.2);shake=Math.min(1.3,shake+(role==='C'?.34:.12));}if(f[5]==='b'){shells.push({a:at(f[1],f[2]+1,12),b:at(f[1],f[2],0),t0:VT+.1,t1:VT+Math.max(.2,f[4]-G.T),h:0,w:.9,c:0x3a3036});play('fall',{x:f[1],z:f[2],v:.45,gap:.3});}}
+  var q;if(c===1){o=OW.byId(G.O,f[1]);if(!o)return;o.a=Math.atan2(f[2]-o.x,f[3]-o.z);o.kick=VT;var gp=at(o.x+Math.sin(o.a)*1.1,o.z+Math.cos(o.a)*1.1,1.2);gp.y=3.4;var gd={x:Math.sin(o.a),z:Math.cos(o.a)};if(o.ty==='g'){boom.burst({kind:'gunfire',t:VT,p:gp,k:1.5*(1+FAR*.6),seed:o.id+VT*60|0,dir:gd});var ge=OW.byId(G.E,f[4]),gf=ge&&ge.ty==='f';shoot(gp,at(f[2],f[3],gf?6:2),VT,VT+(f[5]||.3),gf?1:2.4,.62,{id:f[4],fy:gf?6:2});play('shot',{x:o.x,z:o.z,v:.4});play('cannon',{x:o.x,z:o.z,v:.42,r:1.45,gap:.05});}else{boom.burst({kind:'gunfire',t:VT,p:gp,k:1.7,seed:o.id+VT*60|0,dir:gd});for(var q=0;q<4;q++)shoot(gp.clone(),at(f[2]+Math.random()*1.6-.8,f[3]+Math.random()*1.6-.8,0),VT+q*.07,VT+.84+q*.02,15,.6,{hot:1});play('rocket',{x:o.x,z:o.z,v:.75});}}
+  else if(c===2){blast2('heavy',f[1],f[2],.1,f[3]>3.1?1.75:f[3]>2.6?1.5:1.7);boom.scar(at(f[1],f[2],.02),f[3]*2.7,(f[1]*7+f[2])|0);v=heard(f[1],f[2]);q=f[3]>3.1;play(q?'bomb':'blast',{x:f[1],z:f[2],v:q?1:.8,gap:.07});duck(q?.5:.25);shake=Math.min(1.3,shake+(q?.65:.5)*v);if(role==='D'&&OW.hyp(f[1]-G.drv.x,f[2]-G.drv.z)<8){freeze(.05);buzz(45);}}
+  else if(c===3){blast2(f[3]?'air':'vehicle',f[1],f[2],f[3]?2:.8,f[3]?1.35:1.45);if(!f[3])boom.scar(at(f[1],f[2],.02),4.6,(f[1]*5+f[2])|0);play('wreck',{x:f[1],z:f[2],v:.85});shake=Math.min(1.3,shake+.22*heard(f[1],f[2]));}
+  else if(c===17){blast2('strike',f[1],f[2],f[3]?2:.6,2.3);if(!f[3])boom.scar(at(f[1],f[2],.02),3.4,(f[1]*9+f[2])|0);v=heard(f[1],f[2]);play('blast',{x:f[1],z:f[2],v:.5,r:1.3,gap:.05});shake=Math.min(.7,Math.max(shake,shake+.09*v));}
+  else if(c===4){rings.push({x:f[1],z:f[2],r:f[3],tl:f[4],t0:G.T,c:f[5]==='c'?0xffd24a:f[5]==='m'?0xffa84a:0xff3a1e});if(f[5]==='s'){bgA=Math.atan2(f[1]-OW.K.BGX,f[2]-OW.K.BGZ);bgK=VT;var bp=at(OW.K.BGX+Math.sin(bgA)*1.9,OW.K.BGZ+Math.cos(bgA)*1.9,2);bp.y=5;boom.burst({kind:'gunfire',t:VT,p:bp,k:2.6,seed:VT*60|0,dir:{x:Math.sin(bgA),z:Math.cos(bgA)}});shoot(bp,at(f[1],f[2],0),VT,VT+Math.max(.1,f[4]-G.T),17,1.05);play('cannon',{x:OW.K.BGX,z:OW.K.BGZ,v:role==='C'?.95:.8});duck(.35);punch=Math.max(punch,role==='C'?.5:.2);shake=Math.min(1.3,shake+(role==='C'?.34:.12));}if(f[5]==='b'){shoot(at(f[1],f[2]+1,12),at(f[1],f[2],0),VT+.1,VT+Math.max(.2,f[4]-G.T),0,1.1,{no:1});play('fall',{x:f[1],z:f[2],v:.45,gap:.3});}}
   else if(c===5){if(f[1]===OW.K.BGX&&f[2]===OW.K.BGZ)return;v=heard(f[1],f[2]);if(f[3]===1){burst('hit',f[1],f[2],.1,1.8);play('land',{x:f[1],z:f[2]});shake=Math.min(1.3,shake+.35*v);}else if(f[3]===2)play('grab',{x:f[1],z:f[2]});else if(f[3]===3){play('hook',{x:f[1],z:f[2]});if(role==='D')buzz(15);}else if(f[3]===4)play('unbolt',{x:f[1],z:f[2]});else{play('land',{x:f[1],z:f[2],v:.7});shake=Math.min(1.3,shake+.2*v);}}
   else if(c===6){if(f[3]>0){pop('+£'+f[3],f[1],f[2]);play('cash',{v:.8});}}
   else if(c===7){pop('WHEEE!',f[1],f[2]);play('fling',{x:f[1],z:f[2]});freeze(.07);if(role==='D'){buzz([30,30,70]);shake=1.2;}}
@@ -650,7 +665,7 @@ function draw(dt,now){var i,e,o,g,d=G.drv,T=G.T,live={},s,dv=role==='D',p,u;VT+=
   o=G.mark?OW.byId(G.O,G.mark.id):null;if(o&&(o.st==='ground'||o.st==='set')){s=1.6+.3*Math.sin(now/90);ring(o.x,o.z,s,0xffffff,.14);disc(o.x,o.z,s,0xffffff);}
   if(!dv&&(sel==='g'||sel==='m'))for(i=0;i<7;i++)disc(-13.5+i*4.5,17,2.6+.15*Math.sin(now/160+i),0xffd24a);
   for(i=rings.length-1;i>=0;i--){p=rings[i];if(T>=p.tl||T<p.tl-6){rings.splice(i,1);continue;}ring(p.x,p.z,p.r,p.c,.12);disc(p.x,p.z,p.r*OW.clamp((T-p.t0)/((p.tl-p.t0)||1),.05,1),p.c,.1);}
-  for(i=shells.length-1;i>=0;i--){p=shells[i];if(VT>p.t1){shells.splice(i,1);continue;}if(VT<p.t0)continue;u=(VT-p.t0)/(p.t1-p.t0);var a=p.a.clone().lerp(p.b,u),b=p.a.clone().lerp(p.b,Math.max(0,u-.07));a.y+=p.h*4*u*(1-u);var u2=Math.max(0,u-.07);b.y+=p.h*4*u2*(1-u2);bar(a,b,p.w,p.c);}
+  FAR=far;boom.thin=[.5,.3,.1,0][QL];flyShells();
   /* arrow round the driver's feet towards the job in hand */
   var gl=dv&&goal();if(gl&&gl.x!==undefined&&OW.hyp(gl.x-d.x,gl.z-d.z)>2.4){var an=Math.atan2(gl.x-d.x,gl.z-d.z),rr=2.5+.2*Math.sin(now/120);EU.set(0,an-Math.PI/2,0);put(PT,at(d.x+Math.sin(an)*rr,d.z+Math.cos(an)*rr,.16),2.6,1,2.6,0xffc83d,new T3.Quaternion().setFromEuler(EU));}
   /* the wall comes down a piece at a time, from the roads outwards */
