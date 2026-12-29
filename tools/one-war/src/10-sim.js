@@ -5,13 +5,14 @@ var OW=(function(){
   var ROAD={L:[[-11,-44],[-11,-33],[-6.8,-24],[-12.5,-13],[-7.8,-2],[-10.5,6],[-9.5,11]],R:[[11,-44],[11,-33],[6.8,-24],[12.5,-13],[7.8,-2],[10.5,6],[9.5,11]]};
   var PADS=[null,[-15,-27],[-3.4,-19.5],[-16.6,-8],[-3.6,-4.5],[-5.2,5],[15,-27],[3.4,-19.5],[16.6,-8],[3.6,-4.5],[5.2,5]];
   var ROCKS=[[0,-30,3.2],[.4,-11.8,2.1]];
-  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:13,HPW:72,HPF:70,GUNR:8.5,MORR:13,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
+  var K={W:18.5,TOP:-44,BOT:22,WALL:12,SX:0,SZ:17,EX:17.8,NTH:-40,STH:21,BGX:7.5,BGZ:19.5,COST:{g:60,m:90},SCRAP:17,HPW:110,LULL:5,HOLD:20,HPF:70,GUNR:8.5,MORR:13,CD:3.6,SHELL:.9,STRIKE:38,BOMBS:10,WAVES:3,READY:12,BREAK:12};
 /* [seconds, type, road]. w walker, f flyer */
 function run(a,t,ty,rd,n,gap){for(var i=0;i<n;i++)a.push([t+i*gap,ty,rd]);return a;}
-function waveList(n){var a=[];
-  if(n===1){run(a,0,'w','L',9,3.4);}
-  if(n===2){run(a,0,'w','R',5,1.8);run(a,10,'w','L',6,1.5);run(a,21,'w','R',7,1.3);run(a,33,'w','L',6,1.3);run(a,34,'w','R',6,1.3);}
-  if(n===3){run(a,1,'f','L',2,1);run(a,4,'w','R',7,1.5);run(a,12,'f','R',3,.8);run(a,17,'w','L',7,1.4);run(a,26,'f','L',2,.8);run(a,33,'w','R',6,1.4);run(a,34,'w','L',6,1.4);run(a,39,'f','R',3,.8);}
+/* Bursts with a breather between them. A burst's 4th field is its number: the clock stops before a new one until the last is nearly beaten */
+function waveList(n){var a=[],t=0,b=0,burst=function(L){var m=0;b++;L.forEach(function(g){run(a,t+(g[3]||0),g[0],g[1],g[2],1.6);m=Math.max(m,(g[3]||0)+(g[2]-1)*1.6);});a.forEach(function(e){if(!e[3])e[3]=b;});t+=m+K.LULL;};
+  if(n===1){burst([['w','L',3]]);burst([['w','L',4]]);}
+  if(n===2){burst([['w','R',4]]);burst([['w','L',5]]);burst([['w','R',3],['w','L',3,.8]]);}
+  if(n===3){burst([['f','L',2],['w','R',5,2]]);burst([['w','L',5],['f','R',3,4]]);burst([['w','R',4],['w','L',4,.8],['f','L',2,3],['f','R',1,7]]);}
   return a.sort(function(p,q){return p[0]-q[0];});}
   var OFFER={1:['cash','strike'],2:['repair','cash']};
 function hyp(a,b){return Math.sqrt(a*a+b*b);}
@@ -170,8 +171,10 @@ function step(G,dt){
   if(G.tut)train(G,dt);
   if(G.strikes<1&&!G.run&&level(G)>1){G.scd-=dt;if(G.scd<=0){G.scd=K.STRIKE;G.strikes=1;}}
   if(G.pad&&G.T-G.padT>30)G.pad=0;if(G.mark&&(G.T-G.mark.t>12||!byId(G.O,G.mark.id)))G.mark=null;
-  if(!G.tut&&(G.phase==='ready'||G.phase==='pick')){G.pt-=dt;if(G.pt<=0){if(G.phase==='pick')G.wave++;G.phase='wave';G.q=waveList(G.wave);G.qt=0;G.picked='';}}
-  if(G.phase==='wave'){G.qt+=dt;while(G.q.length&&G.q[0][0]<=G.qt){var s=G.q.shift();spawn(G,s[1],s[2]);}
+  if(!G.tut&&(G.phase==='ready'||G.phase==='pick')){G.pt-=dt;if(G.pt<=0){if(G.phase==='pick')G.wave++;G.phase='wave';G.q=waveList(G.wave);G.qt=0;G.bst=1;G.hold=0;G.picked='';}}
+  if(G.phase==='wave'){var nx=G.q[0];
+    if(G.wave>1&&nx&&nx[3]>1&&nx[3]!==G.bst&&nx[0]-G.qt<=K.LULL&&G.E.length>1&&(G.hold=(G.hold||0)+dt)<K.HOLD);else{if(nx&&nx[3]>1&&nx[3]!==G.bst&&nx[0]-G.qt<=K.LULL){G.bst=nx[3];if(G.E.length<2)say(G,'S','Quiet for a moment. Grab the scrap!');G.hold=0;}G.qt+=dt;}
+    while(G.q.length&&G.q[0][0]<=G.qt){var s=G.q.shift();spawn(G,s[1],s[2]);}
     if(!G.q.length&&!G.E.length){if(G.wave>=K.WAVES)G.phase='won';else{G.phase='pick';G.pt=K.BREAK;if(G.wave===1)G.strikes=1;}}}
   if(G.run){var r=G.run,dx=r.tx-r.x,dz=r.tz-r.z,l=hyp(dx,dz),m=Math.min(l,17*dt);if(l>.01){r.x+=dx/l*m;r.z+=dz/l*m;}r.t-=dt;
     if(r.t<=0){r.t=.25;bomb(G,r.x,r.z,.9,3.4,34,'b');if(--r.n<=0)G.run=null;}}
