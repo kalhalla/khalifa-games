@@ -67,10 +67,11 @@ function propGeo(k){const b=new Build,o={vary:0}
  if(k==='planter'){b.box(0,0,0,2.6,.75,.95,'#f3e2d3',o).box(0,.75,0,2.4,.12,.75,'#6b4c43',o);for(let i=0;i<5;i++)b.ball(-1+i*.5,1.0,(i%2)*.16-.08,.36,i%2?'#ff8f9e':'#74c29b',{seg:7,rings:5,vary:0})}
  if(k==='kiosk'){b.cyl(0,0,0,.95,.95,2.3,'#ffcf6b',{seg:14,vary:0}).cyl(0,.5,0,.98,.98,1.2,RED,{seg:14,vary:0}).cyl(0,2.3,0,1.35,1.1,.2,CREAM,{seg:14,vary:0}).ball(0,2.75,0,.3,GOLD,{seg:8,rings:6,glow:1.3,vary:0})}
  if(k==='bench'){b.box(0,.42,0,1.9,.1,.55,'#f58f7c',o).box(0,.52,-.25,1.9,.5,.08,'#f58f7c',o);for(const s of [-1,1])b.box(s*.75,0,0,.1,.42,.5,STEEL,o)}
+ if(k==='table'){b.cyl(0,0,0,.32,.06,.7,CREAM,{seg:8,vary:0}).cyl(0,.7,0,.62,.62,.07,'#fff7ea',{seg:14,vary:0}).cyl(0,.77,0,.12,.09,.16,RED,{seg:7,vary:0});for(const s of [-1,1])b.box(s*.95,.42,0,.42,.07,.42,TEAL,o).box(s*1.14,.45,0,.06,.5,.42,TEAL,o).box(s*.95,0,0,.08,.42,.08,STEEL,o)}
  if(k==='meter')b.cyl(0,0,0,.05,.05,1.1,STEEL,{seg:6,vary:0}).ball(0,1.25,0,.2,TEAL,{seg:8,rings:6,vary:0})
  if(k==='pump')b.box(0,0,0,.95,.2,.8,CREAM,o).box(0,.2,0,.75,1.5,.6,RED,o).box(0,1.0,0,.8,.5,.64,CREAM,{vary:0,glow:1.1}).ball(0,2.05,0,.36,'#fff3cf',{seg:9,rings:7,glow:1.5,vary:0})
  return b.geo()}
-const PROP={lamp:{hp:30,r:.2},tree:{hp:35,r:.45},planter:{hp:170,cover:[1.3,.48,1]},kiosk:{hp:260,cover:[.98,.98,2.4]},bench:{hp:25,r:.5},meter:{hp:10,r:.15},pump:{hp:40,cover:[.5,.42,1.7]}}
+const PROP={lamp:{hp:30,r:.2},tree:{hp:35,r:.45},planter:{hp:170,cover:[1.3,.48,1]},kiosk:{hp:260,cover:[.98,.98,2.4]},table:{hp:18,r:.5},bench:{hp:25,r:.5},meter:{hp:10,r:.15},pump:{hp:40,cover:[.5,.42,1.7]}}
 export class City{
  constructor(scene){this.scene=scene;this.g=new T.Group();scene.add(this.g);this.B=[];this.props=[];this.cars=[];this.im={};this.M=new T.Matrix4();this.Q=new T.Quaternion();this.make()}
  make(){
@@ -98,6 +99,7 @@ export class City{
   P('kiosk',4.0,-47.5)
   // cover for the ambush, and on the way to the hotel
   for(const [k,x,z,r] of [['planter',-3.6,-84.5,0],['planter',3.4,-83,0],['kiosk',0,-86.5,0],['planter',-1.2,-81.5,0],['planter',5.6,-97.5,0],['planter',-5.7,-98.5,0],['planter',-5.9,-105,0],['kiosk',5.9,-104.5,0],['planter',2.2,-101.5,.2],['planter',-1.9,-108,-.15],['planter',5.7,-112,0],['planter',-2.4,-117,0],['planter',2.8,-119.5,0],['planter',4.8,-125.5,0]])P(k,x,z,r)
+  for(const [x,z] of [[-6.2,-101.6],[-6.9,-103.5],[-7.0,-99.9]])P('table',x,z)
   this.pumps=[[-13.2,-126.5],[-13.2,-133.5],[-16.4,-126.5],[-16.4,-133.5]].map(([x,z])=>P('pump',x,z))
   for(const k in PROP){const list=this.props.filter(p=>p.k===k),m=new T.InstancedMesh(propGeo(k),solid,Math.max(1,list.length));m.castShadow=m.receiveShadow=true;list.forEach((p,i)=>{p.i=i;p.m=m;this.place(p)});m.computeBoundingSphere();m.frustumCulled=false;this.g.add(m);this.im[k]=m}
   const C=(x,z,ry,c,r)=>this.car(x,z,ry,c,r)

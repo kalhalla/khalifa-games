@@ -49,7 +49,7 @@ export function cutPaint(){
  m.customProgramCacheKey=()=>'cut';return m}
 // --- Marks: rings, discs, lines and splats on the ground, rewritten each frame. One draw
 export class Marks{
- constructor(scene,cap=140){this.cap=cap;this.n=0;const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-1,0,-1,1,0,-1,1,0,1,-1,0,1],3));g.setIndex([0,2,1,0,3,2])
+ constructor(scene,cap=460){this.cap=cap;this.n=0;const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-1,0,-1,1,0,-1,1,0,1,-1,0,1],3));g.setIndex([0,2,1,0,3,2])
   this.a=new Float32Array(cap*12);this.b=new T.InstancedInterleavedBuffer(this.a,12);this.b.setUsage(T.DynamicDrawUsage);['iA','iB','iC'].forEach((k,i)=>g.setAttribute(k,new T.InterleavedBufferAttribute(this.b,4,i*4)));this.g=g
   this.time={value:0}
   const m=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:this.time},vertexShader:`attribute vec4 iA,iB,iC;varying vec2 q;varying vec4 k,col;void main(){q=position.xz;k=iB;col=iC;float c=cos(iA.w),s=sin(iA.w);vec2 p=q*iB.xy;
@@ -60,6 +60,7 @@ export class Marks{
    else if(k.z<2.5){a*=smoothstep(1.,.5,abs(q.x));a*=.55+.45*step(.4,fract(q.y*k.y*.7-time*3.));}
    else if(k.z<3.5){float w=k.w/k.x,an=atan(q.y,q.x);a*=smoothstep(1.,1.-px*1.5,r)*smoothstep(1.-w-px*1.5,1.-w,r)*step(.35,fract(an*2.5465+time*.4))+.07*step(k.x,3.)*step(r,1.-w);}
    else if(k.z<4.5){float w=.22,an=fract(atan(q.x,q.y)/6.2832+.5);a*=smoothstep(1.,1.-px*1.5,r)*smoothstep(1.-w-px*1.5,1.-w,r)*(an<k.w?1.:.18);}
+   else if(k.z>5.5){float an=abs(atan(q.x,q.y));if(r>1.||an>k.w)discard;a*=(.35+.65*(1.-r))+.5*step(k.w-an,px*2./max(r,.05))+.4*step(1.-px*2.,r);}
    else{vec2 d=abs(q);float m=d.x+d.y;a*=step(m,1.)*(m<.62?1.:.0)+step(.62,m)*step(m,1.)*.35;}
    if(a<.01)discard;gl_FragColor=vec4(col.rgb,a);}`}));m.frustumCulled=false;m.renderOrder=3;scene.add(m)}
  begin(t){this.n=0;this.time.value=t}
