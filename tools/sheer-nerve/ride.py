@@ -7,7 +7,7 @@ Needs: pip playwright, and Three.js r128 as three.min.js beside this file or in 
 Software drawing makes screenshots slow; pg.evaluate("PD.draw()") then canvas.toDataURL() is reliable."""
 import collections, os, pathlib, sys
 from playwright.sync_api import sync_playwright
-HERE = pathlib.Path(__file__).resolve().parent; PAGE = HERE.parents[1] / 'sheer-nerve' / 'index.html'
+HERE = pathlib.Path(__file__).resolve().parent; PAGE = pathlib.Path(os.environ.get('PAGE', HERE.parents[1] / 'sheer-nerve' / 'index.html')).resolve()   # PAGE=... rides another build
 THREE = os.environ.get('THREE_JS', str(HERE / 'three.min.js'))
 BOT3='''(o)=>{const P=PD,R=P.R,S=P.S;P.manual(true);if(R.mode=='ride'&&0)0;P.release();const gen=P.load(o.seed,o.p);let K=P.K();P.thumb(200);let h=false,t=0,mx=0,rough=0,sat=0,lag=[],fl=false,drops=[],lw=P.tally.wrecks,run0=P.run();
  window.botstep=()=>{K=P.K();const L=P.lip(),e=o.crouch?-9:(o.early||1.5);
