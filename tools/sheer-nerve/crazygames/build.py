@@ -3,7 +3,7 @@
   --site as the out folder writes the public test copy at /sheer-nerve-portal/ (unlisted; pushing main publishes it)
 Makes one index.html with Three.js inside. If the live game changes under a patch, the build stops and names the patch."""
 import pathlib, re, sys
-HERE = pathlib.Path(__file__).resolve().parent; LIVE = HERE.parents[2] / 'sheer-nerve' / 'index.html'
+HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE/'look')); import look; LIVE = HERE.parents[2] / 'sheer-nerve' / 'index.html'
 OUT = HERE / 'dist' if len(sys.argv) < 2 else HERE.parents[2] / 'sheer-nerve-portal' if sys.argv[1] == '--site' else pathlib.Path(sys.argv[1])
 t = LIVE.read_text()
 def r(old, new, n=1):
@@ -99,6 +99,7 @@ r("view(paused ? .016 : dt); if (home) homeCam(dt);", "between(() => view(paused
 r("if (home) homeCam(dt); renderer.render(scene, cam);", "if (home) homeCam(dt); if (!window.PD.blind) renderer.render(scene, cam);")
 r("window.PD = {", "window.PD = { firstRide, inSchool, segs:() => segs, done:() => done, waiting:() => waiting, input:() => IN, useInput,")
 
+t = look.apply(t)
 assert 'khalifa' not in t.lower(), 'an address is still in the page'
 left = set(re.findall(r'https?://[^\s"\'<>)]+', t.replace((HERE/'three.min.js').read_text(), '')))
 assert left == {'https://sdk.crazygames.com/crazygames-sdk-v3.js'}, left
