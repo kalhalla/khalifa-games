@@ -1,9 +1,10 @@
 """CrazyGames build of Sheer Nerve. Reads the live game and never writes to it.
   python3 tools/sheer-nerve/crazygames/build.py [out folder]     default: tools/sheer-nerve/crazygames/dist (not committed)
+  --site as the out folder writes the public test copy at /sheer-nerve-portal/ (unlisted; pushing main publishes it)
 Makes one index.html with Three.js inside. If the live game changes under a patch, the build stops and names the patch."""
 import pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent; LIVE = HERE.parents[2] / 'sheer-nerve' / 'index.html'
-OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / 'dist'
+OUT = HERE / 'dist' if len(sys.argv) < 2 else HERE.parents[2] / 'sheer-nerve-portal' if sys.argv[1] == '--site' else pathlib.Path(sys.argv[1])
 t = LIVE.read_text()
 def r(old, new, n=1):
     global t
@@ -22,6 +23,9 @@ r("' m' : 'khalifa.games';", "' m' : 'No best yet';")
 r('<p class="go">Tap to ride again</p>', '<p class="go" id="again1">Tap to ride again</p>')
 r('<button id="open" class="playing"', '<div id="teach" role="status" hidden></div>\n<button id="skip" hidden>Skip</button>\n<button id="open" class="playing"')
 r('<button id="quit">Title screen</button>', '<button id="learn">Learn to ride</button><button id="quit">Title screen</button>')
+
+# ---- its own saves, so the test copy on khalifa.games never touches the live game's bests and settings
+r("'sn-best'", "'sn-cg-best'", 2); r("'sn-set'", "'sn-cg-set'", 2)
 
 # ---- the same number must always make the same track. A random sort does not promise that, even on one browser; a real shuffle does
 SORT = "const extra = ['ladder', 'slot', 'chute', 'drop'].sort(() => rnd()-.5), pool"
