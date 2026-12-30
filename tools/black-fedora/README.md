@@ -2,7 +2,7 @@
 
 `npm i && node build.mjs` writes `/black-fedora/index.html`, one self-contained file (Three.js 0.160, the model and the fonts are embedded).
 
-- `src/main.js` the game: people, doses, weapons, blasts, camera, his routine, the guards, the plan, the attack, touch and keys
+- `src/main.js` the game: people, doses, weapons, blasts, camera, his routine, the guards, the plan, the training sessions, the attack, touch and keys
 - `src/city.js` the street: buildings made of pieces, cars, street furniture, bullets against walls, path finding
 - `src/people.js` the fedora man (from Sunset City), guns, the crowd
 - `src/boom.js` explosions and falling buildings (from Mars Wars, retuned for earth gravity)

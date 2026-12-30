@@ -28,14 +28,14 @@ let hintT=null;function hint(s,c='',hold=0){const h=$('hint');clearTimeout(hintT
 function show(c,pulse=true){const b=$(c);if(!b.classList.contains('show')){b.classList.add('show');sound.play('show')}if(pulse)setTimeout(()=>{if(!S.used[c])b.classList.add('pulse')},450)}
 const NUM=[17,41,63,88],HAT='<svg viewBox="0 0 40 40"><path d="M3 20c6-3 9-3 9-4l2-9c1-3 4-2 6-1 2-1 5-2 6 1l2 9c0 1 3 1 9 4-5 4-29 4-34 0zM12 24h16l-1 6c-1 5-4 8-7 8s-6-3-7-8z"/></svg>'
 const GUN={pistol:'<path d="M14 3h26v6H24l-2 6h-7l2-6h-3z"/>',minigun:'<path d="M3 4h14v8H3zM18 4h26v2H18zM18 7h26v2H18zM18 10h26v2H18z"/>',rifle:'<path d="M1 7l12-2h31v3H26l-1 2h-7l-3 3-14 1zM19 1h10v3H19z"/>',rocket:'<path d="M2 3l5 2h28V3l9 5-9 5v-2H7l-5 2z"/>'}
-function faces(){const q=$('squad');q.innerHTML='';P.filter(p=>p.team===0&&p.sent!==false).forEach(p=>{const b=document.createElement('button');b.className='face';b.innerHTML=HAT+`<b>${NUM[p.no]}</b><svg class="gun" viewBox="0 0 46 16">${GUN[p.weapon]}</svg><i></i>`;b.setAttribute('aria-label','Agent '+NUM[p.no]);b.onpointerdown=e=>{e.stopPropagation();select(S.sel===p.no?-1:p.no)};q.append(b);p.face=b})
- const a=document.createElement('button');a.id='all';a.className='face';a.textContent='All';a.onpointerdown=e=>{e.stopPropagation();select(-1)};q.append(a);select(S.sel)}
+function faces(){const q=$('squad');{const pl=document.body.classList.contains('plan');pl?$('plan').prepend(q):$('hud').append(q)}q.innerHTML='';P.filter(p=>p.team===0&&p.sent!==false&&(!TRN||TRAIN[TRN.n].men.includes(p.no))).forEach(p=>{const b=document.createElement('button');b.className='face';b.innerHTML=HAT+`<b>${NUM[p.no]}</b><svg class="gun" viewBox="0 0 46 16">${GUN[p.weapon]}</svg><i></i>`;b.setAttribute('aria-label','Agent '+NUM[p.no]);b.onpointerdown=e=>{e.stopPropagation();if(can('face',p.no))select(S.sel===p.no&&!TRN?-1:p.no)};q.append(b);p.face=b})
+ const a=document.createElement('button');a.id='all';a.className='face';a.textContent='All';a.onpointerdown=e=>{e.stopPropagation();if(can('face',-1))select(-1)};q.append(a);select(S.sel)}
 function select(n){if(n>=0&&!P.some(p=>p.team===0&&p.no===n&&!p.dead))return;S.sel=n;sound.play('tap');for(const p of P)if(p.face)p.face.classList.toggle('sel',!p.dead&&(n<0&&S.stage!=='plan'||p.no===n));$('all')?.classList.toggle('sel',n<0);if(S.stage==='plan'){planUI();tip()}}
 // ---------- doses
 function take(c,who,free){
  const list=who||chosen().filter(p=>p.sent!==false);if(!list.length)return;S.used[c]=true;$(c).classList.remove('pulse')
  for(const p of list){const again=S.t-p.last[c]<24&&!free;p.dur[c]=(p.team?7:10)*(again?.6:1)*(S.lesson===c?1.35:1);p.d[c]=p.dur[c];p.last[c]=S.t;p.crash=0;p.pop=S.t;p.popC=c;p.owe=again?1.6:1;BT.seed(p.x*7+S.t*9);BT.star(S.t,p.x,1.6,p.z,1.5,.16,c==='red'?0xff2030:c==='gold'?0xffc020:0x3a80ff);if(c==='blue'){p.mode='';p.think=0;p.path=[];p.cover=null}}
- if(!who){sound.play(c);S.slow=max(S.slow,.18);if(S.lesson===c)lessonTaken(c)}}
+ if(!who){S.doseT=S.t;sound.play(c);S.slow=max(S.slow,.18);if(S.lesson===c)lessonTaken(c)}}
 const mul=p=>(p.d.red>0?2:1)*(p.crash>0?.55:1),reach=p=>WEP[p.weapon].range*(p.d.gold>0?2.3:1)*(p.crash>0?.8:1)
 // ---------- damage
 function splash(x,y,z,dx,dz,n,big){if(!blood.on)return;for(let i=0;i<n;i++){const v=rnd(2,big?9:6),a=atan2(dx,dz)+rnd(-.7,.7);BT.chip(S.t,x,y,z,sin(a)*v,rnd(1,big?8:5),cos(a)*v,rnd(3,6),rnd(.06,.15),.05,rnd(.06,.13),0,pick([0xb01020,0x8c0c1a,0xc8202c]),0,2)}
@@ -87,7 +87,7 @@ function impact(o,x,y,z,dx,dz,dmg,wep){
  if(o.bits)hitBuilding(o,x,y,z,wep==='minigun'?.75:.5,dmg*1.3);else if(o.car){sound.play('ping');hitCar(o,dmg*.55)}else if(o.k)hitProp(o,dmg*(wep==='minigun'?1:.8),dx,dz)}
 function shoot(p,t){// t: {x,z,y,obj?,who?}
  const w=WEP[p.weapon],m=p.rig.muzzle,g=p.rig.gun;p.recoil=1;p.cd=w.rate*rnd(.9,1.15)/(p.d.red>0?2:1)*(p.team?2.2:1);m.set(0,.05,p.weapon==='minigun'?1.35:p.weapon==='rocket'?1.2:.6).applyQuaternion(g.q).add(g.p)
- const ty=t.y??1.35,dx=t.x-p.x,dz=t.z-p.z,d=hyp(dx,dz)||1;let spread=w.spread*(p.d.red>0?1.9:1)*(p.d.gold>0?.25:1)*(p.crash>0?2:1)*(p.team?2.1:1);const a=atan2(dx,dz)+rnd(-1,1)*spread,ux=sin(a),uz=cos(a)
+ const ty=t.y??1.35,dx=t.x-p.x,dz=t.z-p.z,d=hyp(dx,dz)||1;let spread=w.spread*(p.d.red>0?1.9:1)*(p.d.gold>0?.25:1)*(p.crash>0?2:1)*(p.team?2.1:1);const a=atan2(dx,dz)+rnd(-1,1)*spread*(SURE&&!p.team&&!p.d.blue?0:1),ux=sin(a),uz=cos(a)
  boom.burst({kind:'muzzle',t:S.t,p:{x:m.x,y:m.y,z:m.z},k:p.weapon==='rocket'?.9:p.weapon==='minigun'?.42:.3,seed:S.t*91+p.x});sound.play(p.team&&p.weapon==='pistol'?'enemy':w.snd,p.team?.8:1);{const hush=!p.team&&p.weapon==='pistol';if(!p.team&&!p.shot){p.shot=true;note(num(p)+' fires')}if(!hush||S.alarm!==undefined)scare(p.x,p.z,22);if(!hush&&!p.team)alarm('shot')}S.heat=1
  if(p.weapon==='rocket'){const s=25,T0=hypot(d,ty-m.y)/s;rockets.push({x:m.x,y:m.y,z:m.z,vx:ux*s,vz:uz*s,vy:(ty-m.y)/T0,life:t.who||t.obj?d/s+.6:T0,t:0,own:p,aimAt:t});BT.lobe(S.t,p.x-ux,m.y,p.z-uz,-ux*5,.5,-uz*5,1,.3,1.1,.4,3,0xdccfc2);return}
  if(p.weapon!=='rifle')BT.chip(S.t,g.p.x,g.p.y,g.p.z,-uz*2+rnd(-.5,.5),rnd(2,4),ux*2+rnd(-.5,.5),4,.05,.05,.14,0,0xe8b23c,0,3)
@@ -132,7 +132,7 @@ function step(p,dt){
   return}
  const wild=p.d.blue>0||p.ai;let foe=null,face=null
  if(wild&&!p.runner)foe=brain(p,dt)
- else{if(!p.runner)p.crouch=0;if(p.team===0&&S.stage==='go'&&!p.order&&!p.path.length){p.crouch=!p.sent||routeOf(p.no).low&&!p.fired?1:0;const q=S.boss;if(!S.done)turnTo(p,atan2(q.x-p.x,q.z-p.z),dt*.5)}if(p.order){const o=p.order,t=o.who||o.obj;if(o.who?o.who.dead||o.who.gone||o.idle&&!sees(p,o.who):o.obj.bits?o.obj.down:!o.obj.alive){p.order=null;p.path=[]}else{const q=aimAt(p,o),d=hypot(q.x-p.x,q.z-p.z,(q.y||0)>3?q.y-1:0),ok=d<reach(p)*.98&&(o.obj||sees(p,o.who));if(ok){p.path=[];foe=q;foe.t=o}else{p.repath=(p.repath||0)-dt;if(p.repath<=0){p.repath=.7;p.path=city.path(p,o.who||{x:q.x+(o.obj?.bits?-o.obj.side*1.5:0),z:q.z})}}}}}
+ else{if(!p.runner)p.crouch=0;if(p.team===0&&S.stage==='go'&&!p.order&&!p.path.length){p.crouch=!p.sent||routeOf(p.no).low&&!p.fired?1:0;const q=S.boss;if(!S.done)turnTo(p,atan2(q.x-p.x,q.z-p.z),dt*.5)}if(p.order){const o=p.order,t=o.who||o.obj;if(o.who?o.who.dead||o.who.gone||o.idle&&!sees(p,o.who):o.obj.bits?o.obj.down:!o.obj.alive){p.order=null;p.path=[]}else{const q=aimAt(p,o),d=hypot(q.x-p.x,q.z-p.z,(q.y||0)>3?q.y-1:0),ok=d<reach(p)*.98&&(o.obj||sees(p,o.who));if(ok){foe=q;foe.t=o}if(ok&&(d<reach(p)*.7||!(o.who&&o.who.speed>1)&&!(o.obj&&o.obj.v>1))){p.path=[];p.repath=0}else{p.repath=(p.repath||0)-dt;if(p.repath<=0){p.repath=.7;p.path=city.path(p,o.who||{x:q.x+(o.obj?.bits?-o.obj.side*1.5:0),z:q.z})}}}}}
  // walk
  let sp=0;if(p.path.length){const n=p.path[0],dx=n.x-p.x,dz=n.z-p.z,d=hyp(dx,dz);let v=(p.base||4.1)*mul(p)*(p.dive>0?1.7:1)*(p.d.blue>0?1.35:1);if(d<.12+v*dt){p.path.shift();if(!p.path.length)p.forced=false}else{let nx=p.x+dx/d*v*dt,nz=p.z+dz/d*v*dt;if(city.open<.16&&(p.z+33)*(nz+33)<=0||city.open<.16&&abs(nz+33)<.7&&p.z>-33){p.path=[];nz=p.z}else{p.x=nx;p.z=nz;sp=v}face=atan2(dx,dz)}}
  if(p.dive>0){p.dive-=dt;p.lean=lerp(p.lean,p.dive>0?1.05:0,min(1,dt*16))}else p.lean*=Math.exp(-dt*14)
@@ -159,8 +159,8 @@ function camera(dt,rdt){
  const A=agents(),L=S.cine&&S.t<S.cine.until?S.cine:null,sel=S.sel>=0?A.filter(p=>p.no===S.sel):A;S.heat=max(0,S.heat-rdt/4.5);let x=V.x,z=V.z,W=9.5
  if(L){x=L.who?L.who.x:L.x;z=L.who?L.who.z:L.z;W=L.W}
  else if(S.stage==='plan'||S.stage==='go'){const pl=S.stage==='plan',b=S.boss,h=pl?himAt(S.clock):b;let near=null,nd=pl?46:99;for(const p of sel)if((pl||p.sent)&&dist(p,h)<nd){nd=dist(p,h);near=p}
-  if(V.pan){x=V.pan.x;z=V.pan.z;W=pl?17:16;if(!pl&&S.t-V.pan.t>5)V.pan=null}
-  else if(pl){x=h.x*.55;z=h.z;W=18.5}
+  if(V.pan){x=V.pan.x;z=V.pan.z;W=TRN?15:pl?17:16;if(!pl&&S.t-V.pan.t>5)V.pan=null}
+  else if(pl){x=h.x*.55;z=h.z;W=TRN?13:18.5}
   else if(S.sel>=0&&sel.length){x=sel[0].x;z=sel[0].z-3;W=12}
   else if(near&&S.alarm===undefined&&nd>24){x=near.x*.7;z=near.z-5;W=14}
   else if(near&&nd<46){const u=S.alarm===undefined?.42:.5;x=lerp(h.x,near.x,u)*.85;z=lerp(h.z,near.z,u);W=clamp(nd*.62+6,12,21)}else{x=h.x*.6;z=h.z;W=14}
@@ -182,7 +182,7 @@ function camera(dt,rdt){
 // ---------- the plan: his day, who watches, and what each of the four will do
 const START=[[[.4,-78.6],[-1.2,-78.2],[.2,-76.2],[-1.4,-75.8]],[[-1.4,-173],[.2,-173.4],[1.8,-173],[.4,-175]]],PACE=3.4,WALK=1.9
 const PLAN=['pistol','minigun','rocket','rifle'].map(w=>({w,pts:[],tr:'first',aim:null,go:0}))
-const WHEN=[['paper','Paper'],['lunch','Lunch'],['car','Car'],['first','First shot']]
+const WHEN=[['paper','Paper'],['lunch','Lunch'],['car','Car'],['first','With others']]
 let DAY=null,scan={ticks:[],ok:[]}
 function makeDay(){// the routine, as a list of walks and waits. Everything about it follows from the time
  const s=[],st=[['paper',7.5,-105.4,-PI/2,8],['lunch',-7.15,-101.6,PI/2,16],['car',-7.5,-129.2,-PI/2,2.5]];let t=8,a={x:8.1,z:-130};s.push({t0:0,t1:8,a,b:a,yaw:-PI/2,hide:true});const at={}
@@ -192,7 +192,7 @@ const seg=t=>DAY.s.find(q=>t<q.t1)||DAY.s[DAY.s.length-1]
 function himAt(t){const q=seg(t),u=clamp((t-q.t0)/max(.01,q.t1-q.t0)),x=lerp(q.a.x,q.b.x,u),z=lerp(q.a.z,q.b.z,u);let yaw=q.yaw;if(yaw===undefined){const f=(T0)=>{const g=seg(T0),k=clamp((T0-g.t0)/max(.01,g.t1-g.t0));return [lerp(g.a.x,g.b.x,k),lerp(g.a.z,g.b.z,k)]},A=f(t-.35),B=f(t+.35);yaw=atan2(B[0]-A[0],B[1]-A[1])}
  return {x,z,yaw,v:q.yaw===undefined?WALK:0,hide:!!q.hide||t>=DAY.car,sit:q.n==='lunch'}}
 const WATCH=[{f:1.75,s:.95,look:0},{f:-1.75,s:-.95,look:PI},{x:7.6,z:-126.6,yaw:-PI/2,sw:.95,per:9},{pat:[[-6.8,-95.5],[6.3,-95.5]],v:1.5,wait:2.2},{x:-7.3,z:-125.9,yaw:.25,sw:.8,per:11},{x:-9.5,z:-111,y:12.82,yaw:PI/2,sw:.75,per:15,roof:true},{pat:[[6.4,-146.5],[-6.6,-146.5]],v:1.4,wait:2.6}]
-function guardAt(i,t){const g=WATCH[i];if(g.f){const h=himAt(t),s=sin(h.yaw),c=cos(h.yaw);return {x:h.x+s*g.f+c*g.s,z:h.z+c*g.f-s*g.s,y:0,yaw:h.yaw+g.look+sin(t*.9+i)*.55,v:h.v,hide:h.hide&&t<9}}
+function guardAt(i,t){if(OFF.has(i))return {x:500,z:500,y:0,yaw:0,v:0,hide:true};const g=WATCH[i];if(g.f){const h=himAt(t),s=sin(h.yaw),c=cos(h.yaw);return {x:h.x+s*g.f+c*g.s,z:h.z+c*g.f-s*g.s,y:0,yaw:h.yaw+g.look+sin(t*.9+i)*.55,v:h.v,hide:h.hide&&t<9}}
  if(g.pat){const [a,b]=g.pat,l=abs(b[0]-a[0]),leg=l/g.v+g.wait,k=t%(leg*2),back=k>=leg,m=back?k-leg:k,u=clamp(m*g.v/l),x=back?lerp(b[0],a[0],u):lerp(a[0],b[0],u),still=u>=1;return {x,z:a[1],y:0,yaw:still?(g.pat[0][1]<-127?PI:0)+sin((m-l/g.v)/g.wait*PI*2)*.9:(back?-PI/2:PI/2),v:still?0:g.v}}
  return {x:g.x,z:g.z,y:g.y||0,yaw:g.yaw+sin(t/g.per*2*PI)*g.sw,v:0,roof:g.roof}}
 // a drawn weapon is seen from much further than a pistol under a coat
@@ -221,28 +221,29 @@ function reset(){
  S={t:(S.t||0)+20,stage:'plan',clock:8.5,sel:-1,used:{},kills:0,civ:0,falls:0,cars:0,lost:0,heat:0,hurt:0,slow:0,fires:[],cine:null,start:0,log:[],taps:0,play:false,tip:learned?9:(S.tip||0)};blood.on=bloodOn;V.pan=null
  PLAN.forEach((p,i)=>{p.r=null;const s=startOf(i);person({team:0,no:i,x:s.x,z:s.z,yaw:PI,hp:100,max:100,weapon:p.w,scripted:true})})
  S.boss=person({x:8,z:-130,suit:'teal',boss:true,runner:true,hp:80,max:80,base:3.6,yaw:-PI/2,scripted:true});S.guards=WATCH.map((g,i)=>person({x:g.x||8,z:g.z||-130,y:g.y||0,roof:g.roof,weapon:g.roof?'rifle':'pistol',hp:g.roof?40:g.f?80:60,base:4.6,scripted:true,gi:i}))
- populate();ride(true);city.car(-2.6,-176.5,0,'#1a1820','#1a1820',true);city.stale=true;for(const c of ['red','gold','blue'])$(c).classList.remove('show','pulse','weak')
- document.body.className='plan';faces();rescan();place(1);tip()}
+ S.guards.forEach((g,i)=>{if(OFF.has(i)){g.dead=g.rest=g.gone=true;g.scripted=false;g.x=500;g.z=500}});populate();if(TRN||SURE)peds=peds.filter(q=>q.z<-150);ride(true);city.car(-2.6,-176.5,0,'#1a1820','#1a1820',true);city.stale=true;for(const c of ['red','gold','blue'])$(c).classList.remove('show','pulse','weak')
+ document.body.className='plan';if(TRN||SURE)document.body.classList.add('train');faces();rescan();place(1);tip()}
 // ---------- the planning screen
 const GI=w=>`<svg viewBox="0 0 46 16">${GUN[w]}</svg>`,WN={pistol:'Pistol',minigun:'Minigun',rocket:'Rocket',rifle:'Rifle'}
 function planUI(){
- if(S.stage!=='plan')return;const i=S.sel,p=PLAN[i];$('man').classList.toggle('on',i>=0);P.forEach(q=>{if(q.team===0&&q.face){const k=PLAN[q.no];q.face.querySelector('.gun').innerHTML=GUN[k.w];q.face.dataset.s=!k.pts.length?'':scan.ticks.some(t=>t.i===q.no)?'bad':scan.ok[q.no]?'warn':'ok'}})
- if(p){$('wep').innerHTML=GI(p.w)+`<span>${WN[p.w]}</span>`;$('when').innerHTML='';for(const [k,n] of WHEN){const b=document.createElement('button');b.textContent=n;b.className=p.tr===k?'on':'';b.onpointerdown=e=>{e.stopPropagation();p.tr=k;S.setWhen=true;sound.play('tap');if(k!=='first'){S.clock=DAY.at[k];S.play=false;V.pan=null}for(let j=0;j<4;j++)PLAN[j].r=PLAN[j].r;rescan();tip()};$('when').append(b)}
-  const s=scan.ticks.find(t=>t.i===i),a=p.aim;$('say').textContent=!p.pts.length?'Tap the street to place him':s?'Seen at '+clock(s.t):!PLAN.some(q=>q.pts.length&&q.tr!=='first')?'Nobody shoots first':scan.ok[i]||('Shoots '+(!a?'him':a.k==='guard'?'a guard':a.k==='car'?(city.cars[a.i]===city.getaway?'his car':'the car'):a.k==='pump'?'the pumps':'the building'));$('say').className=s?'bad':p.pts.length&&(scan.ok[i]||/Nobody/.test($('say').textContent))?'warn':''}
- const T1=DAY.end,rt=p&&p.pts.length?routeOf(i):null;if(p)$('lv').textContent='Leaves '+clock(p.go);$('ev').innerHTML=(rt?`<u style="left:${p.go/T1*100}%;width:${rt.len/PACE/T1*100}%"></u>`:'')+Object.entries(DAY.at).map(([k,t])=>`<b style="left:${t/T1*100}%">${{paper:'Paper',lunch:'Lunch',car:'Car'}[k]}</b>`).join('')+scan.ticks.map(t=>`<i style="left:${t.t/T1*100}%"></i>`).join('')}
+ if(S.stage!=='plan')return;const i=S.sel,p=PLAN[i];$('man').classList.toggle('on',i>=0);P.forEach(q=>{if(q.team===0&&q.face){const k=PLAN[q.no];q.face.querySelector('.gun').innerHTML=GUN[k.w];q.face.dataset.s=!k.pts.length||TRN&&TRN.n===0?'':scan.ticks.some(t=>t.i===q.no)?'bad':scan.ok[q.no]?'warn':'ok'}})
+ if(p){$('wep').innerHTML=GI(p.w)+`<span>${WN[p.w]}</span>`;$('when').innerHTML='';for(const [k,n] of WHEN){const b=document.createElement('button');b.textContent=n;b.className=p.tr===k?'on':'';b.onpointerdown=e=>{e.stopPropagation();if(!can('when',k))return;p.tr=k;S.setWhen=true;sound.play('tap');if(k!=='first'){S.clock=DAY.at[k];S.play=false;V.pan=null}for(let j=0;j<4;j++)PLAN[j].r=PLAN[j].r;rescan();tip()};$('when').append(b)}
+  const s=scan.ticks.find(t=>t.i===i),a=p.aim;$('say').textContent=!p.pts.length?'Tap the street to place him':s?'Seen at '+clock(s.t):!PLAN.some(q=>q.pts.length&&q.tr!=='first')?'Nobody shoots first':scan.ok[i]||('Shoots '+(!a?'him':a.k==='guard'?'a guard':a.k==='car'?(city.cars[a.i]===city.getaway?'his car':'the car'):a.k==='pump'?'the pumps':'the building'));if(TRN&&TRN.n===0&&p.pts.length)$('say').textContent='';$('say').className=s?'bad':p.pts.length&&(scan.ok[i]||/Nobody/.test($('say').textContent))?'warn':''}
+ const T1=DAY.end,rt=p&&p.pts.length?routeOf(i):null;if(p)$('lv').textContent='Sets off at '+clock(p.go);$('ev').innerHTML=(rt?`<u style="left:${p.go/T1*100}%;width:${rt.len/PACE/T1*100}%"></u>`:'')+Object.entries(DAY.at).map(([k,t])=>`<b style="left:${t/T1*100}%">${{paper:'Paper',lunch:'Lunch',car:'Car'}[k]}</b>`).join('')+scan.ticks.map(t=>`<i style="left:${t.t/T1*100}%"></i>`).join('')}
 const clock=t=>floor(t/60)+':'+String(floor(t%60)).padStart(2,'0')
 function tip(){// first time only: one step after another
  if(S.stage!=='plan'||S.tip>8)return;const any=PLAN.some(p=>p.pts.length);const n=S.tip<1?0:any?(S.setWhen?4:3):S.sel>=0?2:1;hint(['Watch his day','Pick a man','Tap where he stands','When does he shoot?','Send them'][n]);$('play').classList.toggle('pulse',n===0);$('when').classList.toggle('pulse',n===3);$('send').classList.toggle('pulse',n===4)}
-function scrub(e){const r=$('track').getBoundingClientRect();S.clock=clamp((e.clientX-r.left)/r.width)*DAY.end;V.pan=null}
-$('track').addEventListener('pointerdown',e=>{e.preventDefault();$('track').setPointerCapture?.(e.pointerId);S.play=false;S.scrub=true;scrub(e)});$('track').addEventListener('pointermove',e=>{if(S.scrub)scrub(e)});for(const k of ['pointerup','pointercancel'])$('track').addEventListener(k,()=>{S.scrub=false;if(S.tip<1&&S.clock>DAY.at.paper){S.tip=1;tip()}})
-$('play').onclick=()=>{if(!S.play&&S.clock>DAY.end-1)S.clock=0;S.play=!S.play;V.pan=null;sound.play('tap')}
-$('wep').onclick=()=>{const p=PLAN[S.sel];if(!p)return;const W=['pistol','minigun','rocket','rifle'];p.w=W[(W.indexOf(p.w)+1)%4];if(p.aim?.k==='bld'&&p.w!=='rocket')p.aim=null;P.find(q=>q.team===0&&q.no===S.sel).weapon=p.w;sound.play('tap');rescan()}
-for(const [k,d] of [['less',-2],['more',2]]){let h=0;const f=()=>{const p=PLAN[S.sel];if(!p)return;p.go=clamp(p.go+d,0,floor(DAY.car));S.clock=p.go;V.pan=null;sound.play('tap');rescan()};$(k).addEventListener('pointerdown',e=>{e.stopPropagation();f();h=setInterval(f,170)});for(const u of ['pointerup','pointerleave','pointercancel'])$(k).addEventListener(u,()=>clearInterval(h))}
-$('clear').onclick=()=>{const p=PLAN[S.sel];if(!p)return;p.pts=[];p.aim=null;p.tr='first';p.go=0;changed(S.sel);tip()}
-$('send').onclick=()=>{if(S.stage!=='plan')return;if(!PLAN.some(p=>p.pts.length)){hint('Place a man first','',2);sound.play('no');return}if(!PLAN.some(p=>p.pts.length&&p.tr!=='first')){hint('Somebody must shoot first','',2.6);sound.play('no');return}launch()}
-$('ff').onclick=()=>{S.ff=!S.ff;$('ff').classList.toggle('on',S.ff)}
+function scrub(e){const r=$('track').getBoundingClientRect();S.clock=clamp((e.clientX-r.left)/r.width)*DAY.end;if(!TRN)V.pan=null}
+$('track').addEventListener('pointerdown',e=>{e.preventDefault();if(!can('scrub'))return;$('track').setPointerCapture?.(e.pointerId);S.play=false;S.scrub=true;scrub(e)});$('track').addEventListener('pointermove',e=>{if(S.scrub)scrub(e)});for(const k of ['pointerup','pointercancel'])$('track').addEventListener(k,()=>{S.scrub=false;if(S.tip<1&&S.clock>DAY.at.paper){S.tip=1;tip()}})
+$('play').onclick=()=>{if(!can('play'))return;if(!S.play&&S.clock>DAY.end-1)S.clock=0;S.play=!S.play;V.pan=null;sound.play('tap')}
+$('wep').onclick=()=>{if(!can('wep'))return;const p=PLAN[S.sel];if(!p)return;const W=['pistol','minigun','rocket','rifle'];p.w=W[(W.indexOf(p.w)+1)%4];if(p.aim?.k==='bld'&&p.w!=='rocket')p.aim=null;P.find(q=>q.team===0&&q.no===S.sel).weapon=p.w;sound.play('tap');rescan()}
+for(const [k,d] of [['less',-2],['more',2]]){let h=0;const f=()=>{const p=PLAN[S.sel];if(!p||!can(k)){clearInterval(h);return}p.go=clamp(p.go+d,0,floor(DAY.car));S.clock=p.go;if(!TRN)V.pan=null;sound.play('tap');rescan()};$(k).addEventListener('pointerdown',e=>{e.stopPropagation();f();h=setInterval(f,170)});for(const u of ['pointerup','pointerleave','pointercancel'])$(k).addEventListener(u,()=>clearInterval(h))}
+$('clear').onclick=()=>{if(!can('clear'))return;const p=PLAN[S.sel];if(!p)return;p.pts=[];p.aim=null;p.tr='first';p.go=0;changed(S.sel);tip()}
+$('send').onclick=()=>{if(S.stage!=='plan'||!can('send'))return;if(!PLAN.some(p=>p.pts.length)){hint('Place a man first','',2);sound.play('no');return}if(!PLAN.some(p=>p.pts.length&&p.tr!=='first')){hint('Somebody must shoot first','',2.6);sound.play('no');return}launch()}
+$('ff').onclick=()=>{if(!can('ff'))return;S.ff=!S.ff;$('ff').classList.toggle('on',S.ff)}
 // fingers on the plan: tap a thing to aim at it, tap the ground to stand there, drag from a man to draw his way
 function planTap(px,py){
+ if(TRN){const g=groundAt(px,py);if(can('ground',g)){const q=cur().snap;PLAN[S.sel].pts=[{...q}];S.tap={x:q.x,z:q.z,t:S.t};sound.play('tap');changed(S.sel)}return}
  const i=S.sel,p=PLAN[i];let b=null,bd=34;for(const q of P){if(q.gone||q.dead)continue;for(const y of [.4,1.4,2.3]){const [x,Y]=scr(q.x,q.y+y,q.z),d=hyp(x-px,Y-py)*(q.team===0?1.15:1);if(d<bd){bd=d;b=q}}}
  if(b&&b.team===0&&b.no!==i){select(b.no);tip();return}
  if(!p){hint('Pick a man','',1.6);return}
@@ -256,9 +257,9 @@ const groundAt=(px,py)=>{ray.setFromCamera(new T.Vector2(px/innerWidth*2-1,1-py/
 function drawEnd(L){const i=S.sel,p=PLAN[i];if(!p||L.length<3)return;const s=[];for(const q of L){const g=city.free(clamp(q.x,-8.2,8.2),clamp(q.z,-174,-76));if(!s.length||dist(s[s.length-1],g)>1.6)s.push(g)}const e=L[L.length-1],g=city.free(clamp(e.x,-8.2,8.2),clamp(e.z,-174,-76));if(dist(s[s.length-1],g)>.3)s.push(g);p.pts=s;changed(i);sound.play('tap');tip()}
 // ---------- the attack. From here the player has three buttons
 function launch(){
- S.stage='go';S.clock=0;S.start=S.t;S.sel=-1;S.play=false;V.pan=null;document.body.className='run';hint('');sound.play('show');place(1)
+ S.stage='go';S.clock=0;S.start=S.t;S.sel=-1;S.play=false;V.pan=null;document.body.className='run'+(TRN||SURE?' train':'');hint('');sound.play('show');place(1)
  for(const p of P)if(p.team===0){const r=routeOf(p.no);p.scripted=false;p.weapon=PLAN[p.no].w;p.base=PACE;p.x=r[0].x;p.z=r[0].z;p.path=[];p.way=r.slice(1).map(q=>({...q}));p.go=PLAN[p.no].go;p.sent=PLAN[p.no].pts.length>0;p.seen=0}
- faces();select(-1);for(const c of ['red','gold','blue'])show(c,false);S.ff=true;$('ff').classList.add('on')}
+ faces();select(-1);if(!TRN)for(const c of ['red','gold','blue'])show(c,false);S.ff=true;$('ff').classList.add('on')}
 const num=p=>NUM[p.no],note=s=>S.log.push([S.clock,s])
 function alarm(why,p){if(S.alarm!==undefined)return;S.alarm=S.clock;S.ff=false;$('ff').classList.remove('on');S.heat=1;if(why==='seen'){note(num(p)+' is seen');hint('Seen!','',1.6);sound.play('show')}else hint('')
  scare(S.boss.x,S.boss.z,40);S.guards.forEach((g,i)=>{if(g.dead)return;g.scripted=false;g.gone=false;g.ai=true;g.mode='';g.think=rnd(.35,.9);if(i<2)after(1.3+i*.3,()=>{if(!g.dead)take('red',[g],true)})})
@@ -285,10 +286,10 @@ function lesson(dt){
    for(const p of A)if(p.order?.who===b)p.order={obj:c}}}
  if(!A.some(p=>p.sent)&&!S.done)lose('All your men are dead')
  // point at the colour that would help, once each
- if(!S.done&&!S.over){const w=A.filter(p=>p.fired&&p.order&&!p.order.idle),spot=b.inCar?c:b,d=p=>dist(p,spot);if(!S.used.gold&&!S.cueG&&w.some(p=>d(p)>WEP[p.weapon].range&&d(p)<WEP[p.weapon].range*2.2&&city.clear(p,spot)&&!b.gone)){S.cueG=S.t;cue('gold','Too far. Take gold')}
+ if(!TRN&&!S.done&&!S.over){const w=A.filter(p=>p.fired&&p.order&&!p.order.idle),spot=b.inCar?c:b,d=p=>dist(p,spot);if(!S.used.gold&&!S.cueG&&w.some(p=>d(p)>WEP[p.weapon].range&&d(p)<WEP[p.weapon].range*2.2&&city.clear(p,spot)&&!b.gone)){S.cueG=S.t;cue('gold','Too far. Take gold')}
   else if(!S.used.red&&!S.cueR&&!quiet&&!b.gone&&w.length&&w.every(p=>d(p)>reach(p))&&S.clock-S.alarm>1){S.cueR=S.t;cue('red','Too slow. Take red')}
   else if(!S.used.blue&&!S.cueB&&!quiet&&A.filter(p=>S.t-(p.hitT||-9)<2).length&&foes().filter(q=>!q.boss&&!q.roof).length>2&&S.clock-S.alarm>2){S.cueB=S.t;cue('blue','Let them loose')}}
- if(!S.card&&(S.over&&S.t-S.over>1.6||S.done&&S.t-S.doneT>(S.fuel?8.5:4)))card(S.done)}
+ if(!TRN&&!S.card&&(S.over&&S.t-S.over>1.6||S.done&&S.t-S.doneT>(S.fuel?8.5:4)))card(S.done)}
 function enterCar(b,wait){b.inCar=true;b.scripted=false;b.rig.root.visible=false;b.go=S.t+wait;b.x=city.getaway.x;b.z=city.getaway.z;note('He is in the car')}
 function cue(c,s){hint(s,c,3.2);const b=$(c);b.classList.add('pulse');S.slow=max(S.slow,.5);sound.play('show');setTimeout(()=>b.classList.remove('pulse'),4500)}
 function ride(){const c=city.car(2.6,-76.5,PI,'#1a1820','#1a1820',true);c.hp=150;S.ride2=c;return c}
@@ -296,8 +297,74 @@ function drive(c,dt){const n=c.route[0];if(!n){c.v=0;return true}const dx=n[0]-c
 function targetDead(p){if(S.over)return;S.done=true;note('He is dead');document.body.classList.add('cine');S.doneT=S.t;hint('');S.slow=1.2;S.deep=true;S.cine={who:p,W:7.5,until:S.t+.6,fast:9};flash(.35);if(S.alarm===undefined)alarm('shot')}
 function chain(){}
 function card(win){S.card=true;hint('');document.body.classList.add('over');$('eh').textContent=win?'He’s dead.':S.why==='All your men are dead'?'All dead.':'He’s gone.'
- $('es').innerHTML=S.log.slice(-7).map(r=>`<dt>${r[1]}</dt><dd>${clock(r[0])}</dd>`).join('')+(win?`<dt class="sum">Agents lost ${S.lost} · Bystanders ${S.civ}</dt><dd></dd>`:'');$('end').classList.add('on');$('again').textContent='Change the plan';if(win){learned=true;try{localStorage.bf_plan='1'}catch(e){}}S.win=win;try{window.kgEvent&&kgEvent(win?'win':'fail',win?(S.fuel?'blast':S.alarm&&S.log.some(l=>/seen/.test(l[1]))?'loud':'clean'):S.why)}catch(e){}}
-$('again').onclick=()=>{$('end').classList.remove('on');reset();V.intro=0}
+ $('es').innerHTML=S.log.slice(-7).map(r=>`<dt>${r[1]}</dt><dd>${clock(r[0])}</dd>`).join('')+(win?`<dt class="sum">Agents lost ${S.lost} · Bystanders ${S.civ}</dt><dd></dd>`:'');$('end').classList.add('on');$('again').textContent='Change the plan';$('again').onclick=replan;$('tomenu').style.display='';if(win){learned=true;try{localStorage.bf_plan='1'}catch(e){}}S.win=win;try{window.kgEvent&&kgEvent(win?'win':'fail',win?(S.fuel?'blast':S.alarm&&S.log.some(l=>/seen/.test(l[1]))?'loud':'clean'):S.why)}catch(e){}}
+const replan=()=>{$('end').classList.remove('on');reset();S.tip=9;hint('');V.intro=0}
+// ---------- training: one control at a time. Everything else is hidden, and the next thing to touch is lit
+let OFF=new Set(),TRN=null,SURE=false
+const LUNCH=()=>DAY.at.lunch,el=id=>()=>{const r=$(id).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,max(r.width,r.height)/2+8,r.width/2+8,r.height/2+8]}
+const at3=(f,R=44)=>()=>{const p=f(),a=scr(p.x,p.y??.8,p.z);return [a[0],a[1],R,R,R]}
+const faceEl=n=>()=>{const f=P.find(p=>p.team===0&&p.no===n)?.face;if(!f)return null;const r=f.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,40,r.width/2+7,r.height/2+7]}
+const chipEl=k=>()=>{const b=[...$('when').children][WHEN.findIndex(w=>w[0]===k)];if(!b)return null;const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,40,r.width/2+7,r.height/2+7]}
+const nearPt=(a,x,z,r=2.6)=>hyp(a.x-x,a.z-z)<r
+const put=(i,o)=>{Object.assign(PLAN[i],{pts:[],tr:'first',aim:null,go:0,r:null},o)}
+const blank=()=>PLAN.forEach((p,i)=>put(i,{w:['pistol','minigun','rocket','rifle'][i]}))
+const talk=(say,look)=>({say,at:look,next:true})
+// begin an attack in the middle, with everyone already in place
+function midway(clock0){launch();S.ff=false;$('ff').classList.remove('on');S.clock=clock0;for(const p of P)if(p.team===0&&p.sent){const e=postOf(p.no);p.x=e.x;p.z=e.z;p.way=null;p.path=[]}place(1);V.x=S.boss.x*.7;V.z=S.boss.z;for(const c of ['red','gold','blue'])$(c).classList.remove('show')}
+const doseStep=(c,say)=>({say,c,freeze:true,at:el(c),enter(){$(c).classList.add('show')},can:(k,a)=>k==='dose'&&a===c,ok:()=>S.used[c]})
+const TRAIN=[
+ {name:'Watch, then strike',men:[0],off:[0,1,2,3,4,5,6],show:'',begin(){S.clock=10},steps:[
+  talk('This is the man you must kill.',at3(()=>S.boss)),
+  {say:'Slide this to see his day.',at:()=>{const r=$('track').getBoundingClientRect(),x=r.x+r.width*S.clock/DAY.end;return [x,r.y+38,30,30,30]},hand:'x',can:k=>k==='scrub',ok:()=>S.clock>=DAY.at.paper-.4,done(){S.clock=DAY.at.paper;S.scrub=false}},
+  talk('Here he stops for a newspaper. That’s your chance.',at3(()=>S.boss)),
+  {say:'Tap your man, number 17.',at:faceEl(0),can:(k,a)=>k==='face'&&a===0,ok:()=>S.sel===0},
+  {say:'Tap here to hide him behind the newsstand.',at:at3(()=>({x:5.9,z:-102.9,y:0})),spot:[5.9,-102.9],can:(k,a)=>k==='ground'&&nearPt(a,5.9,-102.9),snap:{x:5.9,z:-102.9},ok:()=>PLAN[0].pts.length},
+  {say:'He should shoot when the man buys his paper.',show:'when',at:chipEl('paper'),can:(k,a)=>k==='when'&&a==='paper',ok:()=>PLAN[0].tr==='paper'},
+  {say:'That’s a plan. Send him.',show:'when send',at:el('send'),can:k=>k==='send',ok:()=>S.stage==='go'},
+  {say:'Now just watch.',quiet:true,ok:()=>S.done}]},
+ {name:'Stay out of sight',men:[1],off:[0,1,2,4,5,6],show:'when leave',begin(){put(1,{w:'minigun',pts:[{x:L2.x,z:L2.z}],tr:L2.tr,go:L2.go});changed(1);S.sel=1;select(1);S.clock=2;V.pan={x:0,z:-98,t:S.t}},steps:[
+  talk('Red shows what a guard can see.',at3(()=>({...S.guards[3],y:1}),52)),
+  {say:'Slide along. Watch 41 walk into the red.',at:()=>{const r=$('track').getBoundingClientRect(),x=r.x+r.width*S.clock/DAY.end;return [x,r.y+38,30,30,30]},hand:'x',keep:true,can:k=>k==='scrub',ok:()=>scan.ticks[0]&&S.clock>=scan.ticks[0].t-.1,done(){S.scrub=false;if(scan.ticks[0])S.clock=scan.ticks[0].t}},
+  talk('Seen! The red mark is the moment it happens.',()=>{const i=document.querySelector('#ev i');if(!i)return null;const r=i.getBoundingClientRect();return [r.x+2,r.y+9,24,24,24]}),
+  {say:'Make him set off later. Keep pressing +',at:el('more'),can:k=>k==='more',ok:()=>!scan.ticks.length,done(){S.clock=PLAN[1].go}},
+  talk('The red mark is gone. Nobody will see him.',faceEl(1)),
+  {say:'Send him.',show:'when leave send',at:el('send'),can:k=>k==='send',ok:()=>S.stage==='go'},
+  {say:'Now watch him slip past.',quiet:true,ok:()=>S.done}]},
+ {name:'The right weapon',men:[3],off:[2,3,4,5,6],show:'when',begin(){put(3,{w:'pistol',pts:[{x:-3.6,z:-83.2}],tr:'lunch'});changed(3);S.sel=3;select(3);S.clock=LUNCH();V.pan={x:-3,z:-92,t:S.t}},steps:[
+  talk('88 will shoot at lunch, from here.',at3(()=>({...postOf(3),y:.8}))),
+  talk('But a pistol can’t reach. The dashed ring is his range.',el('say')),
+  {say:'Tap his weapon until he has the rifle.',show:'when wep',at:el('wep'),can:k=>k==='wep',ok:()=>PLAN[3].w==='rifle'},
+  talk('A long gun reaches far, but guards notice it sooner.',el('say')),
+  talk('“With others” means: wait until somebody else shoots.',chipEl('first')),
+  {say:'Send him.',show:'when wep send',at:el('send'),can:k=>k==='send',ok:()=>S.stage==='go'},
+  {say:'Now watch.',quiet:true,ok:()=>S.done}]},
+ {name:'The three drugs',men:[0,1],off:[0,1,2,3,4,5,6],show:'',begin(){put(0,{w:'pistol',pts:[{x:-2.4,z:-92}],tr:'lunch'});midway(LUNCH()-1.2)},steps:[
+  {say:'Once they’re sent, you can’t steer them. You can drug them.',next:true,freeze:true},
+  {say:'',quiet:true,ok:()=>P[0].fired},
+  doseStep('gold','He’s too far away. Tap gold: he shoots much further.'),
+  {say:'',quiet:true,ok:()=>S.done&&S.t-S.doneT>1.2,done(){again4(()=>{put(0,{w:'pistol',pts:[{x:-.5,z:-91}],tr:'lunch'});midway(LUNCH()-.4);S.boss.hp=S.boss.max=36})}},
+  {say:'',quiet:true,ok:()=>S.t-S.start>1.7,enter(){alarm('shot')}},
+  doseStep('red','He’s running! Tap red: your man moves twice as fast.'),
+  {say:'',quiet:true,ok:()=>S.done&&S.t-S.doneT>1.2,done(){again4(()=>{put(0,{w:'pistol',pts:[{x:-1.2,z:-80.3}],tr:'lunch'});put(1,{w:'minigun',pts:[{x:3.4,z:-81.9}],tr:'first'});midway(LUNCH());S.guard=true},[4,5,6])}},
+  {say:'',quiet:true,ok:()=>S.t-S.start>2.6,enter(){alarm('shot');for(const p of P)if(p.team===0)p.order=null;const b=S.boss;b.dead=b.rest=b.gone=true;b.x=0;b.z=-97}},
+  doseStep('blue','Guns everywhere! Tap blue: they take cover and fight for themselves.'),
+  {say:'Watch them. You gave no orders.',quiet:true,ok:()=>S.t-S.doseT>7.5||!foes().some(q=>!q.boss),done(){S.done=true;S.doneT=S.t-9}}]}]
+let L2={x:2.2,z:-100.2,tr:'lunch',go:6}
+function again4(f,off=[0,1,2,3,4,5,6]){const t=TRN;OFF=new Set(off);TRN=null;blank();reset();TRN=t;f();t.i=t.i}
+function train(n){SURE=true;OFF=new Set(TRAIN[n].off);blank();TRN=null;$('menu').classList.remove('on');$('end').classList.remove('on');reset();V.intro=min(V.intro,.999);hint('');TRN={n,i:-1};document.body.classList.add('train');faces();TRAIN[n].begin();S.scrub=false;stepOn()}
+function job(){SURE=false;OFF=new Set();TRN=null;blank();$('menu').classList.remove('on');$('end').classList.remove('on');coach();reset();S.tip=learned?9:1;tip()}
+const cur=()=>TRN&&TRAIN[TRN.n].steps[TRN.i]
+function stepOn(){const T=TRN;cur()?.done?.();if(TRN!==T)return;T.i++;const s=cur();if(!s)return finish();T.t=S.t;T.real=performance.now();const w=(s.show??T.show??TRAIN[T.n].show);T.show=w;document.body.dataset.ui=w;s.enter?.();S.freeze=!!s.freeze;if(!s.quiet)sound.play('tap');coach()}
+function coach(){const s=cur(),c=$('coach');c.classList.toggle('on',!!(s&&s.say));document.body.classList.toggle('train',!!TRN);if(!TRN){delete document.body.dataset.ui;$('lamp').style.opacity=0;return}$('csay').textContent=s?.say||'';$('cnext').style.display=s?.next?'':'none';$('cno').textContent=`Training ${TRN.n+1} of ${TRAIN.length}`}
+// is this touch the one we are asking for? Anything else gives a nudge
+function can(k,a){if(!TRN)return true;const s=cur();if(s?.can?.(k,a))return true;if(!['pan','ground'].includes(k)||s?.can){$('lamp').animate?.([{scale:1.5},{scale:1}],{duration:260});sound.play('no')}return false}
+function lamp(rdt){const s=cur(),l=$('lamp');if(!TRN||!s||!s.at){l.style.opacity=0;return}if(s.ok&&s.ok()&&!S.scrub||s.ok&&s.ok()&&s.hand){stepOn();return}const r=s.at();if(!r){l.style.opacity=0;return}const h=s.hand?sin(performance.now()/260)*0:0;l.style.opacity=1;l.style.left=r[0]-r[3]+h+'px';l.style.top=r[1]-r[4]+'px';l.style.width=r[3]*2+'px';l.style.height=r[4]*2+'px';l.classList.toggle('slide',!!s.hand);l.classList.toggle('tap',!s.next&&!s.hand)}
+function follow(rdt){const s=cur();if(!TRN)return;if(s&&!s.at&&s.ok&&s.ok()){stepOn();return}lamp(rdt);if(S.over&&!S.card){S.card=true;finish(true)}}
+function finish(bad){const n=TRN.n;S.freeze=false;S.card=true;TRN=null;coach();document.body.classList.add('over');if(!bad)try{const d=new Set(JSON.parse(localStorage.bf_train||'[]'));d.add(n);localStorage.bf_train=JSON.stringify([...d])}catch(e){}
+ $('eh').textContent=bad?'Not quite.':n===3?'You’re ready.':'Good.';$('es').innerHTML=bad?'':`<dt class="sum">${['You watched him, hid a man and picked the moment.','You kept a man out of the red by timing it.','You matched the weapon to the distance.','Gold: range. Red: speed. Blue: they think for themselves.'][n]}</dt><dd></dd>`
+ $('again').textContent=bad?'Try again':n<3?'Next: '+TRAIN[n+1].name.toLowerCase():'Do the real job';$('again').onclick=()=>bad?train(n):n<3?train(n+1):job();$('tomenu').style.display='';$('end').classList.add('on')}
+function menu(){TRN=null;S.freeze=false;S.card=true;S.play=false;coach();hint('');$('end').classList.remove('on');$('title').classList.remove('on');let d=[];try{d=JSON.parse(localStorage.bf_train||'[]')}catch(e){}const nx=[0,1,2,3].find(i=>!d.includes(i));$('list').innerHTML='';[...TRAIN.map(t=>t.name),'The real job'].forEach((t,i)=>{const b=document.createElement('button');b.innerHTML=`<b>${i<4?(d.includes(i)?'✓':i+1):'★'}</b><span>${t}</span>`;b.className=(i===(nx??4)?'nx ':'')+(i<4&&d.includes(i)?'did':'');b.onclick=()=>{sound.start();sound.play('tap');i<4?train(i):job()};$('list').append(b)});document.body.className='';$('menu').classList.add('on')}
+$('cnext').onclick=()=>{if(cur()?.next)stepOn()};$('bmenu').onclick=menu;$('tomenu').onclick=menu
 // ---------- rings, lines, glows
 function draw(dt){
  marks.begin(S.t);ghosts.begin();guns.begin();const pv=S.preview
@@ -342,7 +409,7 @@ function sim(dt){
 let last=0,acc=0,fr=0,ft=0,_=0;const perf=Q.has('perf');if(perf)$('perf').style.display='block'
 function tick(rdt){// one picture
  if(V.intro>0&&S.stage)V.intro=max(0,V.intro-rdt/1.7)
- let k=1;if(S.slow>0){S.slow-=rdt;k=S.deep?.22:.35;if(S.slow<=0)S.deep=false}if(S.preview)k=.12;let dt=rdt*k*(S.ff&&S.stage==='go'&&S.alarm===undefined&&!S.preview?3:1);const n=max(1,Math.ceil(dt/.034));S.k=k;for(let i=0;i<n;i++)sim(dt/n);camera(dt,rdt);draw(dt)
+ let k=1;if(S.slow>0){S.slow-=rdt;k=S.deep?.22:.35;if(S.slow<=0)S.deep=false}if(S.preview)k=.12;if(S.freeze)k=.0001;follow(rdt);let dt=rdt*k*(S.ff&&S.stage==='go'&&S.alarm===undefined&&!S.preview?3:1);const n=max(1,Math.ceil(dt/.034));S.k=k;for(let i=0;i<n;i++)sim(dt/n);camera(dt,rdt);draw(dt)
  fl=max(0,fl-rdt*2.4);$('flash').style.opacity=fl;S.hurt=max(0,S.hurt-rdt*1.4);$('hurt').style.opacity=S.hurt*.6;sound.heat(S.heat);ui(rdt)
  R.info.reset();R.render(scene,cam)}
 function ui(rdt){if(S.stage==='plan'){$('thumb').style.left=S.clock/DAY.end*100+'%';$('now').textContent=clock(S.clock);$('play').classList.toggle('on',S.play)}else if(S.stage==='go')$('ck').textContent=clock(S.clock);for(const c of ['red','gold','blue']){const A=chosen(),b=$(c);let u=0,w=false;for(const p of A){u=max(u,p.d[c]>0?p.d[c]/p.dur[c]:0);w=w||p.crash>0}b.style.setProperty('--u',u);b.classList.toggle('weak',w&&u===0)}for(const p of P)if(p.face)p.face.lastChild.style.width=p.hp/p.max*100+'%'}
@@ -357,18 +424,18 @@ function size(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect
 const v3=new T.Vector3(),ray=new T.Raycaster(),scr=(x,y,z)=>{v3.set(x,y,z).project(cam);return [(v3.x+1)/2*innerWidth,(1-v3.y)/2*innerHeight]}
 function tapAt(px,py){if(S.card||!S.stage)return;if(S.stage==='plan')planTap(px,py)}
 const pt=new Map();let g0=null
-CV.addEventListener('pointerdown',e=>{if(S.stage==='plan'&&S.sel>=0&&!pt.size){const q=P.find(p=>p.team===0&&p.no===S.sel),e0=postOf(S.sel);for(const [X,Z] of [[e0.x,e0.z],[q.x,q.z]]){const a=scr(X,.6,Z);if(hyp(a[0]-e.clientX,a[1]-e.clientY)<40){S.draw=[startOf(S.sel)];if(PLAN[S.sel].pts.length&&X===e0.x)S.draw=[...PLAN[S.sel].pts];break}}}CV.setPointerCapture?.(e.pointerId);pt.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,t:performance.now()});if(pt.size===2){const [a,b]=[...pt.values()];g0={d:hyp(a.x-b.x,a.y-b.y),a:atan2(a.y-b.y,a.x-b.x),z:V.zoom,done:false};a.no=b.no=true}})
-CV.addEventListener('pointermove',e=>{const p=pt.get(e.pointerId);if(!p)return;{const mv=hyp(e.clientX-p.x0,e.clientY-p.y0)>12;if(pt.size===1&&S.stage&&mv){const a=groundAt(p.x,p.y),b=groundAt(e.clientX,e.clientY);if(S.draw){p.dr=true;const l=S.draw[S.draw.length-1];if(dist(l,b)>.7)S.draw.push(b)}else{if(!V.pan)V.pan={x:V.x,z:V.z};V.pan.x=clamp(V.pan.x+a.x-b.x,-14,14);V.pan.z=clamp(V.pan.z+a.z-b.z,-182,-70);V.pan.t=S.t;V.x=V.pan.x;V.z=V.pan.z;S.play=false}}}p.x=e.clientX;p.y=e.clientY;if(pt.size===2&&g0){const [a,b]=[...pt.values()];V.zoom=clamp(g0.z*g0.d/max(20,hyp(a.x-b.x,a.y-b.y)),.7,1.7);const t=angTo(g0.a,atan2(a.y-b.y,a.x-b.x));if(!g0.done&&abs(t)>.5){V.azT+=t>0?-PI/2:PI/2;g0.done=true}}})
+CV.addEventListener('pointerdown',e=>{if(S.stage==='plan'&&S.sel>=0&&!pt.size&&!TRN){const q=P.find(p=>p.team===0&&p.no===S.sel),e0=postOf(S.sel);for(const [X,Z] of [[e0.x,e0.z],[q.x,q.z]]){const a=scr(X,.6,Z);if(hyp(a[0]-e.clientX,a[1]-e.clientY)<40){S.draw=[startOf(S.sel)];if(PLAN[S.sel].pts.length&&X===e0.x)S.draw=[...PLAN[S.sel].pts];break}}}CV.setPointerCapture?.(e.pointerId);pt.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,t:performance.now()});if(pt.size===2){const [a,b]=[...pt.values()];g0={d:hyp(a.x-b.x,a.y-b.y),a:atan2(a.y-b.y,a.x-b.x),z:V.zoom,done:false};a.no=b.no=true}})
+CV.addEventListener('pointermove',e=>{const p=pt.get(e.pointerId);if(!p)return;{const mv=hyp(e.clientX-p.x0,e.clientY-p.y0)>12;if(pt.size===1&&S.stage&&mv&&!TRN){const a=groundAt(p.x,p.y),b=groundAt(e.clientX,e.clientY);if(S.draw){p.dr=true;const l=S.draw[S.draw.length-1];if(dist(l,b)>.7)S.draw.push(b)}else{if(!V.pan)V.pan={x:V.x,z:V.z};V.pan.x=clamp(V.pan.x+a.x-b.x,-14,14);V.pan.z=clamp(V.pan.z+a.z-b.z,-182,-70);V.pan.t=S.t;V.x=V.pan.x;V.z=V.pan.z;S.play=false}}}p.x=e.clientX;p.y=e.clientY;if(pt.size===2&&g0){const [a,b]=[...pt.values()];V.zoom=clamp(g0.z*g0.d/max(20,hyp(a.x-b.x,a.y-b.y)),.7,1.7);const t=angTo(g0.a,atan2(a.y-b.y,a.x-b.x));if(!g0.done&&abs(t)>.5){V.azT+=t>0?-PI/2:PI/2;g0.done=true}}})
 const lift=e=>{const p=pt.get(e.pointerId);pt.delete(e.pointerId);if(S.draw){const L=S.draw;S.draw=null;if(p&&p.dr&&e.type==='pointerup'){drawEnd(L);return}}if(pt.size<2)g0=null;if(e.type==='pointerup'&&p&&!p.no&&hyp(p.x-p.x0,p.y-p.y0)<16&&performance.now()-p.t<600)tapAt(e.clientX,e.clientY)};CV.addEventListener('pointerup',lift);CV.addEventListener('pointercancel',lift)
 CV.addEventListener('wheel',e=>{V.zoom=clamp(V.zoom*(1+Math.sign(e.deltaY)*.08),.7,1.7)},{passive:true});addEventListener('contextmenu',e=>e.preventDefault());addEventListener('gesturestart',e=>e.preventDefault())
 // a tap takes a dose; a hold shows what it would do, and lets go without taking it
-const holdOn=c=>{const b=$(c);if(S.stage!=='go'||!b.classList.contains('show')||S.card)return;b.classList.add('down');b.t=performance.now();b.h=setTimeout(()=>{S.preview=c;S.used[c]||b.classList.add('pulse')},260)},holdOff=(c,ok)=>{const b=$(c);if(!b.classList.contains('down'))return;b.classList.remove('down');clearTimeout(b.h);const was=S.preview===c;S.preview=null;if(ok&&!was)take(c)}
+const holdOn=c=>{const b=$(c);if(S.stage!=='go'||!can('dose',c)||!b.classList.contains('show')||S.card)return;b.classList.add('down');b.t=performance.now();b.h=setTimeout(()=>{S.preview=TRN?null:c;S.used[c]||b.classList.add('pulse')},260)},holdOff=(c,ok)=>{const b=$(c);if(!b.classList.contains('down'))return;b.classList.remove('down');clearTimeout(b.h);const was=S.preview===c;S.preview=null;if(ok&&!was)take(c)}
 for(const c of ['red','gold','blue']){const b=$(c);b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();b.setPointerCapture?.(e.pointerId);holdOn(c)});b.addEventListener('pointerup',()=>holdOff(c,true));b.addEventListener('pointercancel',()=>holdOff(c,false))}
-const KEY={z:'red',x:'gold',c:'blue'};addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(e.repeat)return;if(k==='enter'||k===' '){if($('title').classList.contains('on'))begin();else if($('end').classList.contains('on'))$('again').click();else if(S.stage==='plan')$(k===' '?'play':'send').click();return}if(KEY[k])holdOn(KEY[k]);if(k>='1'&&k<='4'&&agents().length>1)select(+k-1);if(k==='5')select(-1);if(k==='q')V.azT-=PI/2;if(k==='e')V.azT+=PI/2;if(k==='+'||k==='=')V.zoom=clamp(V.zoom*.9,.7,1.7);if(k==='-')V.zoom=clamp(V.zoom*1.1,.7,1.7)});addEventListener('keyup',e=>{const k=KEY[e.key.toLowerCase()];if(k)holdOff(k,true)})
+const KEY={z:'red',x:'gold',c:'blue'};addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(e.repeat||TRN&&!KEY[k])return;if(k==='enter'||k===' '){if($('title').classList.contains('on'))begin();else if($('end').classList.contains('on'))$('again').click();else if($('menu').classList.contains('on'))$('list').querySelector('.nx').click();else if(S.stage==='plan')$(k===' '?'play':'send').click();return}if(KEY[k])holdOn(KEY[k]);if(k>='1'&&k<='4'&&agents().length>1)select(+k-1);if(k==='5')select(-1);if(k==='q')V.azT-=PI/2;if(k==='e')V.azT+=PI/2;if(k==='+'||k==='=')V.zoom=clamp(V.zoom*.9,.7,1.7);if(k==='-')V.zoom=clamp(V.zoom*1.1,.7,1.7)});addEventListener('keyup',e=>{const k=KEY[e.key.toLowerCase()];if(k)holdOff(k,true)})
 $('bsound').onclick=()=>{sound.mute(sound.on);$('bsound').classList.toggle('off',!sound.on)};$('bblood').onclick=()=>{bloodOn=!bloodOn;blood.on=bloodOn;blood.mesh.visible=bloodOn;$('bblood').classList.toggle('off',!bloodOn);try{localStorage.bf_blood=bloodOn?'1':'0'}catch(e){}}
 blood.mesh.visible=bloodOn;$('bblood').classList.toggle('off',!bloodOn);document.addEventListener('visibilitychange',()=>sound.pause(document.hidden))
-function begin(){$('title').classList.remove('on');sound.start();S.stage='plan';document.body.className='plan';planUI();place(1);tip()}
+function begin(){$('title').classList.remove('on');sound.start();menu()}
 $('begin').onclick=begin
 size();loadPeople(window.MAN).then(()=>{reset();if(Q.has('plan'))V.intro=0,V.z=-118;else{S.stage='';hint('');document.body.className='';$('title').classList.add('on');const p=P[0];p.x=0;p.z=0;p.yaw=PI;p.crouch=0}
  R.compile(scene,cam);tick(.016);$('wait').remove();requestAnimationFrame(frame);window.__ready=1}).catch(e=>{setTimeout(()=>{throw e})})
-if(Q.has('dev'))window.BF={get S(){return S},get P(){return P},get city(){return city},get peds(){return peds},get DAY(){return DAY},get scan(){return scan},PLAN,V,R,cam,tick,scr,agents,foes,take,reset,launch,changed,rescan,select,himAt,guardAt,manAt,spots,reseed}
+if(Q.has('dev'))window.BF={get S(){return S},get P(){return P},get city(){return city},get peds(){return peds},get DAY(){return DAY},get scan(){return scan},PLAN,V,R,cam,tick,scr,agents,foes,take,reset,launch,changed,rescan,select,himAt,guardAt,manAt,spots,reseed,train,job,menu,get TRN(){return TRN},cur,postOf,setOff:a=>{OFF=new Set(a);SURE=true},DAYs:()=>DAY}
