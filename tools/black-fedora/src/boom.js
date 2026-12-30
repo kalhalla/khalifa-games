@@ -15,7 +15,7 @@ import * as T from 'three'
 const {sin,cos,min,max,abs,exp,sqrt,PI,floor,hypot}=Math
 const GRAV=9,STRIDE=16,sat=x=>min(1,max(0,x)),hash=v=>{const q=sin(v*127.1+311.7)*43758.5453;return q-floor(q)},mix=(a,b,u)=>a+(b-a)*u
 // colours, as they appear on the screen
-const SOOT=0x3b313d,SOOT2=0x4d4046,SOOT3=0x66534f,TAN=0xcbb5ae,TAN2=0xd8c5bb,EARTH=0xbfa8a4,EARTH2=0x9a8488,CREAM=0xdccfc2,GREY=0x8f8078
+const SOOT=0x3a303c,SOOT2=0x4b3f48,SOOT3=0x66565a,TAN=0xb39f9c,TAN2=0xc2aea6,EARTH=0xa8918c,EARTH2=0x857078,CREAM=0xc4b4ae,GREY=0x8f8078
 const wind='const vec3 wind=vec3(.95,0.,-.42);'
 const WX=.95,WZ=-.42
 
@@ -54,10 +54,10 @@ function puffTexture(){
 }
 const unpack='vec3 rgb(float c){return vec3(floor(c/65536.),floor(mod(c,65536.)/256.),mod(c,256.))/255.;}'
 // where a lobe is and how big. B travel, life   C first and last radius, rise a second, how quickly it gets there   D colour, seconds of fire, seed, light from below (or how solid, for a smoke screen)
-const lobeHead=`attribute vec4 iA,iB,iC,iD;uniform float clock;${wind}
+const lobeHead=`attribute vec4 iA,iB,iC,iD;uniform float clock;uniform vec4 clear_;${wind}
  vec4 lobe(){float a=clock-iA.w;if(a<0.||a>=iB.w)return vec4(0.,-900.,0.,0.);
  float e=1.-exp(-iC.w*a),u=a/iB.w,s=1.-.62*smoothstep(.5,1.,u);
- return vec4(iA.xyz+iB.xyz*e+(vec3(0.,1.,0.)+wind*.5)*iC.z*a,(mix(iC.x,iC.y,e)*(1.+.25*u))*sqrt(max(0.,s))*min(1.,.35+a*14.));}`
+ vec3 P=iA.xyz+iB.xyz*e+(vec3(0.,1.,0.)+wind*.5)*iC.z*a;float R=(mix(iC.x,iC.y,e)*(1.+.25*u))*sqrt(max(0.,s))*min(1.,.35+a*14.);if(clear_.w>0.){vec3 d=normalize(cameraPosition-clear_.xyz),o=P-clear_.xyz;float t=dot(o,d);if(t>-1.2)R*=mix(1.,smoothstep(.9,2.9,length(o-d*t)-R*.35),clear_.w);}return vec4(P,R);}`
 const lobeVert=`${lobeHead}${unpack}
  varying vec2 q;varying vec3 base,wp;varying vec4 k;varying vec2 off;varying float dist,near;
  void main(){
@@ -74,21 +74,20 @@ const lobeFrag=`
  uniform sampler2D puff;uniform vec3 sunV,upV;uniform vec2 haze;
  varying vec2 q;varying vec3 base,wp;varying vec4 k;varying vec2 off;varying float dist,near;
  void main(){
- float r2=dot(q,q),r=sqrt(r2);
+ vec3 base_;float r2=dot(q,q),r=sqrt(r2);
  vec4 h=texture2D(puff,q*(.27+.07*r2)*(.8+.5*k.w)+off);
  // scalloped edge, more broken with age
  if(r>.68+.44*h.b-.1*k.z||h.b+.35*(1.-r)<smoothstep(.62,1.,k.z)*1.05)discard;
  vec2 b=h.rg*2.-1.;
  // finer lumps when it is big on the screen
- if(near>.01){vec4 g=texture2D(puff,q*(.72+.2*r2)+off*1.9+.37);b=b*(1.-.25*near)+(g.rg*2.-1.)*.55*near;h.b+=(g.b-.6)*.38*near;}
+ if(near>.01){vec4 g=texture2D(puff,q*(.72+.2*r2)+off*1.9+.37);b=b*(1.-.25*near)+(g.rg*2.-1.)*.22*near;h.b+=(g.b-.6)*.20*near;}
  float z=sqrt(max(0.,1.-r2));
- vec3 n=normalize(vec3(q*1.1+b*.8,z+.15));
+ vec3 n=normalize(vec3(q*1.1+b*.34,z+.15));
  float l=dot(n,sunV)*.8+(h.b-.55)*.55;
- float mid=smoothstep(-.02,.05,l),hi=smoothstep(.46,.53,l);
- vec3 c=base*mix(vec3(.66,.58,.72),vec3(1.),mid);
- c*=mix(.89,1.,smoothstep(.21,.25,l));
- c=mix(c,base*1.1+vec3(.095,.065,.035),hi);
- c*=.86+.14*smoothstep(.30,.36,h.b);
+ float sh=smoothstep(-.55,.85,l+(h.b-.5)*.5);base_=mix(min(base,vec3(.80,.72,.68)),vec3(.60,.50,.55),.25+.55*smoothstep(.05,.7,k.z));
+ vec3 c=base_*mix(vec3(.50,.44,.66),vec3(1.10,1.0,.90),sh);
+ c+=vec3(.10,.055,.02)*smoothstep(.55,1.05,l)*(.4+base_);
+ c*=.90+.13*h.b;c=mix(c,c*vec3(.86,.84,1.02),smoothstep(.55,1.,r));
  #ifdef SOFT
  gl_FragColor=vec4(c,k.y);
  #else
@@ -99,11 +98,11 @@ const lobeFrag=`
  if(k.x>0.){
  float t=k.x*1.5-.62*h.b+.24*z-.08;
  vec3 f=vec3(.52,.13,.10);
- f=mix(f,vec3(.86,.21,.07),smoothstep(.20,.23,t));
- f=mix(f,vec3(1.,.49,.10),smoothstep(.38,.41,t));
- f=mix(f,vec3(1.,.76,.24),smoothstep(.62,.65,t));
- f=mix(f,vec3(1.,.95,.70),smoothstep(.98,1.01,t));
- c=mix(c,f,smoothstep(.08,.10,t));}
+ f=mix(f,vec3(.86,.21,.07),smoothstep(.12,.30,t));
+ f=mix(f,vec3(1.,.49,.10),smoothstep(.30,.50,t));
+ f=mix(f,vec3(1.,.76,.24),smoothstep(.52,.76,t));
+ f=mix(f,vec3(1.,.95,.70),smoothstep(.86,1.10,t));
+ c=mix(c,f,smoothstep(.02,.16,t));}
  float hz=(1.-exp(-max(0.,dist-haze.x)*haze.y))*.66;
  c=mix(c,vec3(.99,.80,.72),hz);
  gl_FragColor=vec4(c,1.);
@@ -209,7 +208,7 @@ const shatBody=`{
  pos=c+o;nor=n;mm=mat4(1.);}`
 
 export function createBoom(world,groundAt,paper,F3){
- const clock={value:0},puff={value:puffTexture()},sun=paper.sun,sunV={value:new T.Vector3()},upV={value:new T.Vector3(0,1,0)},haze=paper.env.haze
+ const clock={value:0},clear_={value:new T.Vector4()},puff={value:puffTexture()},sun=paper.sun,sunV={value:new T.Vector3()},upV={value:new T.Vector3(0,1,0)},haze=paper.env.haze
  let now=0,D=150,LX=0,LZ=0,full=false,wrecks=0,crowd=0;const back=new T.Vector3(0,.8,.6)
  const add=(mesh,name,order=0)=>{mesh.name=name;mesh.frustumCulled=false;mesh.renderOrder=order;world.add(mesh);return mesh}
  const igeo=(pos,idx)=>{const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));if(idx)g.setIndex(idx);g.instanceCount=0;return g}
@@ -220,9 +219,9 @@ export function createBoom(world,groundAt,paper,F3){
   for(let i=0;i<14;i++){const j=(i+1)%14,a=8+i,b=8+j,c=22+i,d=22+j;ix.push(a,c,b,b,c,d)}return igeo(p,ix)}
  const keep={transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}
  // --- lobes, and their shadows: one flat disc each, turned to the sun
- const lobes=new Pool(720),gl=lobes.bind(dome()),gls=lobes.bind(quad()),lu={clock,puff,sunV,upV,haze}
+ const lobes=new Pool(720),gl=lobes.bind(dome()),gls=lobes.bind(quad()),lu={clock,clear_,puff,sunV,upV,haze}
  add(new T.Mesh(gl,new T.ShaderMaterial({uniforms:lu,vertexShader:lobeVert,fragmentShader:lobeFrag})),'Lobes')
- const sm=new T.ShaderMaterial({uniforms:{clock},vertexShader:`${lobeHead}varying vec2 q;void main(){vec4 c=lobe();q=position.xy;vec4 v=viewMatrix*vec4(c.xyz,1.);v.xy+=q*c.w;gl_Position=projectionMatrix*v;}`,fragmentShader:'#include <packing>\nvarying vec2 q;void main(){if(dot(q,q)>.8)discard;gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
+ const sm=new T.ShaderMaterial({uniforms:{clock,clear_},vertexShader:`${lobeHead}varying vec2 q;void main(){vec4 c=lobe();q=position.xy;vec4 v=viewMatrix*vec4(c.xyz,1.);v.xy+=q*c.w;gl_Position=projectionMatrix*v;}`,fragmentShader:'#include <packing>\nvarying vec2 q;void main(){if(dot(q,q)>.8)discard;gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}'})
  const shades=add(new T.Mesh(gls,new T.MeshBasicMaterial({colorWrite:false,depthWrite:false})),'Lobe_shadows');shades.castShadow=true;shades.customDepthMaterial=sm
  // smoke screens: the same lobes, half see-through, nearest first so that only the front one of a heap shows
  const veil=new Pool(260),gv=veil.bind(dome())
@@ -281,11 +280,11 @@ export function createBoom(world,groundAt,paper,F3){
   hit(t,x,y,z,k){const n=D<130?3:2;for(let i=0;i<n;i++){const a=R()*6.283;streak(t,x,y+.4,z,cos(a)*5,RR(3,8),sin(a)*5,.26,.09,1.1)}if(D<210)lobe(t,x,y+.1,z,0,.5,0,RR(.45,.7),.12,.34+.3*min(1,k),.5,6,R()<.5?TAN:TAN2)},
   shell(t,x,y,z,k){
    const g=groundAt(x,z),q=sqrt(k);star(t,x,g+.8*k,z,2.6*k,.12);flat(t,x,g+.1,z,8.5*k,.4,0xff9040,.6,1);flat(t,x,g+.08,z,6*k,.6,0xecc79c,.7,2)
-   fireball(t,x,g+.5*k,z,4,1.15*k,1,.42)
+   fireball(t,x,g+.6*k,z,6,1.35*k,1.0,.80)
    // the fountain: earth thrown straight up, hanging, falling back
    for(let i=0;i<6;i++){const a=R()*6.283,u=i/6;lobe(t+u*.09,x,g+.2,z,cos(a)*(1.5-u)*k,(1.2+3.9*u)*k,sin(a)*(1.5-u)*k,RR(1.1,1.7),.35*k,(1.25-.55*u)*k,.1,3.4,i%2?EARTH:EARTH2)}
    for(let i=0;i<7;i++){const a=R()*6.283,v=RR(1.5,4.5)*q;chip(t,x,g+.4,z,cos(a)*v,RR(6,12.5)*q,sin(a)*v,RR(4,6),RR(.2,.55)*k,RR(.15,.35)*k,RR(.2,.5)*k,g,i%3?0x7a4c36:0x5a3a34)}
-   sparks(t,x,g+.4,z,7,13*q,.42,.1*k,1.7*k,.6);skirt(t,x,z,7,.5*k,3.4*k,.85*k,1.2);quake(t,x,z,.22*k)},
+   sparks(t,x,g+.4,z,9,14*q,.42,.1*k,1.7*k,.6);skirt(t,x,z,5,.5*k,3.8*k,.7*k,.9);quake(t,x,z,.22*k)},
   marine(t,x,y,z,k,e){
    const g=groundAt(x,z),d=e.dir;for(let i=0;i<4;i++){const a=R()*6.283;lobe(t,x,g+.4,z,cos(a)*1.1+(d?d.x:0),RR(.2,1.2),sin(a)*1.1+(d?d.z:0),RR(.7,1.1),.25,RR(.5,.8),.4,4,i%2?TAN:TAN2)}
    for(let i=0;i<4;i++)chip(t,x,y,z,RR(-3,3)+(d?d.x*3:0),RR(4,8),RR(-3,3)+(d?d.z*3:0),RR(4,6),RR(.2,.42),RR(.12,.2),RR(.18,.4),g,[0xd8d2c8,0x4a4650,0xd0702c,0x8c8890][i])
@@ -348,13 +347,13 @@ export function createBoom(world,groundAt,paper,F3){
   for(let j=0;j<n;j++){const f=now/P+j/n+hash(id*1.7+j)*.07,u=floor(f),h=hash(u*3.7+j*11.3+id),h2=hash(h*91.7+j);if((f-u)*P>age)continue
    lobes.now(x+(h-.5)*k*wide,y+.5*k,z+(h2-.5)*k*wide,now-(f-u)*P,(h2-.5)*3.2*k*wide,(1.2+1.2*h)*kk,(hash(h2*37)-.5)*3.2*k*wide,P,.66*kk,(1.2+1.2*h*h2+.6*h)*kk,(2.4+.7*h2)*kk,.7,burn>.3?(h<.6?SOOT:SOOT2):h<.5?SOOT3:GREY,0,burn)}
   if(burn<=.02)return
-  const m=near&&crowd<16?4:D<210&&crowd<30?3:2,kb=k*(.45+.55*burn);for(let j=0;j<m;j++){const Q=.85,f=now/Q+j/m+id*.13,u=floor(f),h=hash(u*5.1+j*7.7+id),h2=hash(h*57.3+j);
-   lobes.now(x+(h-.5)*1.9*k,y+.15*k,z+(h2-.5)*1.9*k,now-(f-u)*Q,0,.7*kb,0,Q,(.6+.35*h2)*kb,.8*kb,2.6*kb,3,SOOT2,1.5,1)}
+  const m=near&&crowd<16?13:D<210&&crowd<30?6:3,kb=k*(.5+.5*burn);for(let j=0;j<m;j++){const Q=.52+.25*hash(j*3.1+id),f=now/Q+hash(j*9.7+id),u=floor(f),h=hash(u*5.1+j*7.7+id),h2=hash(h*57.3+j),e=1-Math.abs(h-.5)*1.3;
+   lobes.now(x+(h-.5)*2.3*k,y-.1*k,z+(h2-.5)*2.6*k,now-(f-u)*Q,(.5-h)*.7*kb,.5*kb,(.5-h2)*.7*kb,Q,(.50*e+.12)*kb,(.16*e+.05)*kb,(3.0*e+.8)*kb,4,SOOT2,Q*1.35,1)}
   if(D<210)for(let j=0;j<3;j++){const Q=1.5,f=now/Q+j/3+id*.31,u=floor(f),h=hash(u*2.3+j*3.3+id);streaks.now(x+(h-.5)*2*k,y+k,z+(hash(h*33)-.5)*2*k,now-(f-u)*Q,WX*2+(h-.5)*3,3.5+2*h,WZ*2+(hash(h*71)-.5)*3,Q,.13*k,0,0,2,0xffa83c,0,0,0)}
   flats.now(x,groundAt(x,z)+.1,z,now,6*k,6*k,0,1,0xff7a30,.36*burn*(.9+.1*sin(now*4+id)),1,0,0,0,0,0)
  }
  const seen=new Map()
- const api={
+ const api={keepClear:clear_,
   begin(t,cam,look){
    now=t;clock.value=t;if(look){D=look.d;LX=-look.y;LZ=-look.x}
    if(cam){const e=cam.matrixWorld.elements;back.set(e[8],e[9],e[10]);sunV.value.copy(sun).transformDirection(cam.matrixWorldInverse);upV.value.set(e[1],e[5],e[9])}
