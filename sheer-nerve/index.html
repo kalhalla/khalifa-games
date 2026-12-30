@@ -108,11 +108,13 @@ const DEG = Math.PI/180;
 const DEF = { G:9.8, H:40, P:16, B:10, T:100, L:26, M:70, A:20, C:35, N:1, R:100, W:0, Q:0 };                 // W: 0 throttle on the left, 1 on the right
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem('sn-set') || '{}') }; } catch (e) {}
+{ const q = location.hash.match(/p([2-9])/); if (q) S.N = +q[1]; else if (!/dev/.test(location.hash)) S.N = 1; }      // #p2 starts on planet 2, for testing
 
 /* ---------- feel constants ---------- */
 const CRUISE = 14, POP = 4, NOMINAL = 17;        // m/s
 const FLIP = 235*DEG, LEVEL = 65*DEG;              // rad/s
 const CLEAN = 17*DEG, WRECK = 58*DEG;              // how far off the slope you may land
+const SLAM = 9.5;                                   // m/s straight into the ground that breaks you, from planet 2
 const TRAIL = 4.5, EDGE = 9.5;                       // half width of trail; how far out ends the ride
 
 /* ---------- the track: generated from a seed, one planet at a time ---------- */
@@ -123,7 +125,7 @@ const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let q = Math.imul(
 function buildTrack(seed, planet) {
   const rnd = mulberry(seed*31 + planet*7919), R = (a, b) => a+(b-a)*rnd(), pick = a => a[rnd()*a.length|0];
   segs = []; SP = Math.min(1.45, 1+.11*(planet-1));
-  K = { seed, planet, gaps:[], drops:[], lips:[], twists:[], zones:[], end:1e9, endY:0, cave:1e9, plan:[], v0:planet > 1 ? 20*SP : 14 };
+  K = { seed, planet, gaps:[], drops:[], lips:[], pads:[], twists:[], zones:[], end:1e9, endY:0, cave:1e9, plan:[], v0:planet > 1 ? 20*SP : 14 };
   const heads = []; let s = 0, y = 0, m = 0, v = K.v0, side = rnd() < .5 ? -1 : 1;
   const to = (ds, dy, m1, air) => { const a = s; segs.push({ a:s, b:s+ds, y0:y, y1:y+dy, m0:m, m1 }); s += ds; y += dy; m = m1; K.endY = y;
     if (!air) for (let q = a; q < s; q += 2) { const th = slopeAt(Math.min(q, s-.4)); v = clamp(v + accel(v, th, true, 0)*2/v, 6, 42); } };   // speed a tucked rider would have here
@@ -142,11 +144,30 @@ function buildTrack(seed, planet) {
     const q = rnd() < .5, up = R(9,24), dn = -R(20,42);
     const z = { bench:{ w:4.5, E:9.5, L:q?up:dn, R:q?dn:up }, open:{ w:4.5, E:9.5, L:-R(10,24), R:-R(10,24) },
       ridge:{ w:ridgeW, E:ridgeW+.7, L:-R(32,52), R:-R(32,52) }, prow:{ w:ridgeW+.9, E:ridgeW+1.8, L:-R(34,50), R:-R(34,50) },
-      slot:{ w:3.6, E:4.6, L:R(15,24), R:R(15,24) }, chute:{ w:3.4, E:5.2, L:R(9,16), R:R(9,16) }, cave:{ w:4.5, E:9.3, L:0, R:0 } }[kind];
+      slot:{ w:3.6, E:4.6, L:R(15,24), R:R(15,24) }, chute:{ w:3.4, E:5.2, L:R(9,16), R:R(9,16) }, pad:{ w:padW, E:padW+.9, L:-R(24,40), R:-R(24,40) }, land:{ w:padW+.7, E:padW+1.7, L:-R(24,40), R:-R(24,40) }, cave:{ w:4.5, E:9.3, L:0, R:0 } }[kind];
     K.zones.push({ kind, a, b, ...z });
   };
   const ridgeW = Math.max(1.4, 2.2-.22*(planet-1))*S.R/100;
-  const lip = () => K.lips.push(s);
+  const lip = () => K.lips.push(s), padW = Math.max(1.9, 2.8-.2*(planet-1));
+  // n canyons in a row, from planet 2. Each has a narrow landing that slopes away to catch you, then runs flat into the next lip.
+  // Too slow falls short; too fast flies past the slope and slams into the flat.
+  const links = (n, far, hot) => {
+    const fly = (v, w) => { const th = Math.atan(.15), vs = v*Math.cos(th); let vy = v*Math.sin(th)+POP, x = 0, y = 0; while (x < 400 && y > -2-.4*Math.max(0, x-w)) { x += vs/120; vy -= S.G/120; y += vy/120; } return x; };
+    for (let i = 0; i < n; i++) {
+      const z0 = s, kick = planet > 2 ? (rnd() < .5 ? -1 : 1)*R(2,Math.min(6, 2+planet*.7))*DEG : 0;
+      if (i) to(v*R(1.15,1.35), 2.2, 0); else if (hot) to(v*1.6, 3, 0); else to(34, -1.6, 0);
+      to(6, .4, .15); to(8, 1.2, .15); lip(); if (!i) mark('open', z0, s);
+      v = clamp(v, 18.6*SP, 20.4*SP);                                           // always a speed the throttle can reach, from above or below
+      const slack = [.3, .23, .2, .18][Math.min(3, planet-2)], a = s, ay = y, w = fly(v*(1-slack*.75), 1e9)-3.5, x1 = fly(v, w), L = fly(v*(1+slack), w)-w+2, deep = R(34,52);
+      m = 0; to(.3, -deep, 0, 1); to(w-.6, 0, 0, 1); to(.3, deep-2, 0, 1); K.gaps.push({ a, b:s, ay }); K.pads.push({ lip:a, a:s, b:s+L, v, slam:SLAM });
+      if (kick) heads.push([a+.1*w, a+.9*w, kick], [s+L, s+L+22, 0]);           // later on the landing is not dead ahead
+      m = -.4; const b = s, th = Math.atan(.4), fall = Math.sqrt(Math.pow(v*.148+POP, 2)+2*S.G*(2+.4*(x1-w)));
+      to(L, -.4*L, -.4, 1); v = Math.min(40, v*.987*Math.cos(th)+fall*Math.sin(th)+3.6*(L-(x1-w))/v); to(7, -1.5, -.03);
+      if (i === n-1) to(far, -.05*far, -.05);
+      mark('pad', b, i === n-1 ? s-far*.5 : s+60); if (i === n-1) mark('open', s-far*.5, s);
+    }
+    K.plan.push('links'+n);
+  };
   const canyon = far => {
     const z0 = s;
     to(34, -1.6, 0); to(12, 1.1, .16); lip();
@@ -161,7 +182,7 @@ function buildTrack(seed, planet) {
     K.drops.push({ s, H, D, climb:c0, kind });
     m = -3; to(.04*D, -.38*H, -.42*H/D, 1); to(.96*D, -.62*H, -tan, 1);
     const th = Math.atan(tan), vy = Math.sqrt(2*S.G*H); v = Math.min(40, vl*Math.cos(th) + vy*Math.sin(th) + 2);
-    const L = (kind === 'bend' ? .55 : .95)*D; to(L, -tan*L*.45, -.03); mark('open', z1-3, s); K.plan.push(kind + Math.round(H));
+    const L = (kind === 'bend' ? .55 : .95)*D; to(L, -tan*L*.45, -.03); mark(planet > 1 ? 'land' : 'open', z1+.2*D, s); mark('open', z1-3, z1+.2*D); if (planet > 1) K.pads.push({ lip:at0, a:z1+.2*D, b:s, v:vl, slam:99 }); K.plan.push(kind + Math.round(H));
     return at0;
   };
   const hard = Math.min(.3, (planet-1)*.08);
@@ -180,13 +201,15 @@ function buildTrack(seed, planet) {
   if (planet > 1) pool.push(pick(['ridge', extra[1]]));
   for (let i = pool.length-1; i > 0; i--) { const j = rnd()*(i+1)|0; [pool[i], pool[j]] = [pool[j], pool[i]]; }
   pool.forEach((p, i) => {
-    if (p === 'canyon') canyon(R(40,55)); else if (p === 'ladder') ladder(); else if (p === 'ridge') ridge(3+(rnd()*2|0));
+    if (p === 'canyon') planet > 1 ? links(Math.min(4, planet), R(40,55)) : canyon(R(40,55)); else if (p === 'ladder') ladder(); else if (p === 'ridge') ridge(3+(rnd()*2|0));
     else if (p === 'slot') slot(3); else if (p === 'chute') chute(); else drop(R(3,5), R(18,27), R(24,34), pick(['slope', 'bend']));
-    if (i < pool.length-1) bends(1+(rnd()*2|0), .5+hard, -R(.05,.1));
+    if (i < pool.length-1 && planet > 2 && rnd() < Math.min(.75, .2*planet)) to(20, -1.2, -.05);        // no rest
+    else if (i < pool.length-1) bends(1+(rnd()*2|0), .5+hard, -R(.05,.1));
   });
   bends(1, .45+hard, -.06);
   const kind = pick(['steep', 'shallow', 'bend', 'slope']);
   drop(R(9,13), R(46,58)+Math.min(8, planet*2), { steep:R(42,46), shallow:R(17,22), bend:R(32,38), slope:R(35,40) }[kind], kind);
+  if (planet > 1) links(1, R(40,55), true);                                          // the big landing is the run-up to the next jump
   bends(2+(rnd()*2|0), .56+hard, -.04);
   to(24, -1.2, -.08); K.cave = s; mark('cave', s-6, s+400);                  // the cave falls through the planet
   to(26, -2.6, -.14); bends(2, .42+hard*.5, -.2, 26, 54, ''); K.twists.pop(); K.plan.pop(); to(26, -4, -.1);
@@ -311,7 +334,7 @@ function bent(mat, grid) {
       vec3 dust = uC[3]*(1.+.16*grain+.14*patchy)*(1.-.3*stone) * (1.-.13*(1.-smoothstep(.25,.75,abs(ax-.75)))) * (1.-.07*ln(s/5.,.02));
       diffuseColor.rgb = mix(diffuseColor.r > .8 ? rock : rock*diffuseColor.rgb, dust, trail);
       float lip = step(uLips.x-6.,s)*step(s,uLips.x+.05) + step(uLips.y-6.,s)*step(s,uLips.y+.05);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), lip*trail);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.), vec3(.93,.09,.03), uLips.z*step(uLips.x-6.,s)*step(s,uLips.x+.05)), lip*trail);`);
   };
   mat.customProgramCacheKey = () => grid ? 'bg' : 'b';
   return mat;
@@ -764,11 +787,11 @@ function spawn(burst) {
   Object.assign(R, { mode:'ride', s:burst ? 4 : 2, d:0, p:0, st:0, go:0, cz:0, load:0, rough:false, y:0, v:K.v0, vs:K.v0, vy:burst ? 5 : 0, air:!!burst, airT:0, a:burst ? .5 : 0, w:0, turned:0,
     big:false, coyote:0, hit:null, t:0, squash:0, modeT:0 });
   if (burst) { R.y = 7; R.hit = predict(); R.big = true; R.spun = false; }
-  R.burst = !!burst; fresh = held && R.air ? false : fresh; charge = 0; V.k = burst ? .5 : 0; V.y = null; V.curve = null; V.cave = 0; V.h = null; V.tw = 0;
+  R.wait = false; R.pad = null; R.pop = 1; R.burst = !!burst; fresh = held && R.air ? false : fresh; charge = 0; V.k = burst ? .5 : 0; V.y = null; V.curve = null; V.cave = 0; V.h = null; V.tw = 0;
   $('card').hidden = true; $('white').style.opacity = burst ? 1 : 0; V.white = burst ? 1 : 0; lipNow();
 }
 let nextLip = 0, afterLip = 0;
-function lipNow() { const L = K.lips; let i = 0; while (i < L.length && L[i] < R.s) i++; nextLip = i < L.length ? L[i] : 1e9; afterLip = i+1 < L.length ? L[i+1] : 1e9; const prev = i ? L[i-1] : -1e9; U.uLips.value.set(nextLip, R.s-prev < 25 ? prev : afterLip, 0, 0); }
+function lipNow() { const L = K.lips; let i = 0; while (i < L.length && L[i] < R.s) i++; nextLip = i < L.length ? L[i] : 1e9; afterLip = i+1 < L.length ? L[i+1] : 1e9; const prev = i ? L[i-1] : -1e9; U.uLips.value.set(nextLip, R.s-prev < 25 ? prev : afterLip, U.uLips.value.z, 0); }
 let msgT = 0;
 function say(t, d) { $('msg').firstChild.textContent = t; $('msg').style.opacity = 1; msgT = d; }
 
@@ -784,8 +807,8 @@ function press() {
 }
 const lift = () => POP*clamp(.45 + charge/.35, .45, 1)*(1+.35*(R.load||0));   // a full crouch adds a third to the jump
 function hop() {
-  if (!R.air) { if (nextLip-R.s > 0 && nextLip-R.s < 6.5) { launch(lift()); return true; } }      // only the white strips jump
-  else if (!fresh && R.coyote > 0) { R.vy += lift(); R.coyote = 0; R.hit = predict(); R.big = isBig(); return true; }
+  if (!R.air) { if (nextLip-R.s > 0 && nextLip-R.s < 6.5) { const q = padAt(nextLip); if (q && q.slam < 99 && nextLip-R.s > 2.5) R.wait = lift(); else launch(lift()); return true; } }      // on linked jumps an early release waits for the lip. Only the white strips jump
+  else if (!fresh && R.coyote > 0) { R.vy += lift(); R.coyote = 0; R.hit = predict(); R.big = isBig(); R.pop = 1; return true; }
 }
 function release() {
   if (ac && ac.state !== 'running') ac.resume().catch(() => {});
@@ -796,13 +819,24 @@ function release() {
 const isBig = () => R.hit.t > 1.2 && K.drops.some(g => R.s > g.s-14 && R.s < g.s+20);
 function launch(pop) {
   const th = slope(R.s-.2); R.vs = R.v*Math.cos(th); R.vy = R.v*Math.sin(th) + pop; R.y += .03;
+  R.wait = false; R.pop = pop; R.pad = K.pads.find(q => Math.abs(q.lip-R.s) < 8);
   R.air = true; R.airT = 0; R.spun = false; R.a = th; R.w = 0; R.turned = 0; R.coyote = pop ? 0 : .14; R.hit = predict(); R.big = isBig();
 }
 function predict() {
-  let s = R.s, y = R.y, vy = R.vy, t = 0; const d = 1/60;
-  while (t < 8) { t += d; vy -= S.G*d; y += vy*d; s += R.vs*Math.cos(R.p)*d; if (y <= H(s) && t > .05) break; }
-  return { s, t, d:R.d + R.vs*Math.sin(R.p)*t };
+  return fly(R.s, R.y, R.vs, R.vy, R.d, R.p);
 }
+function fly(s, y, vs, vy, off, p) {
+  const d = 1/60; let t = 0;
+  while (t < 8) { t += d; vy -= S.G*d; y += vy*d; const ds = vs*Math.cos(p)*d; s += ds; off += vs*Math.sin(p)*d; p -= at(s).k*ds; if (y <= H(s) && t > .05) break; }
+  const th = slope(s); return { s, t, d:off, hard:Math.abs(vy*Math.cos(th)-vs*Math.sin(th)) };
+}
+const padAt = l => K.pads.find(q => q.lip === l);
+function foresee() {                               // on the run-up: where you would come down at this speed on this line
+  const L = Math.max(R.s, nextLip-2), go = L-R.s, th = slope(L-.2), d = R.d+Math.tan(clamp(R.p,-1,1))*go;
+  return fly(L, H(L), R.v*Math.cos(th), R.v*Math.sin(th)+POP*(1+.35*(R.load||0)), d, R.p);
+}
+const near = (s, m = 1.2) => K.gaps.some(g => s > g.b-.1 && s < g.b+m);
+const verdict = h => inGap(h.s) || near(h.s, R.air ? 1.2 : 3) ? 'slow' : h.hard > (R.pad && R.air ? R.pad : padAt(nextLip) || {}).slam ? 'fast' : Math.abs(h.d) > edge(h.s)+.3 ? 'wide' : '';
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const inGap = s => { for (const g of K.gaps) if (s > g.a && s < g.b) return true; return false; };
 const zone = (list, s, i, o) => { let q = 0; for (const [a,b] of list) q = Math.max(q, smooth(a-i,a+i,s)*(1-smooth(b-o,b+o,s))); return q; };
@@ -819,14 +853,15 @@ function over(why) {
 }
 function touch() {
   const th = slope(R.s), pen = H(R.s)-R.y;
-  if (inGap(R.s) || (pen > 1.3 && K.gaps.some(g => R.s >= g.b && R.s < g.b+4))) return wreck('Short of the far side');
+  if (inGap(R.s) || (pen > 1.3 && K.gaps.some(g => R.s >= g.b && R.s < g.b+4))) return wreck(R.pop ? 'Too slow for the gap' : 'Let go on the white to jump');
   anchorY = thumbY; anchor = thumb;                                  // no jerk if the thumb wandered during a flip
   const e = wrap(R.a-th), err = Math.abs(e), speed = R.vs*Math.cos(th) + R.vy*Math.sin(th), hard = Math.abs(R.vy*Math.cos(th)-R.vs*Math.sin(th));
   const big = R.big, flips = Math.round(Math.abs(R.turned)/(2*Math.PI));
-  if (!R.burst && Math.abs(R.d) > edge(R.s)+.3) return wreck('Over the edge', true);
+  if (!R.burst && Math.abs(R.d) > edge(R.s)+.3) return wreck('Wide of the landing', true);
   R.y = H(R.s);
+  if (!R.burst && R.pad && hard > R.pad.slam) return near(R.s) ? wreck('Too slow for the gap') : wreck('Too fast, past the landing');
   if (R.burst) R.a = th;
-  else if (err > WRECK) return wreck(big ? (e > 0 ? 'Nose too high' : 'Nose too low') : 'Crashed');
+  else if (err > WRECK) return wreck(big ? (e > 0 ? 'Nose too high' : 'Nose too low') : R.spun ? 'Didn’t finish the flip' : e > 0 ? 'Nose too high' : 'Nose too low');
   const q = R.burst ? 1 : 1-clamp((err-CLEAN)/(WRECK-CLEAN), 0, 1);
   R.v = Math.max(6, speed*mix(.5,1,q) + (big && q === 1 && flips ? 2 : 0));
   R.air = false; R.squash = clamp(hard/16, .1, 1); held && (charge = 0); fresh = false;
@@ -865,6 +900,7 @@ function step(d) {
     const k = at(R.s).k, w = wide(R.s), thin = 1-smooth(2.6,4,w), h = Math.max(S.A/100, .4*thin);   // a ridge steers for you a little more
     R.p += (R.st*S.L/Math.max(R.v, 9) + h*(R.v*k*Math.cos(R.p) - 2.2*R.p) - thin*.35*R.d/w)*d;
   } else R.p += (R.st*.35 - R.p*S.A/100*2)*d;
+  if (!R.air && R.wait && nextLip-R.s <= 2.5) launch(R.wait);
   if (!R.air) {
     if (held) charge += d;
     const th = slope(R.s), tuck = true;
@@ -881,7 +917,7 @@ function step(d) {
     else if (flip) R.spun = true, R.w += (FLIP-R.w)*(1-Math.exp(-11*d));
     else { const want = clamp(-wrap(R.a)*2.5, -LEVEL, LEVEL); R.w += (want-R.w)*(1-Math.exp(-9*d)); }
     R.a += R.w*d; R.turned += R.w*d;
-    const gp = K.gaps.find(g => R.s > g.a && R.s < g.b); if (gp && R.y < gp.ay-5) return wreck('Short of the far side');
+    const gp = K.gaps.find(g => R.s > g.a && R.s < g.b); if (gp && R.y < gp.ay-5) return wreck(R.pop ? 'Too slow for the gap' : 'Let go on the white to jump');
     if (R.y <= H(R.s)) touch();
   }
   // walls scrape, edges do not forgive
@@ -917,7 +953,7 @@ function view(dt) {
   const cave = smooth(K.cave+18, K.cave+55, s), twisty = up ? 0 : zone(K.twists, s, 20, 16);
   V.rg = (V.rg||0)+((up && R.big ? 0 : 1-smooth(2.5,4.1,Math.max(wide(s),wide(s+12))))*(1-V.cave)-(V.rg||0))*ease(2.2);
   V.tw = (V.tw||0)+(twisty-(V.tw||0))*ease(2.5);
-  const fast = up && R.big ? 0 : Math.max(smooth(16, 34, R.v)*.45, V.tw*.5);
+  const fast = up && R.big ? 0 : Math.max(smooth(16, 34, R.v)*.45, V.tw*.5, (V.ln||0)*.8);
   const W = place(s, R.d), th0 = W.h+R.p; // where the rider is and which way it points
   const c = S.B/1000*K.curve*mix(1-fast, -.55, cave);
   V.curve = V.curve === null ? c : V.curve + (c-V.curve)*ease(2.2);
@@ -931,11 +967,12 @@ function view(dt) {
   V.k += (want-V.k)*ease(want ? 3.2 : 4.5);
   const k = V.k, climb = R.mode === 'ride' && !up ? K.drops.reduce((q,g) => s > g.climb && s < g.s ? smooth(g.climb+16, g.s-12, s) : q, 0) : 0;
   V.climb = (V.climb||0) + (climb-(V.climb||0))*ease(3);
+  V.ln = (V.ln||0)+((R.mode === 'ride' && !R.burst && !home && (up ? !R.big && R.pad : nextLip-s < R.v*1.8 && (padAt(nextLip)||{}).slam < 99) ? 1 : 0)-(V.ln||0))*ease(2.6);
   const aim = mix(th0, at(s+clamp(R.v*.55,6,16)).h, .55);
   V.h = V.h === null || V.h === undefined ? aim : V.h + (aim-V.h)*ease(up ? 2 : 5.5);
   if (up && R.big && !R.burst) { const g = K.drops.reduce((q,g) => R.s > g.s-14 ? g : q, K.drops[0]); V.pb = S.P*clamp(g.H/40, .5, 1.15); } else if (R.burst) V.pb = S.P*.6;
   { const b = X.on && X.bodies.length && (X.whole || X.bodies.filter(b => !b.post).pop() || X.bodies[0]).ids[0].p, q = b ? Math.hypot(b.x-W.x, b.z-W.z) : 0; V.sep = X.on ? (V.sep||0)+(Math.min(5, q > 16 ? 0 : q*.4)-(V.sep||0))*ease(2.5) : 0; }
-  const pb = V.pb || S.P, back = mix(7.2+(V.sep||0)+V.tw*1.6+V.rg*2.4, 8.2+pb, k), high = mix(3.3+V.tw*2.7+V.rg*3.6*(shape(2,s) < 0 ? 1 : 0)-V.climb*.9-V.cave*.8, 3.7+pb*.85, k), yaw = k*.6;
+  const pb = V.pb || S.P, back = mix(7.2+V.ln*1.6+(V.sep||0)+V.tw*1.6+V.rg*2.4, 8.2+pb, k), high = mix(3.3+V.ln*2.6+V.tw*2.7+V.rg*3.6*(shape(2,s) < 0 ? 1 : 0)-V.climb*.9-V.cave*.8, 3.7+pb*.85, k), yaw = k*.6;
   V.slope += ((up ? 0 : slope(s))-V.slope)*ease(5);
   const bk = R.air ? 0 : berm(s, R.d); V.bk = (V.bk||0)+(bk-(V.bk||0))*ease(12);
   const ty = R.y + V.bk + high - Math.tan(V.slope)*back*.8;
@@ -968,6 +1005,9 @@ function view(dt) {
   const gy = H(s)+side(s, R.d, W.x, W.z), hgt = Math.max(0, R.y-gy); shade.visible = !inGap(s);
   shade.position.set(W.x, gy+berm(s,R.d)+.08, W.z); shade.rotation.set(slope(s), -W.h, Math.atan(berm(s,R.d+.5)-berm(s,R.d-.5)), 'YXZ'); shade.scale.setScalar(clamp(1.5-hgt*.012,.8,1.5)); shade.scale.x *= .52; M.shade.opacity = clamp(.7-hgt*.008,.3,.7);
   for (const q of chunks) q.m.visible = S.B < 4 || (q.b > s-70 && q.a < s+(V.cave > .5 ? 60 : 340));
+  const soon = R.mode === 'ride' && !R.burst && !home && !up && nextLip-s < R.v*2.2 && padAt(nextLip), bad = soon && verdict(foresee());
+  U.uLips.value.z = soon ? mix(U.uLips.value.z, bad ? 1 : 0, ease(16)) : 0;
+  if (bad && nextLip-s < R.v*1.9 && bad !== taught.red) { taught.red = bad; say({ slow:'Red strip: too slow. Pedal harder', fast:'Red strip: too fast. Slide the throttle down', wide:'Red strip: you’re lined up wide' }[bad], 1.8); }
   mark.visible = up && R.big && !R.burst && R.mode === 'ride' && !!R.hit;
   if (mark.visible) { const h = R.hit.s, a = slope(h), ok = Math.abs(wrap(R.a-a)) < CLEAN; const q = place(h, R.hit.d); mark.position.set(q.x, H(h)+.08, q.z); mark.rotation.x = a; M.mark.color.setHex(ok ? 0xffffff : 0x222222); mark.scale.x = ok ? 1.12 : 1; }
 }
@@ -1063,7 +1103,7 @@ function frame(t) {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); pid = gid = null; gasOn = false; ac && ac.suspend(); if (R.mode === 'ride' && !home) panel(true); } else ac && ac.resume().catch(() => {}); });
 
 size(); show(); goHome(); $('go').disabled = false; $('go').textContent = 'Ride';
-window.PD = { goHome, start, home:() => home, cam, draw:() => renderer.render(scene, cam), W:() => place(R.s,R.d), R, K:() => K, S, V, H, slope, wrap, step, tick, press, release, spawn, tally, at, place, wide, edge, kindAt, project, land, newRun, run:() => run, stats, B, J, man, X, floorAt, thumb:v => thumb = v, thumbY:v => thumbY = v, gas:v => keyGo = v, st8:() => ({ held, fresh, gasOn, gid, pid }), inGap, lip:() => nextLip, chunks:() => chunks, info:renderer.info, manual:v => manual = v, set:o => Object.assign(S, o), load:(seed,p) => { run = { base:0, dist:0, seed, planet:p }; const q = performance.now(); buildWorld(seed, p); spawn(p > 1); return performance.now()-q; } };
+window.PD = { foresee, verdict, padAt, goHome, start, home:() => home, cam, draw:() => renderer.render(scene, cam), W:() => place(R.s,R.d), R, K:() => K, S, V, H, slope, wrap, step, tick, press, release, spawn, tally, at, place, wide, edge, kindAt, project, land, newRun, run:() => run, stats, B, J, man, X, floorAt, thumb:v => thumb = v, thumbY:v => thumbY = v, gas:v => keyGo = v, st8:() => ({ held, fresh, gasOn, gid, pid }), inGap, lip:() => nextLip, chunks:() => chunks, info:renderer.info, manual:v => manual = v, set:o => Object.assign(S, o), load:(seed,p) => { run = { base:0, dist:0, seed, planet:p }; const q = performance.now(); buildWorld(seed, p); spawn(p > 1); return performance.now()-q; } };
 requestAnimationFrame(frame);
 }
 </script>
