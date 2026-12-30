@@ -261,7 +261,7 @@ function sim(dt){
  for(const b of city.B){if(b.pile)b.pile.scale.y=clamp((S.t-b.pileT-.5)/1.3,.01,1);if(b.fires&&!b.down)for(const f of b.fires.slice(-3))boom.fire(f[0],f[1],f[2],.38,S.t-f[3],16,f[4])}
  for(const f of S.fires)if(S.t>f[3])boom.fire(f[0],f[1],f[2],f[4],S.t-f[3],f[5],f[6])
  walkers(dt);boom.end()}
-let last=0,acc=0,fr=0,ft=0,slowN=0;const perf=Q.has('perf');if(perf)$('perf').style.display='block'
+let last=0,acc=0,fr=0,ft=0,_=0;const perf=Q.has('perf');if(perf)$('perf').style.display='block'
 function tick(rdt){// one picture
  if(V.intro>0&&S.stage)V.intro=max(0,V.intro-rdt/1.7)
  let k=1;if(S.slow>0){S.slow-=rdt;k=S.deep?.22:.35;if(S.slow<=0)S.deep=false}if(S.preview)k=.12;let dt=rdt*k;const n=max(1,Math.ceil(dt/.034));S.k=k;for(let i=0;i<n;i++)sim(dt/n);camera(dt,rdt);draw(dt)
@@ -269,7 +269,11 @@ function tick(rdt){// one picture
  R.info.reset();R.render(scene,cam)}
 function ui(rdt){for(const c of ['red','gold','blue']){const A=chosen(),b=$(c);let u=0,w=false;for(const p of A){u=max(u,p.d[c]>0?p.d[c]/p.dur[c]:0);w=w||p.crash>0}b.style.setProperty('--u',u);b.classList.toggle('weak',w&&u===0)}for(const p of P)if(p.face)p.face.lastChild.style.width=p.hp/p.max*100+'%'}
 function frame(t){requestAnimationFrame(frame);if(window.__hold)return;const rdt=min(.05,(t-last)/1000||.016);const raw=t-last;last=t;tick(rdt);fr++;ft+=raw
- if(fr>=60){const ms=ft/fr;if(ms>24&&ms<200&&++slowN>=2&&PR>1.05){PR=max(1,PR-.35);R.setPixelRatio(PR);size();slowN=0;if(PR<1.4&&sun.shadow.mapSize.x>1024){sun.shadow.mapSize.set(1024,1024);sun.shadow.map?.dispose();sun.shadow.map=null}}if(perf)$('perf').textContent=`${(1000/ms).toFixed(0)} fps  ${ms.toFixed(1)} ms\n${R.info.render.calls} calls  ${(R.info.render.triangles/1000).toFixed(0)}k tris\nscale ${PR.toFixed(2)}`;fr=ft=0}}
+ // slow machine: first draw shadows every other frame, then fewer pixels, then a smaller shadow map
+ if(low)R.shadowMap.needsUpdate=(odd=!odd)
+ if(fr>=30){const ms=ft/fr;if(++win>1&&ms>21&&ms<300){if(!low){low=true;R.shadowMap.autoUpdate=false}else if(PR>1.05){PR=max(1,PR*.78);R.setPixelRatio(PR);size()}if(PR<1.5&&sun.shadow.mapSize.x>1024){sun.shadow.mapSize.set(1024,1024);sun.shadow.map?.dispose();sun.shadow.map=null;R.shadowMap.needsUpdate=true}}
+  if(perf)$('perf').textContent=`${(1000/ms).toFixed(0)} fps  ${ms.toFixed(1)} ms\n${R.info.render.calls} calls  ${(R.info.render.triangles/1000).toFixed(0)}k tris\nscale ${PR.toFixed(2)}${low?' low':''}`;fr=ft=0}}
+let low=false,odd=false,win=0
 function size(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}addEventListener('resize',size)
 // ---------- fingers, mouse and keys
 const v3=new T.Vector3(),ray=new T.Raycaster(),scr=(x,y,z)=>{v3.set(x,y,z).project(cam);return [(v3.x+1)/2*innerWidth,(1-v3.y)/2*innerHeight]}
@@ -298,5 +302,5 @@ function begin(){$('title').classList.remove('on');$('hud').style.visibility='';
 $('begin').onclick=begin
 const LOOK=()=>{const p=P[0];p.x=.9;p.z=0;p.yaw=PI-.1}
 size();loadPeople(window.MAN).then(()=>{const s=Q.get('stage');reset(ORDER.includes(s)?s:'move');if(!ORDER.includes(s)){S.stage='';hint('');S.goal=null;for(const c of ['red','gold','blue'])$(c).classList.remove('show');$('hud').style.visibility='hidden';$('title').classList.add('on')}else{V.intro=0;S.start=S.t;sound.start()}
- tick(.016);$('wait').remove();requestAnimationFrame(frame);window.__ready=1}).catch(e=>{setTimeout(()=>{throw e})})
+ R.compile(scene,cam);tick(.016);$('wait').remove();requestAnimationFrame(frame);window.__ready=1}).catch(e=>{setTimeout(()=>{throw e})})
 if(Q.has('dev'))window.BF={get S(){return S},get P(){return P},get city(){return city},get peds(){return peds},V,R,cam,tick,scr,agents,foes,take,reset,boom,fall,stationUp,scene,sun}
