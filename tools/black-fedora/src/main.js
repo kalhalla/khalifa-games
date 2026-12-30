@@ -298,5 +298,5 @@ function begin(){$('title').classList.remove('on');$('hud').style.visibility='';
 $('begin').onclick=begin
 const LOOK=()=>{const p=P[0];p.x=.9;p.z=0;p.yaw=PI-.1}
 size();loadPeople(window.MAN).then(()=>{const s=Q.get('stage');reset(ORDER.includes(s)?s:'move');if(!ORDER.includes(s)){S.stage='';hint('');S.goal=null;for(const c of ['red','gold','blue'])$(c).classList.remove('show');$('hud').style.visibility='hidden';$('title').classList.add('on')}else{V.intro=0;S.start=S.t;sound.start()}
- tick(.016);$('wait').remove();requestAnimationFrame(frame);window.__ready=1}).catch(e=>{console.error(e);$('wait').textContent='It didn’t load'})
+ tick(.016);$('wait').remove();requestAnimationFrame(frame);window.__ready=1}).catch(e=>{setTimeout(()=>{throw e})})
 if(Q.has('dev'))window.BF={get S(){return S},get P(){return P},get city(){return city},get peds(){return peds},V,R,cam,tick,scr,agents,foes,take,reset,boom,fall,stationUp,scene,sun}
