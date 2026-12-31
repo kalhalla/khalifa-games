@@ -49,7 +49,9 @@ with sync_playwright() as p:
           if not r[i][2] and not lb[j][2][i][2]: out.append((abs(r[i][0]-lb[j][2][i][0]),abs(r[i][1]-lb[j][2][i][1])))
     if not out: return 'no overlap'
     s=sorted(x[0] for x in out); d=sorted(x[1] for x in out); n=len(s); return dict(samples=n,along_median=round(s[n//2],2),along_95=round(s[int(n*.95)],2),across_median=round(d[n//2],2),across_95=round(d[int(n*.95)],2))
-  A.tap('#begin'); A.wait_for_timeout(900); ok('everyone is at the gate',all(g.evaluate('PD.ui')=='race' for g in P)); gate(P); t=[g.evaluate("PD.race.t-(PD.NET.off+performance.now()-PD.NET.T0)/1000") for g in P]; ok('race clocks follow the shared clock '+str([round(x,3) for x in t]),max(map(abs,t))<.2)
+  A.evaluate("document.querySelectorAll('#lobby .runs button')[2].click()"); A.wait_for_timeout(5000); ok('the host picks the hard run and every phone builds it',[g.evaluate('PD.run') for g in P]==[2,2,2]); ok('same course on every phone',len(set(g.evaluate("PD.K().fin.toFixed(3)+' '+PD.H(700).toFixed(4)") for g in P))==1); ok('guests cannot change it',B.evaluate("document.querySelectorAll('#lobby .runs button')[0].disabled"))
+  A.evaluate("document.querySelectorAll('#lobby .runs button')[1].click()");      # and changes his mind just before starting
+  A.tap('#begin'); A.wait_for_timeout(2500); ok('everyone is at the gate',all(g.evaluate('PD.ui')=='race' for g in P)); gate(P); t=[g.evaluate("PD.race.t-(PD.NET.off+performance.now()-PD.NET.T0)/1000") for g in P]; ok('race clocks follow the shared clock '+str([round(x,3) for x in t]),max(map(abs,t))<.2)
   A.wait_for_timeout(9000); [g.evaluate('PD.light(false)') for g in P]; A.wait_for_timeout(500); [shot(g,'06-race-'+n) for g,n in zip(P,'ABC')]; [g.evaluate('PD.light(true)') for g in P]
   ended(P); A.wait_for_timeout(700); O=[g.evaluate("PD.race.order.map(r=>r.i+':'+r.time.toFixed(2)).join(' ')") for g in P]; print('    ',O[0]); ok('all three show the same result',len(set(O))==1); print('     A v B',agree(A,B,1)); print('     B v C',agree(B,C,1))
   [shot(g,'07-result-'+n) for g,n in zip(P,'ABC')]; ok('win counted once',A.evaluate('PD.NET.wins.reduce((a,b)=>a+b)')==1)
