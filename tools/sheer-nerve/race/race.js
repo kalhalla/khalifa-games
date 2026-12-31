@@ -2,7 +2,7 @@
    A match is three races: day, dusk, night. Each phone rides its own rider and draws the others; nobody waits for the line.
    Bots are the same ride worked out on every phone from the track number, so they cost no messages and look the same to all.
    Uses the relay Heavy Carat and Snow Cross use (600 characters a message, nothing stored). Codes are SN plus 4. */
-const VER = 3, RACES = 3, STAGE = [{ look:1, planet:1, name:'Day' }, { look:2, planet:1, name:'Dusk' }, { look:4, planet:2, name:'Night' }], POINTS = [4,3,2,1];
+const VER = 4, RACES = 3, STAGE = [{ look:1, planet:1, lv:1, name:'Canyon' }, { look:2, planet:1, lv:1, town:1, name:'Town' }, { look:4, planet:2, lv:1, name:'Night canyon' }], POINTS = [4,3,2,1];
 const SEAT = [{ n:'Blue', css:'#3f6bff', hex:null }, { n:'Yellow', css:'#ffd21f', hex:0xffc400 }, { n:'Pink', css:'#ff4fa8', hex:0xff2f94 }, { n:'Green', css:'#37d25a', hex:0x14b83c }], BOTS = ['Dusty','Flint','Mesa','Cob'];
 const QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random()*LETTERS.length|0]; return c; };
@@ -58,10 +58,10 @@ function restart(s) {
     if (!hit) break; if ((RC.fails[hit.k]||0) >= 2) { s = hit.b; v = 18*SP; break; } key = key || hit.k; s = hit.a; }      // twice short of the same canyon: he starts on the far side
   for (const g of K.drops) if (s > g.s-1 && s < g.s+.6*g.D) s = g.s+.6*g.D; if (key) RC.fails[key] = (RC.fails[key]||0)+1; for (const q of K.pads) if (q.slam < 99 && s >= q.a-1 && s < q.b+4) v = 18.5*SP; return { s:clamp(s,2,RC.FL-3), v };
 }
-function rise(r, at1, v) { Object.assign(r, { mode:'ride', s:at1, d:0, p:0, st:0, y:H(at1), v, vs:v, vy:0, air:false, airT:0, a:slopeAt(at1), w:0, turned:0, big:false, coyote:0, hit:null, squash:.4, wait:false, pad:null, pop:1, burst:false, spun:false, rough:false, load:0, cz:0 }); }
+function rise(r, at1, v) { Object.assign(r, { mode:'ride', s:at1, d:lineAt(at1), p:0, st:0, y:H(at1), v, vs:v, vy:0, air:false, airT:0, a:slopeAt(at1), w:0, turned:0, big:false, coyote:0, hit:null, squash:.4, wait:false, pad:null, pop:1, burst:false, spun:false, rough:false, load:0, cz:0 }); }
 
 /* ---------- bots: ridden to the finish before the start, with your own physics. Faster ones pedal harder; most of them fall once ---------- */
-function steerTo(off) { const k = at(R.s+R.v*.25).k, hp = S.A/100, yaw = (R.v*k-3*R.p-(R.d-off)*6.6/Math.max(R.v,8))-hp*(R.v*at(R.s).k-2.2*R.p), st = clamp(yaw*Math.max(R.v,9)/S.L,-1,1); return Math.sign(st)*Math.pow(Math.abs(st),.8); }
+function steerTo(off) { const q = lineAt(R.s); if (q) off = q; const k = at(R.s+R.v*.25).k, hp = S.A/100, yaw = (R.v*k-3*R.p-(R.d-off)*6.6/Math.max(R.v,8))-hp*(R.v*at(R.s).k-2.2*R.p), st = clamp(yaw*Math.max(R.v,9)/S.L,-1,1); return Math.sign(st)*Math.pow(Math.abs(st),.8); }
 function rideBot(seat, seed) {
   const rn = mulberry(seed*13+seat*977+RC.no), keep = { ...R }, g0 = [held,fresh,charge,thumb,thumbY,anchor,anchorY,keys,keyGo,gasOn], v0 = V.shake, t0 = { ...tally }, au = RC.auto, dn = RC.done; RC.sim = true; RC.done = false; RC.auto = { st:0, go:0 }; keys = keyGo = 0; gasOn = false; held = true; fresh = false; charge = 0; thumb = anchor = thumbY = anchorY = 0; const f0 = RC.fails; RC.fails = {};
   const pace = .06+.16*((seat+RC.no)%3)+.16*rn(), off = [-1.1,1.1,-.4,.5][seat], trip = rn() < .7 ? RC.FL*(.25+.5*rn()) : 1e9; let tripped = false; Object.assign(R, { mode:'ride', go:0, t:0, modeT:0 }); rise(R, 6, 9); lipNow(); const T1 = []; let t = 0, n = 0, dead = 0, flip = false;
@@ -91,7 +91,7 @@ function arch() {                                  // a chequered finish, on the
 function goRace(m) {                               // the host has called it: same track, same moment, for everyone
   if (RC.id === m.n && RC.phase !== 'lobby') return; if (netNow() > m.T+20000) return; if (!$('panel').hidden) panel(false); NET.my = Math.max(0,seatOf(NET.tag)); home = false; playing(true); if (!m.i) taught.go = taught.flip = 0;
   Object.assign(RC, { on:true, id:m.n, no:m.i|0, seed:m.k|0, T0:+m.T, fin:{}, order:null, done:false, auto:null, back:0, safe:0, draft:0, fails:{}, ready:{}, pts:(m.p||[0,0,0,0]).map(v => num(v,0,99)), line:m.l.map(Boolean), pos:0, beeps:4, first:0, gone:{}, names:[0,1,2,3].map(i => NET.seats[i] ? NET.seats[i].name || SEAT[i].n : BOTS[i]), meT:0, end:null, human:m.l.map(v => v === 1) });
-  const G0 = STAGE[RC.no%STAGE.length]; RC.look = G0.look; RC.phase = 'grid'; run = { base:0, dist:0, seed:RC.seed, planet:G0.planet, first:1, wasBest:0 }; $('dist').hidden = $('best').hidden = false; $('teach').hidden = $('skip').hidden = true; waiting = false; crashReset(); buildWorld(RC.seed, G0.planet);
+  const G0 = STAGE[RC.no%STAGE.length]; RC.look = G0.look; TOWN = G0.town||0; LV = G0.lv; RC.phase = 'grid'; run = { base:0, dist:0, seed:RC.seed, planet:G0.planet, first:1, wasBest:0 }; $('dist').hidden = $('best').hidden = false; $('teach').hidden = $('skip').hidden = true; waiting = false; crashReset(); buildWorld(RC.seed, G0.planet);
   const big = K.drops[K.drops.length-1]; RC.FL = big.s+1.95*big.D+22; arch(); spawn(false); crashReset(); SK.mesh.geometry = TINT[NET.my]; const lane = [-.8,.8,-2.35,2.35]; for (let i = 0; i < 4; i++) { RC.others[i] = null; if (i === NET.my || !RC.line[i]) continue; const o = RC.others[i] = { s:6, d:lane[i], y:H(6), a:slopeAt(6), p:0, st:0, go:0, v:0, still:true, seen:now() }; if (!RC.human[i]) o.bot = rideBot(i, RC.seed); }
   rise(R, 6, 0); R.d = lane[NET.my]; R.mode = 'wait'; lipNow(); V.white = .8; V.h = null; screen('race'); $('board').hidden = true; note('race', RC.no+1); note('players', RC.human.filter(Boolean).length); hud(); portal(true);
 }
