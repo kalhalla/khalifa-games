@@ -1,0 +1,16 @@
+// node tools/pair.cjs <outdir>   two phones in Chrome joined through a local copy of the relay: invite, play, lose the line, reload, finish, rematch
+// LAG and JITTER in ms are added to every message each way
+const path=require('path'),fs=require('fs'),http=require('http'),R0='/opt/npm-tools/node_modules/';const pw=require(R0+'playwright-core'),{WebSocketServer}=require(R0+'ws');
+const OUT=process.argv[2]||'/tmp/pair',LAG=+process.env.LAG||60,JIT=+process.env.JITTER||60;fs.mkdirSync(OUT,{recursive:true});
+const rooms=new Map(),wss=new WebSocketServer({port:8787}),st={n:0,max:0,bad:0};let cut=null;
+wss.on('connection',(ws,q)=>{const m=q.url.match(/^\/room\/([A-Z0-9]{4,8})$/);if(!m)return ws.close();const room=rooms.get(m[1])||rooms.set(m[1],new Set()).get(m[1]);const id=Math.random().toString(16).slice(2,10);let due=0;
+ const cast=t=>{due=Math.max(due,Date.now()+LAG+Math.random()*JIT);setTimeout(()=>{for(const o of room)if(o!==ws)try{o.send(t)}catch{}},due-Date.now())};room.add(ws);cast(JSON.stringify({t:'join',id}));
+ ws.on('message',b=>{const t=b.toString();st.n++;st.max=Math.max(st.max,t.length);if(t.length>600||!/^[\[{]/.test(t)){st.bad++;return}cast(`{"f":"${id}","d":${t}}`)});ws.on('close',()=>{room.delete(ws);cast(JSON.stringify({t:'leave',id}))});cut=()=>{for(const o of room)o.terminate()}});
+const page0=fs.readFileSync(process.env.PAGE||path.join(__dirname,'../dist/index.html'));http.createServer((q,r)=>{r.setHeader('content-type','text/html');r.end(page0)}).listen(8788);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{const b=await pw.chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']}),errs=[];
+ const open=async(q)=>{const c=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1}),p=await c.newPage();p.on('pageerror',e=>errs.push(e.message+' '+(e.stack||'').split('\n')[1]));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));
+  await p.goto('http://localhost:8788/'+q);await p.waitForFunction('window.ready',null,{timeout:180000});await p.evaluate(()=>{game.view.quality=.2;window.F0=game.view.frame;game.view.frame=()=>{}});return p};
+ const click=(p,q)=>p.evaluate(q=>{const e=document.querySelector(q);if(!e||e.hidden||e.disabled)throw Error('cannot press '+q);e.click()},q),snap=async(p,n)=>{await p.evaluate(()=>{game.view.frame=F0;return new Promise(r=>setTimeout(r,900))});await p.screenshot({path:`${OUT}/${n}.png`});await p.evaluate(()=>{game.view.frame=()=>{}})},state=p=>p.evaluate(()=>{const L=game.NET.L,s=game.G.s;return{me:game.ME,mode:game.G.mode,t:+s.time.toFixed(1),k:L?.k,ahead:L?.ahead,waited:Math.round(L?.waited||0),drift:L?.drift,back:!!game.NET.back,units:s.units.length,works:s.works.length}});
+ await require(path.resolve(process.argv[3]||path.join(__dirname,'pair-play.cjs')))({open,click,snap,state,wait,cut:()=>cut(),st});
+ console.log('relay',JSON.stringify(st));console.log('errors:',errs.length?[...new Set(errs)].slice(0,8):'none');await b.close();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

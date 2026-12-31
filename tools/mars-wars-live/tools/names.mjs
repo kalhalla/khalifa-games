@@ -1,0 +1,4 @@
+// node tools/names.mjs   all src files share one scope: report any top-level name declared twice
+import fs from 'fs';import {createRequire} from 'module';const src=new URL('../src/',import.meta.url).pathname;let ac;try{ac=createRequire('/opt/npm-tools/')('acorn')}catch{ac=createRequire('/tmp/ac/')('acorn')}
+const at={};for(const f of fs.readdirSync(src).filter(f=>f.endsWith('.js')))for(const n of ac.parse(fs.readFileSync(src+f,'utf8'),{ecmaVersion:'latest'}).body){const add=p=>{if(!p)return;p.type==='Identifier'?(at[p.name]||=[]).push(f):p.type==='ObjectPattern'?p.properties.forEach(q=>add(q.value||q.argument)):p.type==='ArrayPattern'&&p.elements.forEach(add)};n.type==='VariableDeclaration'?n.declarations.forEach(d=>add(d.id)):add(n.id)}
+console.log(Object.entries(at).filter(([,v])=>v.length>1).map(([k,v])=>k+': '+v.join(', ')).join('\n')||'no name used twice');

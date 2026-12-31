@@ -1,0 +1,2 @@
+// node tools/shoot.cjs <outdir> tools/cover.cjs    title.png and square.png
+module.exports=async({open,snap})=>{for(const [w,h,n] of [[1200,630,'title'],[800,800,'square']]){const p=await open(w,h,false);await p.evaluate(()=>{document.querySelector('.set').style.display='none';document.querySelector('.mast p').style.maxWidth='13em';for(let i=0;i<90;i++){game.step(game.G.s);for(const a of game.G.ai)a.think(game.G.s,.05);game.view.hear(game.G.s.events,game.G.s.time);game.G.s.events.length=0}});await snap(p,n);await p.close()}};
