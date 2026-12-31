@@ -33,7 +33,7 @@ function lobby() {
   $('lh').textContent = NET.full ? "CAN'T JOIN" : !line ? 'CONNECTING' : !NET.joined ? 'FINDING THE RACE' : n > 1 ? n + ' DRIVERS IN' : 'INVITE FRIENDS';
   $('lp').textContent = NET.full || (!line ? 'Hold on a moment.' : !NET.joined ? 'Your friend needs this page open on their phone.' : NET.late ? 'A race is on. You are in the next one.' : NET.host ? n > 1 ? 'Rivals fill the rest of the twelve.' : 'Send the link, up to three friends. Tap it and they are in.' : 'Waiting for the host to start.');
   const ul = $('seats'); ul.textContent = ''; NET.seats.forEach((s, i) => { if (!NET.joined) return; const li = mk('div', 'ln'), a = mk('span', '', s ? (s.name || 'Player ' + (i + 1)) + (s.tag === NET.tag ? ' (you)' : '') : 'Empty seat'), d = mk('i', 'dot'); d.style.background = SEAT[i].c; if (!s) li.style.opacity = .45; a.prepend(d); li.append(a, mk('b', '', s ? KIND[s.k || 'car'].name + (NET.wins[i] ? '  ★' + NET.wins[i] : '') : '')); ul.append(li); });
-  $('share').hidden = $('copy').hidden = !NET.joined || n > 3; $('begin').hidden = !NET.host; $('begin').disabled = !line || n < 2;
+  $('share').hidden = $('copy').hidden = !NET.joined || n > 3; $('link').hidden = $('share').hidden; if ($('link').value !== linkTo()) $('link').value = linkTo(); $('begin').hidden = !NET.host; $('begin').disabled = !line || n < 2;
 }
 // ---- the loop
 function step(dt) {
@@ -70,7 +70,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { NET
 const saveName = () => { store.name = cleanName($('name').value); save(); }; $('name').value = store.name || ''; $('name').onchange = saveName;
 $('go').onclick = () => { saveName(); solo(); }; $('friends').onclick = () => { SND.wake(); saveName(); note('invite', 'open'); openRoom('DD' + rid(6), true); screen('lobby'); lobby(); rides(); }; $('accept').onclick = () => { SND.wake(); saveName(); openRoom(INVITED, false); screen('lobby'); lobby(); rides(); };
 $('begin').onclick = () => { SND.wake(); callRace(); }; $('lback').onclick = $('back').onclick = $('quit').onclick = menu; $('again').onclick = () => NET.on ? pressAgain() : solo();
-const copied = async () => { try { await navigator.clipboard.writeText(linkTo()); $('copy').textContent = 'COPIED'; } catch (e) { $('link').hidden = false; $('link').value = linkTo(); $('link').select(); } setTimeout(() => $('copy').textContent = 'COPY LINK', 1600); };
+const copied = async () => { try { await navigator.clipboard.writeText(linkTo()); $('copy').textContent = 'COPIED'; } catch (e) { $('link').select(); } setTimeout(() => $('copy').textContent = 'COPY LINK', 1600); };
 $('copy').onclick = copied; $('share').onclick = async () => { note('invite', 'share'); if (!navigator.share) return copied(); try { await navigator.share({ title: "Demolition Derby '76", text: 'Race me. Mind the crossing:', url: linkTo() }); } catch (e) { if (e && e.name !== 'AbortError') copied(); } };
 $('tuneB').onclick = () => $('tune').classList.toggle('show');
 $('tuneIn').innerHTML = [['steer', 'Steering power', .5, 1.6], ['help', 'Steering help', 0, 1], ['cam', 'Camera distance', .7, 1.6], ['turn', 'Look at traffic', 0, 30], ['rivals', 'Rival speed', .8, 1.1]].map(([k, n, a, b]) => `<label><span>${n}</span><input type="range" id="t_${k}" min="${a}" max="${b}" step="${(b - a) / 20}" value="${TUNE[k]}"><output>${(+TUNE[k]).toFixed(1)}</output></label>`).join('');
