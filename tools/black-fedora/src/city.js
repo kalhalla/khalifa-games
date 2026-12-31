@@ -140,8 +140,12 @@ export class City{
   R(46,24,13,'grid',3);R(21.5,24,16,'slab',5,{deck:1});R(-3,23,9.5,'arch',4);R(-23,15.5,12.5,'slab',2);R(-47,24,9.6,'grid',5);R(-70,20,9,'slab',6,{room:'barber',deck:1})
   L(-106,23,12.5,'slab',4,{room:'diner',sign:'Atomic Café'});this.station=L(-130,23,5,'station',0,{dep:17,hp:2});this.tower=L(-153,20,29,'tower',5,{dep:12,hp:4,room:'lobby'});L(-177,24,12,'arch',1,{room:'lobby'})
   R(-106,23,10,'grid',1,{room:'tv',sign:'Television'});this.hotel=R(-130,23,16,'hotel',0,{hp:5,room:'lobby'});R(-153,20,10,'slab',3,{room:'records',deck:1});R(-177,24,14,'grid',4,{room:'dress'})
-  for(const s of [-1,1]){this.back(s*50,-88,14,26,16,PAL[s>0?0:4]);this.back(s*34,-70,16,20,14,PAL[2]);this.back(s*34,-106,16,23,18,PAL[3])}
-  this.back(0,-200,60,14,20,PAL[5])
+  this.back(50,-88,14,26,16,PAL[0]);this.back(34,-70,16,20,14,PAL[2]);this.back(34,-106,16,23,18,PAL[3]);this.back(-94,-88,14,26,16,PAL[4]);this.back(-77,-70,14,20,14,PAL[2]);this.back(-77,-106,14,23,18,PAL[3])
+  this.back(4,-200,64,14,20,PAL[5]);this.back(-46,-200,34,14,16,PAL[1]);this.back(-44,18,40,14,15,PAL[3])
+  // the second avenue, back to back with the first. Alleys and the filling station join them
+  const W=(z,len,h,type,p,o={})=>this.building(-1,z,len,h,type,p,{ox:-44,...o}),E=(z,len,h,type,p,o={})=>this.building(1,z,len,h,type,p,{ox:-44,...o})
+  E(-19,24,9.5,'grid',1);E(-47,24,11,'slab',5);E(-70,20,13,'arch',2,{room:'records'});E(-106,23,9.4,'slab',0,{room:'dress'});E(-153,20,11,'grid',6,{room:'barber'});E(-177,24,10,'slab',2)
+  W(-19,24,12.6,'slab',3);W(-47,24,9.6,'arch',0);W(-70,20,12.5,'hotel',4,{room:'lobby'});W(-106,23,10,'grid',5,{room:'wash'});W(-130,23,12.6,'slab',1,{room:'tv'});W(-153,20,9.4,'arch',6,{room:'lobby'});W(-177,24,12.7,'grid',0)
   for(let i=0;i<16;i++){const x=-70+i*9.5+rnd(-2,2);if(abs(x)<8)continue;this.back(x,96+rnd(0,40),7,7,rnd(16,46),PAL[i%7],true)}
   const b=new Build;b.cyl(0,0,0,3.2,.9,38,CREAM,{seg:20}).cyl(0,36,0,1.5,8.5,2.2,RED,{seg:40}).cyl(0,38.2,0,8.5,5.5,1.7,CREAM,{seg:40}).cyl(0,39.9,0,5,1,2.2,GL,{seg:32,k:1}).cyl(0,42,0,.4,.05,14,CREAM,{seg:8});for(let i=0;i<28;i++){const a=i/28*6.283;b.ball(cos(a)*8.3,38.2,sin(a)*8.3,.32,LIT,{seg:8,rings:6,glow:1.4})}
   b.box(0,17,-30,150,1.4,1.6,CREAM);for(let i=0;i<6;i++)b.box(-62+i*25,0,-30,1.2,17,1.2,CREAM);for(let i=0;i<4;i++)b.box(4+i*7.2,18.6,-30,6.8,2.6,2.6,i%3?'#7cc6b4':RED,{k:5}).box(4+i*7.2,19.6,-30,5.8,.9,2.7,LIT,{glow:1.3})
@@ -153,11 +157,18 @@ export class City{
   for(const [x,z] of [[-6.4,5],[6.5,-9],[-6.6,-58],[6.5,-64],[6.4,-143],[-6.4,-166]])P('bench',x,z,x<0?PI/2:-PI/2)
   for(const z of [-3,-8,-13,-50,-55,-68,-156,-161])P('meter',5.1,z)
   P('kiosk',4.0,-47.5);for(const [k,x,z,r] of [['bin',7.9,-101.6,0],['post',7.9,-111.2,-PI/2],['bin',-7.9,-119,0],['post',-7.9,-76,PI/2],['bin',6.4,-139.6,0]])P(k,x,z,r)
+  for(const z of [-16,-31,-46,-62,-78.5,-98,-112,-127,-142,-157,-172])for(const s of [-1,1])P('lamp',-44+s*5.35,z+s*2,0)
+  for(const z of [-24,-39,-54,-70,-105,-120,-150,-165])for(const s of [-1,1])P(z%4?'palm':'tree',-44+s*6.6,z-s*1.6,rnd(6.28))
+  for(const [x,z] of [[-50.4,-34],[-37.6,-58],[-50.4,-109],[-37.6,-147]])P('bench',x,z,x<-44?PI/2:-PI/2)
+  for(const [x,z] of [[-50.6,-122.5],[-51.2,-125.4]])P('table',x,z);for(const [x,z,q] of [[-37.6,-101,PI/2],[-50.4,-116,PI/2],[-37.6,-116.5,PI/2],[-50.4,-131.5,PI/2],[-29.6,-121.5,0],[-29.6,-139,0]])P('planter',x,z,q)
+  P('kiosk',-37.7,-74);for(const [k,x,z] of [['bin',-51.9,-101],['post',-36.2,-64],['bin',-36.2,-112],['post',-51.9,-141]])P(k,x,z,0);for(const z of [-42,-49,-56,-110,-117,-152])P('meter',-38.9,z)
   // the square: beds of flowers, the newsstand, the cafe tables, and two of next year's cars on show
   for(const [k,x,z,r] of [['police',0,-88,0],['planter',2.6,-98.0,0],['planter',-2.6,-98.0,0],['planter',6.2,-96.9,0],['planter',-5.7,-98.2,0],['planter',-5.7,-105.2,0],['kiosk',5.9,-104.5,0],['planter',2.6,-122.9,0],['planter',-2.6,-122.9,0],['planter',6.3,-113.2,PI/2],['planter',5.9,-125.6,0],['planter',0,-117.0,0]])P(k,x,z,r)
   for(const [x,z] of [[-6.2,-101.6],[-6.9,-103.5],[-7.0,-99.9]])P('table',x,z,rnd(6.28)*0)
   this.pumps=[[-13.2,-126.5],[-13.2,-133.5],[-16.4,-126.5],[-16.4,-133.5]].map(([x,z])=>P('pump',x,z))
   const C=(x,z,ry,c,r)=>this.car(x,z,ry,c,r)
+  C(-47.7,-28,0,'#ee7a5c');C(-40.3,-52,PI,'#7fb4de');C(-47.7,-64,0,'#f0b545');C(-40.3,-113,PI,'#a184d8');C(-47.7,-146,0,'#8fb4e0');C(-40.3,-161,PI,'#ea8ea0')
+  for(const [x,z,d,c] of [[-42,-20,-1,'#f6bd52'],[-46,-150,1,'#7cc6b4'],[-42,-120,-1,'#ea8ea0']]){const q=C(x,z,d<0?PI:0,c);q.mobile=true;q.tr=d;q.v=6}
   C(-3.7,3,0,'#8fb4e0');C(3.7,-26,PI,'#ea8ea0');C(-3.7,-57,0,'#f6bd52');C(3.7,-69,PI,'#7fb4de');C(10.6,-90.5,-PI/2,'#ee7a5c');C(-3.7,-111,.42,'#a184d8');C(3.6,-108.2,PI-.42,'#f0b545');C(3.7,-150,PI,'#f6bd52');C(-3.7,-160,0,'#ea8ea0');C(-12.5,-85.6,PI/2,'#7fb4de')
   for(const [x,z] of [[-3.7,-111],[3.6,-108.2]])for(let i=0;i<7;i++){const a=i/7*6.283+.2;P('rope',x+cos(a)*3.0,z+sin(a)*3.0)}
   for(const k in PROP){const list=this.props.filter(p=>p.k===k);if(!list.length)continue;const m=new T.InstancedMesh(propGeo(k),propM,list.length);m.castShadow=m.receiveShadow=true;m.userData.list=list;m.frustumCulled=false;this.g.add(m);this.im[k]=m}
@@ -172,14 +183,14 @@ export class City{
   // turntables for the show cars
   const b=new Build;for(const [x,z] of [[-3.7,-111],[3.6,-108.2]])b.cyl(x,0,z,2.95,2.9,.03,'#fbe6cf',{seg:48,vary:0}).cyl(x,.03,z,2.72,2.72,.01,'#b7a59e',{seg:48,vary:0});const d=new T.Mesh(b.geo(),solid);d.receiveShadow=true;this.g.add(d)}
  building(side,z,len,h,type,p,o){
-  const dep=o.dep||12,b=new Build,x=side*(8.6+dep/2);(TYPES[type])(b,{dep,len,h,c:PAL[p],flip:-side,...o});  const geo=b.geo(),m=new T.Mesh(geo,surf({cut:true}));m.position.set(x,0,z);m.rotation.y=side>0?PI:0;m.castShadow=m.receiveShadow=true;this.g.add(m);m.updateMatrixWorld()
-  const q={type,side,x,z,dep,len,h,mesh:m,geo,bits:geo.userData.bits,s:side>0?-1:1,hp:o.hp||max(3,Math.round(h/3.2)),cut:0,colors:PAL[p],x0:x-dep/2,x1:x+dep/2,z0:z-len/2,z1:z+len/2,big:1,top:geo.boundingBox.max.y}
+  const dep=o.dep||12,b=new Build,ox=o.ox||0,x=ox+side*(8.6+dep/2);(TYPES[type])(b,{dep,len,h,c:PAL[p],flip:-side,...o});  const geo=b.geo(),m=new T.Mesh(geo,surf({cut:true}));m.position.set(x,0,z);m.rotation.y=side>0?PI:0;m.castShadow=m.receiveShadow=true;this.g.add(m);m.updateMatrixWorld()
+  const q={type,side,ox,x,z,dep,len,h,mesh:m,geo,bits:geo.userData.bits,s:side>0?-1:1,hp:o.hp||max(3,Math.round(h/3.2)),cut:0,colors:PAL[p],x0:x-dep/2,x1:x+dep/2,z0:z-len/2,z1:z+len/2,big:1,top:geo.boundingBox.max.y}
   if(type==='station'){q.x1=x-dep/2+5.2;q.z0=z-len*.26;q.z1=z+len*.26;q.open=1}
   q.inn=null;if(o.room){const r=new Build;room(r,dep,len,o.room,PAL[p]);const im=new T.Mesh(r.geo(),m.material);im.receiveShadow=true;im.visible=false;m.add(im);q.inn=im}this.B.push(q);return q}
  prop(k,x,z,ry=0){const d=PROP[k],p={k,x,z,ry,hp:d.hp,max:d.hp,alive:true,r:d.r||0};if(d.cover){const [a,b,h]=d.cover,c=abs(cos(ry)),s=abs(sin(ry));p.hw=a*c+b*s;p.hd=a*s+b*c;p.h=h;p.cover=k!=='pump'}this.props.push(p);return p}
  place(p){this.near=null}
  // send only the street furniture around the camera
- near_(z,r,sky){this.far.visible=this.far2.visible=sky;if(this.near!==null&&abs(this.near-z)<5&&this.nr===r)return;this.near=z;this.nr=r;const U=new T.Vector3(0,1,0),one=new T.Vector3(1,1,1),v=new T.Vector3();for(const k in this.im){const m=this.im[k];let n=0;for(const p of m.userData.list)if(p.alive&&abs(p.z-z)<r)m.setMatrixAt(n++,this.M.compose(v.set(p.x,0,p.z),this.Q.setFromAxisAngle(U,p.ry),one));m.count=n;m.visible=n>0;m.instanceMatrix.needsUpdate=true}for(const c of this.cars)c.mesh.visible=abs(c.z-z)<r+4;for(const b of this.B)b.mesh.visible=!b.down&&abs(b.z-z)<r+b.len}
+ near_(x,z,r,sky){this.far.visible=this.far2.visible=sky;for(const c of this.cars)c.mesh.visible=abs(c.z-z)<r+4&&abs(c.x-x)<34;if(this.near!==null&&abs(this.near-z)<5&&abs(this.nx-x)<4&&this.nr===r)return;this.near=z;this.nx=x;this.nr=r;const U=new T.Vector3(0,1,0),one=new T.Vector3(1,1,1),v=new T.Vector3();for(const k in this.im){const m=this.im[k];let n=0;for(const p of m.userData.list)if(p.alive&&abs(p.z-z)<r&&abs(p.x-x)<30)m.setMatrixAt(n++,this.M.compose(v.set(p.x,0,p.z),this.Q.setFromAxisAngle(U,p.ry),one));m.count=n;m.visible=n>0;m.instanceMatrix.needsUpdate=true}for(const b of this.B)b.mesh.visible=!b.down&&abs(b.z-z)<r+b.len/2&&abs(b.x-x)<34}
  car(x,z,ry,c,r,big){const m=new T.Mesh(carGeo(c,r,big),solid);m.castShadow=m.receiveShadow=true;m.rotation.order='YXZ';const q={x,z,y:0,ry,mesh:m,color:c,hp:90,alive:true,burn:-1,vy:0,spin:0,pitch:0,roll:0,h:1.15,cover:true,car:true};this.g.add(m);this.box(q);this.cars.push(q);this.setCar(q);return q}
  box(q){const c=abs(cos(q.ry)),s=abs(sin(q.ry));q.hw=1*c+2.6*s;q.hd=1*s+2.6*c}
  setCar(q){q.mesh.position.set(q.x,q.y,q.z);q.mesh.rotation.set(q.pitch,q.ry,q.roll)}
@@ -191,20 +202,20 @@ export class City{
   const test=(o,x0,x1,z0,z1)=>{let a=0,b=t0;if(Math.abs(dx)<1e-6){if(x<x0||x>x1)return}else{let p=(x0-x)/dx,q=(x1-x)/dx;if(p>q)[p,q]=[q,p];a=Math.max(a,p);b=Math.min(b,q)}if(Math.abs(dz)<1e-6){if(z<z0||z>z1)return}else{let p=(z0-z)/dz,q=(z1-z)/dz;if(p>q)[p,q]=[q,p];a=Math.max(a,p);b=Math.min(b,q)}if(a<=b&&a<t0){if(o.h<2&&a<skip)return;t0=a;best=o}}
   for(const b of this.B)if(!b.down&&b.h>y)test(b,b.x0,b.x1,b.z0,b.z1);for(const b of this.solidB||[])test(b,b.x0,b.x1,b.z0,b.z1)
   for(const c of this.cars)if(c!==ignore&&c.y<.5&&c.h>y)test(c,c.x-c.hw,c.x+c.hw,c.z-c.hd,c.z+c.hd);for(const p of this.props)if(p.alive&&p.hw&&p.h>y&&p!==ignore)test(p,p.x-p.hw,p.x+p.hw,p.z-p.hd,p.z+p.hd)
-  if(this.open<.5&&(z+33)*(z+dz*max+33)<0){const a=(-33-z)/dz;if(a<t0){t0=a;best={shutter:1,h:5}}}
   return {t:t0,o:best}}
  clear(a,b,y=1.35){const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return this.ray(a.x,a.z,dx/l,dz/l,l-.2,y,1.6).o===null}
  // --- finding the way: a grid of half-blocked cells and a straightened path
- grid(){const G=.75;this.G=G;this.gx=Math.ceil(68/G);this.gz=Math.ceil(236/G);const g=this.cells=new Uint8Array(this.gx*this.gz),r=.42,mark=(x0,x1,z0,z1)=>{for(let j=Math.max(0,Math.ceil((40-z1-r)/G-.5));j<this.gz&&40-(j+.5)*G>z0-r;j++)for(let i=Math.max(0,Math.ceil((x0-r+34)/G-.5));i<this.gx&&(i+.5)*G-34<x1+r;i++)g[j*this.gx+i]=1}
-  for(const b of this.B)if(!b.down)mark(b.x0,b.x1,b.z0,b.z1);else if(b.rub)mark(b.rub[0],b.rub[1],b.rub[2],b.rub[3]);for(const c of this.cars)if(c!==this.moving)mark(c.x-c.hw,c.x+c.hw,c.z-c.hd,c.z+c.hd);for(const p of this.props)if(p.alive&&p.hw)mark(p.x-p.hw,p.x+p.hw,p.z-p.hd,p.z+p.hd);else if(p.alive&&(p.k==='tree'||p.k==='palm'))mark(p.x-.34,p.x+.34,p.z-.34,p.z+.34);for(const b of this.solidB||[])mark(b.x0,b.x1,b.z0,b.z1);mark(-8.7,-7.4,-34,-32);mark(7.4,8.7,-34,-32);this.stale=false}
- blocked(x,z){const i=Math.floor((x+34)/this.G),j=Math.floor((40-z)/this.G);return i<0||j<0||i>=this.gx||j>=this.gz||this.cells[j*this.gx+i]===1}
- free(x,z){if(!this.blocked(x,z))return {x,z};for(let r=1;r<14;r++){let b=null,bd=1e9;for(let k=0;k<20;k++){const a=k/20*6.283,X=x+Math.cos(a)*r*.6,Z=z+Math.sin(a)*r*.6;if(!this.blocked(X,Z)){const d=Math.abs(X)*.05;if(d<bd){bd=d;b={x:X,z:Z}}}}if(b)return b}return {x,z}}
- walkable(a,b){const d=Math.hypot(b.x-a.x,b.z-a.z),n=Math.ceil(d/.3);for(let i=1;i<=n;i++)if(this.blocked(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false;return true}
- path(a,b){if(this.stale)this.grid();b=this.free(b.x,b.z);if(this.walkable(a,b))return [b];const {G,gx,gz,cells}=this,id=(x,z)=>clamp(Math.floor((40-z)/G),0,gz-1)*gx+clamp(Math.floor((x+34)/G),0,gx-1),A=this.free(a.x,a.z),s=id(A.x,A.z),e=id(b.x,b.z),n=gx*gz
+ grid(){const G=.75,X0=this.X0=-70;this.G=G;this.gx=Math.ceil(94/G);this.gz=Math.ceil(236/G);const fill=(r,small)=>{const g=new Uint8Array(this.gx*this.gz),mark=(x0,x1,z0,z1)=>{for(let j=Math.max(0,Math.ceil((40-z1-r)/G-.5));j<this.gz&&40-(j+.5)*G>z0-r;j++)for(let i=Math.max(0,Math.ceil((x0-r-X0)/G-.5));i<this.gx&&(i+.5)*G+X0<x1+r;i++)g[j*this.gx+i]=1}
+  for(const b of this.B)if(!b.down)mark(b.x0,b.x1,b.z0,b.z1);else if(b.rub)mark(b.rub[0],b.rub[1],b.rub[2],b.rub[3]);for(const c of this.cars)if(!c.mobile)mark(c.x-c.hw,c.x+c.hw,c.z-c.hd,c.z+c.hd);for(const p of this.props)if(p.alive&&p.hw)mark(p.x-p.hw,p.x+p.hw,p.z-p.hd,p.z+p.hd);else if(small&&p.alive&&(p.k==='tree'||p.k==='palm'))mark(p.x-.34,p.x+.34,p.z-.34,p.z+.34);for(const b of this.solidB||[])mark(b.x0,b.x1,b.z0,b.z1);return g}
+  this.cells=fill(.42,true);this.wide=fill(1.0,false);{const G=this.G;for(let j=0;j<this.gz;j++){const z=40-(j+.5)*G;if(z<-96&&z>-126)for(let i=0;i<this.gx;i++){const x=(i+.5)*G+this.X0;if(abs(x)<8.6)this.wide[j*this.gx+i]=1}}}this.stale=false}
+ blocked(x,z,C=this.cells){const i=Math.floor((x-this.X0)/this.G),j=Math.floor((40-z)/this.G);return i<0||j<0||i>=this.gx||j>=this.gz||C[j*this.gx+i]===1}
+ free(x,z,C=this.cells,to){if(!this.blocked(x,z,C))return {x,z};for(let r=1;r<34;r++){let b=null,bd=1e9;for(let k=0;k<20;k++){const a=k/20*6.283,X=x+Math.cos(a)*r*.6,Z=z+Math.sin(a)*r*.6;if(!this.blocked(X,Z,C)){const d=to?Math.hypot(X-to.x,Z-to.z):k;if(d<bd){bd=d;b={x:X,z:Z}}}}if(b)return b}return {x,z}}
+ walkable(a,b,C=this.cells){const d=Math.hypot(b.x-a.x,b.z-a.z),n=Math.ceil(d/.3);for(let i=1;i<=n;i++)if(this.blocked(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n,C))return false;return true}
+ path(a,b,C){if(this.stale)this.grid();const cells=C==='car'?this.wide:this.cells;b=this.free(b.x,b.z,cells,a);if(this.walkable(a,b,cells))return [b];const {G,gx,gz,X0}=this,id=(x,z)=>clamp(Math.floor((40-z)/G),0,gz-1)*gx+clamp(Math.floor((x-X0)/G),0,gx-1),A=this.free(a.x,a.z,cells,b),s=id(A.x,A.z),e=id(b.x,b.z),n=gx*gz
   if(!this.gs||this.gs.length!==n){this.gs=new Float32Array(n);this.pr=new Int32Array(n)}const gs=this.gs.fill(1e9),pr=this.pr,ex=e%gx,ez=e/gx|0,H=[],hc=i=>{const x=Math.abs(i%gx-ex),z=Math.abs((i/gx|0)-ez);return Math.max(x,z)+.41*Math.min(x,z)}
   const push=(f,i)=>{let k=H.length;H.push([f,i]);while(k){const p=k-1>>1;if(H[p][0]<=f)break;H[k]=H[p];k=p}H[k]=[f,i]},pop=()=>{const r=H[0],l=H.pop();if(H.length){let k=0;for(;;){let c=2*k+1;if(c>=H.length)break;if(c+1<H.length&&H[c+1][0]<H[c][0])c++;if(H[c][0]>=l[0])break;H[k]=H[c];k=c}H[k]=l}return r}
-  gs[s]=0;pr[s]=-1;push(hc(s),s);let it=0,ok=false;while(H.length&&it++<9000){const [,i]=pop();if(i===e){ok=true;break}const x=i%gx,z=i/gx|0;for(let k=0;k<8;k++){const dx=[1,-1,0,0,1,1,-1,-1][k],dz=[0,0,1,-1,1,-1,1,-1][k],X=x+dx,Z=z+dz;if(X<0||Z<0||X>=gx||Z>=gz)continue;const j=Z*gx+X;if(cells[j]||k>3&&(cells[z*gx+X]||cells[Z*gx+x]))continue;const c=gs[i]+(k>3?1.414:1);if(c<gs[j]-1e-4){gs[j]=c;pr[j]=i;push(c+hc(j),j)}}}
-  if(!ok)return [];const P=[];for(let i=e;i>=0;i=pr[i])P.push({x:(i%gx+.5)*G-34,z:40-((i/gx|0)+.5)*G});P.reverse();P[P.length-1]=b;const o=[];let c=a,k=0;while(k<P.length){let f=k;for(let j=Math.min(P.length-1,k+26);j>k;j--)if(this.walkable(c,P[j])){f=j;break}o.push(P[f]);c=P[f];k=f+1}return o}
+  gs[s]=0;pr[s]=-1;push(hc(s),s);let it=0,ok=false;while(H.length&&it++<42000){const [,i]=pop();if(i===e){ok=true;break}const x=i%gx,z=i/gx|0;for(let k=0;k<8;k++){const dx=[1,-1,0,0,1,1,-1,-1][k],dz=[0,0,1,-1,1,-1,1,-1][k],X=x+dx,Z=z+dz;if(X<0||Z<0||X>=gx||Z>=gz)continue;const j=Z*gx+X;if(cells[j]||k>3&&(cells[z*gx+X]||cells[Z*gx+x]))continue;const c=gs[i]+(k>3?1.414:1);if(c<gs[j]-1e-4){gs[j]=c;pr[j]=i;push(c+hc(j),j)}}}
+  if(!ok)return [];const P=[];for(let i=e;i>=0;i=pr[i])P.push({x:(i%gx+.5)*G+X0,z:40-((i/gx|0)+.5)*G});P.reverse();P[P.length-1]=b;const o=[];let c=a,k=0;while(k<P.length){let f=k;for(let j=Math.min(P.length-1,k+40);j>k;j--)if(this.walkable(c,P[j],cells)){f=j;break}o.push(P[f]);c=P[f];k=f+1}return o}
  finish(){if(this.bb){this.bm.geometry.dispose();this.bm.geometry=this.bb.geo();this.far=new T.Mesh(this.bf.geo(),solid);this.g.add(this.far);this.bb=null}}
  free3(){this.scene.remove(this.g);this.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.isInstancedMesh)o.dispose()})}
 }

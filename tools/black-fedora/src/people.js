@@ -26,12 +26,12 @@ function dye(map,dyes){
 export async function loadPeople(b64){
  const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i)
  G=await new Promise((ok,no)=>new GLTFLoader().parse(u.buffer,'',ok,no));let mesh;G.scene.traverse(o=>{if(o.isSkinnedMesh)mesh=o})
- const {out,cloth}=dye(mesh.material.map,{black:[19,18,24,1.6],white:[238,230,220,.9],teal:[36,176,170,1.4]})
+ const {out,cloth}=dye(mesh.material.map,{black:[19,18,24,1.6],white:[238,230,220,.9],teal:[36,176,170,1.4],cop:[44,84,196,1.5]})
  const geo=facet(mesh.geometry,mesh.skeleton.bones.findIndex(b=>/Head$/.test(b.name)),cloth);for(const k in out)mats[k]=new T.MeshLambertMaterial({map:out[k],emissive:0xffffff,emissiveMap:out[k],emissiveIntensity:k==='black'?.10:.05})
  {geo.computeBoundingBox();const bh=geo.boundingBox.max.y,uv=geo.attributes.uv.array,n=uv.length/6;for(const k in out){const cv=out[k].image,w=cv.width,h=cv.height,d=cv.getContext('2d').getImageData(0,0,w,h).data,col=new Float32Array(n*9);
   for(let i=0;i<n;i++){let r=0,g=0,b=0,c=0;const u=i*6;for(let a=0;a<=4;a++)for(let e=0;e<=4-a;e++){const f=4-a-e,U=(uv[u]*a+uv[u+2]*e+uv[u+4]*f)/4,V=(uv[u+1]*a+uv[u+3]*e+uv[u+5]*f)/4,x=Math.min(w-1,Math.max(0,U*w|0)),y=Math.min(h-1,Math.max(0,V*h|0)),j=(y*w+x)*4;r+=d[j];g+=d[j+1];b+=d[j+2];c++}
-   let C=new T.Color(r/c/255,g/c/255,b/c/255);const hs={};C.getHSL(hs);const base={black:[17,16,23],white:[238,230,220],teal:[30,160,156]}[k].map(v=>v/255);const near=Math.abs(C.r-base[0])+Math.abs(C.g-base[1])+Math.abs(C.b-base[2]);if(near<(k==='white'?.44:.42))C.setRGB(...base.map((v,q)=>lerp([C.r,C.g,C.b][q],v,.88)));{const P=geo.attributes.position.array,N=geo.attributes.normal.array;let X=0,Y=0,nz=0;for(let q=0;q<3;q++){X+=P[(i*3+q)*3]/3;Y+=P[(i*3+q)*3+1]/3;nz+=N[(i*3+q)*3+2]/3}const H=Y/bh,lum=(C.r+C.g+C.b)/3;
-    if(k!=='black'){if(H<.052)C.setRGB(.09,.07,.10);else if(H<.50&&near<.5)C.multiplyScalar(.84);if(H>.66&&H<.815&&Math.abs(X)<.032*bh&&nz>.35)C.setRGB(.10,.08,.12);if(H>.928&&H<.948)C.setRGB(.10,.08,.12)}}
+   let C=new T.Color(r/c/255,g/c/255,b/c/255);const hs={};C.getHSL(hs);const base={black:[17,16,23],white:[238,230,220],teal:[30,160,156],cop:[40,78,188]}[k].map(v=>v/255);const near=Math.abs(C.r-base[0])+Math.abs(C.g-base[1])+Math.abs(C.b-base[2]);if(near<(k==='white'?.44:.42))C.setRGB(...base.map((v,q)=>lerp([C.r,C.g,C.b][q],v,.88)));{const P=geo.attributes.position.array,N=geo.attributes.normal.array;let X=0,Y=0,nz=0;for(let q=0;q<3;q++){X+=P[(i*3+q)*3]/3;Y+=P[(i*3+q)*3+1]/3;nz+=N[(i*3+q)*3+2]/3}const H=Y/bh,lum=(C.r+C.g+C.b)/3;
+    if(k!=='black'){if(H<.052)C.setRGB(.09,.07,.10);else if(H<.50&&near<.5)C.multiplyScalar(.84);if(H>.66&&H<.815&&Math.abs(X)<.032*bh&&nz>.35)C.setRGB(.10,.08,.12);if(H>.928&&H<.948)k==='cop'?C.setRGB(1,.86,.45):C.setRGB(.10,.08,.12)}}
     C.convertSRGBToLinear();for(let q=0;q<3;q++){col[i*9+q*3]=C.r;col[i*9+q*3+1]=C.g;col[i*9+q*3+2]=C.b}}
   const g=new T.BufferGeometry();for(const a in geo.attributes)g.setAttribute(a,geo.attributes[a]);g.setAttribute('color',new T.BufferAttribute(col,3));g.boundingSphere=geo.boundingSphere;geos[k]=g}}
  for(const a of G.animations)clips[a.name]=a
@@ -51,7 +51,7 @@ export class Rig{
   this.w={Idle:1,Walking:0,Running:0,GetUp:0};this.crouch=0;this.aimW=0;this.gun={p:new T.Vector3(),q:new T.Quaternion()};this.muzzle=new T.Vector3();this.head=new T.Vector3()}
  // s: x y z yaw speed aim(0-1) aimDir crouch lean weapon down(0-1) up(getting up time or -1) recoil
  update(dt,s){
-  const {B,w,act}=this,k=Math.min(1,dt*9);const run=clamp((s.speed-2.3)/.9),walk=clamp(s.speed/1)*(1-run),lying=s.down>0&&s.up>=0,flat=s.down>0&&s.up<0
+  const {B,w,act}=this,k=Math.min(1,dt*9);const run=clamp((s.speed-(s.stroll?3.7:2.3))/.9),walk=clamp(s.speed/1)*(1-run),lying=s.down>0&&s.up>=0,flat=s.down>0&&s.up<0
   const want={Idle:lying?0:Math.max(0,1-run-walk),Walking:lying?0:walk,Running:lying?0:run,GetUp:lying?1:0};for(const n in w){w[n]=lying?want[n]*Math.min(1,dt*14)+w[n]*(1-Math.min(1,dt*14)):lerp(w[n],want[n],k);act[n].setEffectiveWeight(w[n])}
   act.Running.timeScale=clamp(s.speed/(5*SCALE),.48,2.2);act.Walking.timeScale=clamp(s.speed/(1.5*SCALE),.7,2);if(lying){act.GetUp.paused=true;act.GetUp.time=s.up>=0?Math.min(clips.GetUp.duration-.01,s.up):0}
   this.mix.update(dt)

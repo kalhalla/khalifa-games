@@ -67,18 +67,18 @@ export function groundMat(){
  float ln(float d,float w,float f){return 1.-smoothstep(w-f,w+f,abs(d));}
  float inn(float d,float f){return smoothstep(-f,f,d);}
  float box(vec2 p,vec2 c,vec2 h,float f){vec2 d=h-abs(p-c);return inn(min(d.x,d.y),f);}
- vec3 ground(vec2 p){vec2 dx=fwidth(p);float f=max(dx.x,dx.y)*.75+.002;float ax=abs(p.x),sz=abs(p.y+88.);vec4 n=texture2D(uNoise,p*.045),g=texture2D(uNoise,p*.31),q=texture2D(uNoise,p*.013+.3);
+ vec3 ground(vec2 p){vec2 dx=fwidth(p);float f=max(dx.x,dx.y)*.75+.002;vec4 n=texture2D(uNoise,p*.045),g=texture2D(uNoise,p*.31),q=texture2D(uNoise,p*.013+.3),n9=texture2D(uNoise,p*.09+.6),n2=texture2D(uNoise,p*.021+.17);vec2 w0=p;bool B=p.x<-22.;if(B)p.x+=44.;float ax=abs(p.x),sz=abs(p.y+88.);
   // paving slabs, each a touch different, laid across the walk
   vec2 sl=p/vec2(1.55,1.72);float row=floor(sl.y);sl.x+=mod(row,2.)*.5;vec2 id=floor(sl),fs=fract(sl);float hs=h1(id);vec3 pave=mix(vec3(.720,.615,.530),vec3(.830,.730,.620),hs*.75+n.r*.35);pave*=.93+.13*g.g;pave=mix(pave,pave*vec3(.80,.90,.96),step(.93,h1(id+7.)));
   float jw=.016,jx=min(fs.x,1.-fs.x)*1.55,jy=min(fs.y,1.-fs.y)*1.72;float jo=max(1.-inn(jx-jw,f),1.-inn(jy-jw,f));pave*=1.-.34*jo*clamp(.03/f,0.,1.);pave*=1.-.16*smoothstep(.45,.75,n.a);
   // asphalt: grain, wheel tracks, patches, cracks
   vec3 tar=mix(vec3(.205,.170,.235),vec3(.275,.228,.300),n.r);tar*=.84+.32*g.g*clamp(.05/f,.0,1.)+.16*(1.-clamp(.05/f,0.,1.));bool main_=ax<4.8;float lane=main_?ax:sz;float tr=exp(-pow((lane-1.35)*2.1,2.))+exp(-pow((lane-3.35)*2.1,2.));tar*=1.-.13*tr*(.5+n.r);tar*=1.+.10*exp(-pow((lane-2.35)*1.9,2.));
   vec2 pc=p/vec2(4.1,7.3);vec2 pi=floor(pc);float ph=h1(pi+3.);vec2 pf=(fract(pc)-.5)*vec2(4.1,7.3);if(ph>.72){float b=box(pf,vec2(h1(pi)-.5,0.),vec2(.7+.7*h1(pi+1.),1.+1.6*h1(pi+2.)),f);float e=b*(1.-box(pf,vec2(h1(pi)-.5,0.),vec2(.63+.7*h1(pi+1.),.93+1.6*h1(pi+2.)),f));tar=mix(tar,tar*.80,b);tar=mix(tar,tar*.62,e*.8);}
-  float ck=(1.-smoothstep(.0,.55,texture2D(uNoise,p*.021+.17).b))*smoothstep(.46,.62,q.r);tar*=1.-.16*ck*clamp(.04/f,0.,1.);tar*=1.-.25*smoothstep(.62,.8,texture2D(uNoise,p*.09+.6).a)*smoothstep(.55,.2,abs(lane-2.35));
+  float ck=(1.-smoothstep(.0,.55,n2.b))*smoothstep(.46,.62,q.r);tar*=1.-.16*ck*clamp(.04/f,0.,1.);tar*=1.-.25*smoothstep(.62,.8,n9.a)*smoothstep(.55,.2,abs(lane-2.35));
   // road paint, worn
   float wear=smoothstep(.20,.52,g.r*.6+n.a*.55+g.g*.12);vec3 white=vec3(.83,.74,.64);float cross_=step(sz,8.6)*step(ax,4.8);float pt=0.;
-  if(p.y<-99.||p.y>-77.||ax>8.)if(ax<4.8&&sz>8.6&&!(p.y>-125.5&&p.y<-96.)){float d=mod(p.y,6.)-3.;pt=ln(p.x,.09,f)*inn(1.35-abs(d),f);pt=max(pt,ln(ax-4.42,.05,f));}
-  if(sz<4.8&&ax>9.6){float d=mod(p.x,6.)-3.;pt=ln(p.y+88.,.09,f)*inn(1.35-abs(d),f);pt=max(pt,ln(sz-4.42,.05,f));}
+  if(p.y<-99.||p.y>-77.||ax>8.)if(ax<4.8&&sz>8.6&&(B||!(p.y>-125.5&&p.y<-96.))){float d=mod(p.y,6.)-3.;pt=ln(p.x,.09,f)*inn(1.35-abs(d),f);pt=max(pt,ln(ax-4.42,.05,f));}
+  if(sz<4.8&&ax>9.6){float d=mod(w0.x,6.)-3.;pt=ln(p.y+88.,.09,f)*inn(1.35-abs(d),f);pt=max(pt,ln(sz-4.42,.05,f));}
   {float z=sz-6.55;float b=inn(1.3-abs(z),f)*inn(4.35-ax,f)*inn(.36-abs(mod(p.x+.625,1.25)-.625),f);pt=max(pt,b);float x=ax-7.;b=inn(1.3-abs(x),f)*inn(4.35-sz,f)*inn(.36-abs(mod(p.y+88.+.625,1.25)-.625),f);pt=max(pt,b);}
   pt=max(pt,ln(sz-8.45,.17,f)*step(ax,4.5)*step(p.x*sign(-(p.y+88.)),0.)*step(-95.,p.y));pt=max(pt,ln(ax-8.95,.17,f)*step(sz,4.5)*step(0.,(p.y+88.)*sign(p.x)));
   tar=mix(tar,white*(.88+.2*g.g),pt*mix(.45,.96,wear));
@@ -86,7 +86,7 @@ export function groundMat(){
   {vec2 c=vec2(1.9*sign(p.x+.01),floor(p.y/23.)*23.+9.);float r=length(p-c);if(r<.6&&sz>9.){float k=inn(.43-r,f);tar=mix(tar,vec3(.25,.20,.24)*(.8+.5*step(.5,fract(r*9.)))*(.85+.3*g.r),k);tar*=1.-.5*ln(r-.45,.03,f);}}
   // which surface
   float side=step(8.6,ax);bool road=ax<4.8||(sz<4.8);vec3 c;
-  bool sq=ax<8.6&&p.y<-96.6&&p.y>-124.6;
+  bool sq=!B&&ax<8.6&&p.y<-96.6&&p.y>-124.6;
   if(road&&!sq)c=tar;else c=pave;
   float kd=ax<8.6&&sz>4.8?ax-4.8:(ax>=8.6?sz-4.8:ax-4.8);if(sz<4.8)kd=-min(4.8-sz,99.);if(ax<4.8&&sz>=4.8)kd=ax-4.8;if(ax<4.8&&sz<4.8)kd=-9.;
   {vec2 cr=vec2(ax-4.8,sz-4.8);if(cr.x>0.&&cr.y>0.)kd=min(cr.x,cr.y);if(cr.x>0.&&cr.y>0.&&ax<8.6)kd=min(cr.x,cr.y);}
@@ -99,7 +99,7 @@ export function groundMat(){
    vec2 gr=abs(fract(p/2.4)-.5)*2.4;float br=max(1.-inn(1.2-gr.x-.012,f),1.-inn(1.2-gr.y-.012,f))*.0;float chip=g.g;t*=.93+.15*step(.80,chip)*clamp(.03/f,0.,1.)-.10*step(chip,.10)*clamp(.03/f,0.,1.);t*=.93+.13*n.r;t*=1.-.14*smoothstep(.5,.8,n.a);
    float ed=min(min(p.y+124.6,-96.6-p.y),8.6-ax);t=mix(t,vec3(.36,.27,.36),ln(ed-.35,.10,f));t=mix(t,cream*.94,inn(.24-ed,f));c=t;}
   // forecourt
-  {float k=box(p,vec2(-16.5,-130.),vec2(8.1,11.),f);if(k>0.){vec3 a=vec3(.690,.560,.500)*(.9+.2*n.r);vec2 b=abs(fract(p/3.6)-.5)*3.6;a*=1.-.3*max(1.-inn(1.8-b.x-.02,f),1.-inn(1.8-b.y-.02,f));a*=1.-.30*smoothstep(.55,.85,texture2D(uNoise,p*.07).a);a=mix(a,vec3(.86,.60,.24)*(.7+.5*wear),box(p,vec2(-14.8,-126.5),vec2(3.1,.95),f)-box(p,vec2(-14.8,-126.5),vec2(2.98,.83),f)+box(p,vec2(-14.8,-133.5),vec2(3.1,.95),f)-box(p,vec2(-14.8,-133.5),vec2(2.98,.83),f));c=mix(c,a,k);}}
+  {vec2 p=w0;float k=box(p,vec2(-16.5,-130.),vec2(8.1,11.),f);if(k>0.){vec3 a=vec3(.690,.560,.500)*(.9+.2*n.r);vec2 b=abs(fract(p/3.6)-.5)*3.6;a*=1.-.3*max(1.-inn(1.8-b.x-.02,f),1.-inn(1.8-b.y-.02,f));a*=1.-.30*smoothstep(.55,.85,texture2D(uNoise,p*.07).a);a=mix(a,vec3(.86,.60,.24)*(.7+.5*wear),box(p,vec2(-14.8,-126.5),vec2(3.1,.95),f)-box(p,vec2(-14.8,-126.5),vec2(2.98,.83),f)+box(p,vec2(-14.8,-133.5),vec2(3.1,.95),f)-box(p,vec2(-14.8,-133.5),vec2(2.98,.83),f));c=mix(c,a,k);}}
   // grime where walls and kerbs meet the floor
   float wall=ax-8.6;if(sz>8.2)c*=1.-.38*smoothstep(-1.1,0.,wall);return c;}\n`+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=ground(vW.xz);')}
  m.customProgramCacheKey=()=>'ground';return m}
