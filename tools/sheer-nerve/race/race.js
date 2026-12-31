@@ -2,7 +2,7 @@
    A match is three races: day, dusk, night. Each phone rides its own rider and draws the others; nobody waits for the line.
    Bots are the same ride worked out on every phone from the track number, so they cost no messages and look the same to all.
    Uses the relay Heavy Carat and Snow Cross use (600 characters a message, nothing stored). Codes are SN plus 4. */
-const VER = 1, RACES = 3, STAGE = [{ look:1, planet:1, name:'Day' }, { look:2, planet:1, name:'Dusk' }, { look:4, planet:2, name:'Night' }], POINTS = [4,3,2,1];
+const VER = 2, RACES = 3, STAGE = [{ look:1, planet:1, name:'Day' }, { look:2, planet:1, name:'Dusk' }, { look:4, planet:2, name:'Night' }], POINTS = [4,3,2,1];
 const SEAT = [{ n:'Blue', css:'#3f6bff', hex:null }, { n:'Yellow', css:'#ffd21f', hex:0xffc400 }, { n:'Pink', css:'#ff4fa8', hex:0xff2f94 }, { n:'Green', css:'#37d25a', hex:0x14b83c }], BOTS = ['Dusty','Flint','Mesa','Cob'];
 const QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random()*LETTERS.length|0]; return c; };
