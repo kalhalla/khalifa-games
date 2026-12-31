@@ -106,12 +106,12 @@ let S = { W:0, Q:0, N:'' }; try { S = { ...S, ...JSON.parse(localStorage.getItem
 const T = {
   g:9.8, L:26, M:62, help:.32,          // gravity; sideways grip m/s2; thumb travel px; steering help
   mu:.25, low:.0019, tall:.0031,        // friction; air drag crouched and stood up
-  pump:1.05, pop:3.6,                   // m/s from one clean roller; m/s of a jump
+  pump:1.35, pop:3.6,                   // m/s from one clean roller; m/s of a jump
   absorb:26,                            // m/s2 of falling-away ground that crouched legs can soak up
   skidAt:.74, skid:6.5, carve:.7,       // lean where the edge lets go; what skidding and leaning cost
   bank:13, bankGain:1.8, flatGrip:.5,                // how much a bank turns you; the push a high line gives; grip left on the flat inside
-  slip:.15, slipAcc:.13, slipLen:10,     // slipstream: drag removed, extra push, reach in metres
-  slam:12.5, down:1.6, safe:1.3,        // landing that puts you down; seconds down; seconds untouchable after
+  slip:.08, slipAcc:.07, slipLen:10,     // slipstream: drag removed, extra push, reach in metres
+  deck:4.6, slam:12.5, down:1.6, safe:1.3,        // drag of rolling along a jump's flat top; landing that puts you down; seconds down; seconds untouchable after
   ease:.05 };                           // how much the bots, and only the bots, ease off ahead of you and push on behind
 const WIDE = 6.5, HALF = .45, LONG = 1.75;
 
@@ -145,7 +145,7 @@ let PW, PB;                                        // half width, and bank heigh
 const samp = (a, s) => { const f = clamp(s, 0, a.length-1.01), i = f|0; return a[i]+(a[i+1]-a[i])*(f-i); };
 const wide = s => samp(PW, s), edge = s => wide(s)+.9;
 function buildCourse() {
-  segs = []; K = { end:0, endY:0, ev:[], lips:[], crests:[], tables:[], zones:[] }; const heads = [], narrow = []; let s = 0, y = 0, m = 0, h = 0;
+  segs = []; K = { end:0, endY:0, ev:[], lips:[], crests:[], tables:[], zones:[], pads:[] }; const heads = [], narrow = []; let s = 0, y = 0, m = 0, h = 0;
   const to = (ds, dy, m1) => { segs.push({ a:s, b:s+ds, y0:y, y1:y+dy, m0:m, m1 }); s += ds; y += dy; m = m1; };
   const flow = (len, g = -.1) => to(len, (m+g)/2*len, g);
   const rollers = (n, half = 8.4, hgt = .9) => { const g = -.1; if (m !== g) flow(6, g); const a = s; for (let i = 0; i < n; i++) { to(half, g*half+hgt*(i ? 1 : .5), g); K.crests.push(s); K.ev.push({ s:s+half*.42, kind:'pump' }); to(half, g*half-hgt*(i < n-1 ? 1 : .5), g); } K.zones.push(['rollers', a, s]); };
@@ -155,25 +155,31 @@ function buildCourse() {
   const stepDown = () => { const a = s; to(12, -.9, -.02); to(7, .1, .05); lip('low'); to(5, -1.3, -.3); to(25, -7.5, -.3); to(20, -3.8, -.1); K.zones.push(['drop', a, s]); };
   // orange lip: a long flat table. Jump and you reach the slope behind it. Don't and you slap down on top
   const table = () => { const a = s; to(12, -.7, 0); to(7, .75, .13); lip('pop'); const b = s; to(4, -.25, -.06); to(17, -.8, -.04); K.tables.push([b, s+1]); to(4, -.8, -.34); to(20, -6.8, -.34); to(16, -2.8, -.1); K.zones.push(['table', a, s]); };
+  // the cliff: the ground goes from under you. Low, about two seconds of falling; jump and you may clear the landing altogether
+  const cliff = () => { const a = s; to(14, -1.0, -.02); to(8, .2, .07); lip('low'); to(4, -1.5, -.72); to(16, -10.4, -.52); K.pads.push(s+12); to(40, -17.6, -.42); to(28, -7, -.1); K.zones.push(['drop big', a, s]); };
+  // the big one: a kicker, a long deck, and a landing you can't see until you're in the air
+  const kicker = () => { const a = s; to(14, -.7, .02); to(11, 1.55, .30); lip('pop'); const b = s; to(4, -.5, -.30); to(21, -3.4, -.08); K.tables.push([b, s+1]); to(5, -1.4, -.47); K.pads.push(s+22); to(46, -21.6, -.47); to(28, -7.6, -.1); K.zones.push(['table big', a, s]); };
+  // two in a row: the landing of the first is the run-up to the second
+  const double = () => { const a = s; to(12, -.7, .0); to(8, .45, .11); lip('pop'); let b = s; to(4, -.35, -.16); to(13, -1.4, -.06); K.tables.push([b, s+1]); to(4, -.9, -.40); K.pads.push(s+10); to(44, -17.0, -.36); to(16, -2.5, .02); to(8, .75, .17); lip('pop'); b = s; to(4, -.35, -.16); to(15, -1.7, -.06); K.tables.push([b, s+1]); to(4, -.9, -.42); K.pads.push(s+14); to(48, -19.8, -.40); to(24, -5.7, -.1); K.zones.push(['table double', a, s]); };
   to(6, -.3, -.12); to(20, -5.4, -.32); to(14, -2.9, -.1);
-  rollers(4); flow(14);
-  turn(44, 36, 'bend'); turn(-90, 66, 'bank left'); turn(84, 64, 'bank right');
-  flow(16); stepDown(); rollers(3); flow(10);
-  turn(-82, 62, 'bank left'); flow(12); table(); flow(8);
-  narrow.push([s-4, s+66]); turn(26, 34, 'squeeze'); turn(-12, 30, 'squeeze'); flow(10);
-  turn(72, 60, 'bank right'); rollers(5); flow(8);
-  turn(-60, 50, 'bank left'); flow(14); stepDown(); flow(12);
+  rollers(3); flow(12);
+  turn(40, 34, 'bend'); turn(-104, 74, 'bank left'); turn(98, 72, 'bank right');
+  flow(14); cliff(); rollers(3); flow(8);
+  turn(-96, 74, 'bank left'); flow(14); kicker(); flow(6);
+  narrow.push([s-4, s+52]); turn(26, 30, 'squeeze'); turn(-14, 22, 'squeeze'); flow(8);
+  turn(100, 78, 'bank right'); flow(10); double(); flow(6);
+  turn(-70, 58, 'bank left'); flow(12); cliff(); flow(14);
   K.fin = s; to(14, -.7, -.02); to(120, -1.2, 0); K.end = s; K.endY = y;
   let hi = 0, last = 0; const psi = q => { while (hi < heads.length && q >= heads[hi][1]) last = heads[hi++][2]; const g = heads[hi]; return !g || q < g[0] ? last : mix(last, g[2], smooth(g[0],g[1],q)); };
   const n = Math.ceil((s+200)/DS)+1; PX = new Float32Array(n); PZ = new Float32Array(n); PH = new Float32Array(n); PK = new Float32Array(n);
   let px = 0, pz = 0; for (let i = 0; i < n; i++) { PX[i] = px; PZ[i] = pz; PH[i] = psi(i*DS); const q = psi((i+.5)*DS); px += Math.sin(q)*DS; pz -= Math.cos(q)*DS; }
   for (let i = 1; i < n-1; i++) PK[i] = (PH[i+1]-PH[i-1])/(2*DS);
   const zn = Math.ceil(s+200); PW = new Float32Array(zn); PB = new Float32Array(zn);
-  for (let i = 0; i < zn; i++) { let w = WIDE; for (const [a,b] of narrow) w -= 3.7*smooth(a, a+22, i)*(1-smooth(b-22, b, i)); w += 4*smooth(K.fin-6, K.fin+24, i); PW[i] = w; const k = at(i).k; PB[i] = Math.sign(k)*Math.min(1, Math.abs(k)*30)*3.7*(w/WIDE); }
+  for (let i = 0; i < zn; i++) { let w = WIDE; for (const [a,b] of narrow) w -= 3.7*smooth(a, a+22, i)*(1-smooth(b-22, b, i)); w += 4*smooth(K.fin-6, K.fin+24, i); PW[i] = w; const k = at(i).k; const big = K.zones.some(z => z[0][0] === 'b' && z[0][3] === 'k' && i > z[1]-4 && i < z[2]+4) ? 6.8 : 3.4; PB[i] = Math.sign(k)*smooth(0, 1, Math.min(1, Math.abs(k)*32))*big*(w/WIDE); }
   K.ev.sort((a,b) => a.s-b.s);
 }
 /* bends are banked: a bowl, low on the inside, steeper the higher you go */
-function berm(s, d) { if (s < 0) return 0; const b = samp(PB, s); if (Math.abs(b) < .01) return 0; const w = wide(s), u = clamp((-d*Math.sign(b)+w)/(2*w), 0, 1.12); return Math.abs(b)*u*u*(1-smooth(8,20,Math.abs(d))); }
+function berm(s, d) { if (s < 0) return 0; const b = samp(PB, s); if (Math.abs(b) < .01) return 0; const w = wide(s), u = clamp((-d*Math.sign(b)+w)/(2*w), 0, 1.12); return Math.abs(b)*u*u*(1-smooth(9,27,Math.abs(d))); }
 const tilt = (s, d) => { const b = samp(PB, s), w = wide(s); return b*clamp((-d*Math.sign(b)+w)/(2*w), 0, 1.1)/w; };      // slope across the board, + leans you right
 const grip = (s, d) => { const b = samp(PB, s), w = wide(s); return 1-(1-T.flatGrip)*smooth(.6,2.6,Math.abs(b))*(1-smooth(.12,.45,(-d*Math.sign(b)+w)/(2*w))); };   // low on the inside there is no wall to push against
 function side(s, d, x, z) {                        // the mountain beyond the nets
@@ -368,6 +374,7 @@ function buildWorld() {
     for (const e of [-1,1]) for (const [k,a] of [[2,.22],[1.3,.4],[.8,.7]]) { x.strokeStyle = BL.replace('A',a); x.lineWidth = .22*k*sy; x.beginPath(); for (let s = Math.max(0,c.s0-3); s <= c.s1+3; s += 1.5) x.lineTo(X0(s),Y0(e*(wide(s)-.62))); x.stroke(); }
     for (const q of K.crests) if (q > c.s0-9 && q < c.s1+9) { const w = wide(q)-1.05; for (let i = 0; i < 3; i++) soft(q-3.2+i*1.5, w, .30+.06*i, BL); for (let i = 0; i < 3; i++) soft(q+1.9+i*1.55, w, 1.0-.16*i, OR); }
     for (const l of K.lips) if (l.s > c.s0-9 && l.s < c.s1+9) { const w = wide(l.s)-1.05, or = l.kind === 'pop'; if (or) for (let i = 0; i < 5; i++) soft(l.s-.5-i*1.15, w, i ? .8 : 1.0, OR); else { soft(l.s-.4,w,.8,BL); for (let i = 1; i < 5; i++) soft(l.s-.6-i*1.35, w, .36, BL); } }
+    for (const q of K.pads) if (q > c.s0-14 && q < c.s1+14) for (let i = 0; i < 4; i++) soft(q+i*5, wide(q)-1.3, .34, BL);      // blue on the landing: hold
     if (K.fin > c.s0-4 && K.fin < c.s1+4) { const w = wide(K.fin)-.7; soft(K.fin+.5,w,1.1,BL); soft(K.fin+2.6,w,.3,BL); }
     c.shade = x.getImageData(0,0,MR,MR).data; const t = texOf(cv2); c.m.material = snowMat(t, c.s0, c.s1); c.m.receiveShadow = true; }
 
@@ -408,7 +415,7 @@ function buildWorld() {
   // they stand where people stand: against the net, shoulder to shoulder, two and three deep, with gaps between the groups
   const knot = (s0, len, e, deep) => { for (let row = 0; row < deep; row++) for (let s = s0+row*.31; s < s0+len; s += .56+rnd()*.30) if (rnd() < (row ? .72-.16*row : .93)) fan(s+(rnd()-.5)*.12, e, row*.66+rnd()*.20); };
   for (const e of [-1,1]) { for (let s = K.fin-23; s < K.fin+25;) { const l = 3.5+rnd()*6; knot(s,l,e,3); s += l+.7+rnd()*2.2; } for (let s = -3; s < 15;) { const l = 1.5+rnd()*2.5; knot(s,l,e,1); s += l+2+rnd()*3; } }
-  for (const [n,a,b] of K.zones) if (/^bank|^table/.test(n)) { const e = /left/.test(n) ? 1 : /right/.test(n) ? -1 : rnd() < .5 ? -1 : 1; let s = mix(a,b,.36); for (let k = 0; k < 3; k++) { const l = 1.6+rnd()*2.6; knot(s,l,e,2); s += l+2.5+rnd()*5; } }
+  for (const [n,a,b] of K.zones) if (/^bank|^table|^drop/.test(n)) { const e = /left/.test(n) ? 1 : /right/.test(n) ? -1 : rnd() < .5 ? -1 : 1; let s = mix(a,b,.36); for (let k = 0; k < 3; k++) { const l = 1.6+rnd()*2.6; knot(s,l,e,2); s += l+2.5+rnd()*5; } }
   const fm = litMat({ crowd:true }); fans.forEach((L, u) => { const g = person(u); L.sort((a,b) => a.s-b.s); for (let i = 0; i < L.length; i += 26) { const part = L.slice(i,i+26), m = new THREE.InstancedMesh(g,fm,part.length); part.forEach((f,j) => { o.position.set(f.p.x,f.p.y-.06,f.p.z); o.rotation.set(0,f.ry,0); o.scale.setScalar(f.k); o.updateMatrix(); m.setMatrixAt(j,o.matrix); m.setColorAt(j,new THREE.Color(f.c)); }); m.frustumCulled = false; world.add(m); chunks.push({ m, a:part[0].s, b:part[part.length-1].s, far:170 }); } });
 }
 /* how much sun reaches a spot on the course: the riders use it too */
@@ -711,8 +718,8 @@ function step(d) {
   R.skid += ((R.air ? 0 : done ? smooth(3,9,R.v)*.9 : over)-R.skid)*(1-Math.exp(-12*d)); R.skew += ((done ? 1.15*smooth(1,8,R.v) : R.skid*.55*Math.sign(R.st))-R.skew)*(1-Math.exp(-9*d));
   if (!R.air) {
     R.p += (R.st*T.L*grip(R.s,R.d)/sp + T.bank*t2/sp + T.help*(R.v*k*Math.cos(R.p)-2.2*R.p) + (done ? -1.5*R.p+R.v*k*(1-T.help) : 0))*d;
-    const drag = mix(T.tall,T.low,R.cr)*(1-T.slip*R.slip)*R.wax, hi = Math.abs(t2)*2.2*smooth(.2,.42,Math.abs(t2)), cost = (T.skid*over*over*(over > 0 ? 1 : 0)+T.carve*R.st*R.st)*smooth(6,14,R.v);
-    let a = -T.g*Math.sin(R.th)-T.mu-drag*R.v*R.v+T.slipAcc*R.slip+T.bankGain*hi-cost+(done ? 0 : 4.6*clamp((14-R.v)/6,0,1)+(R.back > 0 ? 2.4*clamp((20-R.v)/4,0,1) : 0)); R.lost.skid += T.skid*over*over*d; if (R.cr < .5) R.lost.stood += (T.tall-T.low)*R.v*R.v*d;
+    const drag = mix(T.tall,T.low,R.cr)*(1-T.slip*R.slip)*R.wax, hi = Math.min(1.2,Math.abs(t2)*1.45)*smooth(.5,.85,Math.abs(t2)), deck = K.tables.some(([a,b]) => R.s > a+3 && R.s < b) ? T.deck : 0, cost = (T.skid*over*over*(over > 0 ? 1 : 0)+T.carve*R.st*R.st)*smooth(6,14,R.v);
+    let a = -T.g*Math.sin(R.th)-T.mu-drag*R.v*R.v+T.slipAcc*R.slip+T.bankGain*hi-cost-deck+(done ? 0 : 4.6*clamp((14-R.v)/6,0,1)+(R.back > 0 ? 2.4*clamp((20-R.v)/4,0,1) : 0)); R.lost.skid += T.skid*over*over*d; if (R.cr < .5) R.lost.stood += (T.tall-T.low)*R.v*R.v*d;
     if (R.pushT > 0) { a += R.push/.22; R.pushT -= d; } if (done) a -= 5.5*smooth(0,4,R.v);
     R.v = clamp(R.v+a*d, done ? 0 : 3, 34); const g0 = R.y; along(R.v*Math.cos(R.th),d); const g1 = G(R.s,R.d), vz = (g1-g0)/d, hz = R.v*Math.cos(R.th), th1 = Math.atan2(vz, Math.max(hz,1));
     const away = R.vz === null ? 0 : (R.vz-vz)/d-T.g; R.vz = vz; const lip = K.lips.find(l => R.s >= l.s && R.s-R.v*d*1.2 < l.s);
@@ -720,7 +727,7 @@ function step(d) {
     else if (away > 2+(R.was || R.pushT > 0 ? T.absorb*Math.max(R.cr,R.pushT > 0 ? .8 : 0) : 0)) { launch(0); }                    // stood up over a crest, the board leaves the snow
     else { R.y = g1; R.th = mix(R.th,th1,.5); R.a += wrap(R.th-R.a)*(1-Math.exp(-18*d)); }
   } else {
-    R.airT += d; R.airs += d; R.p += (R.st*.5-R.p*.5)*d; R.vy -= T.g*d; R.vs -= .0024*R.vs*R.vs*(1-.4*R.slip)*d; R.y += R.vy*d; along(R.vs,d); R.a += wrap(slopeAt(R.s+R.vs*.25)*.8-R.a)*(1-Math.exp(-4*d));
+    R.airT += d; R.airs += d; R.p += (R.st*.5-R.p*.5)*d; R.vy -= T.g*d; R.vs -= .0024*R.vs*R.vs*(1-.12*R.slip)*d; R.y += R.vy*d; along(R.vs,d); R.a += wrap(slopeAt(R.s+R.vs*.25)*.8-R.a)*(1-Math.exp(-4*d));
     const g = G(R.s,R.d); if (R.y <= g) touch(g);
   }
   // nets catch, slow you and send you back
@@ -731,7 +738,7 @@ function touch(g) {
   const th = Math.atan((G(R.s+.4,R.d)-G(R.s-.4,R.d))/.8), hard = Math.abs(R.vy*Math.cos(th)-R.vs*Math.sin(th))*(R.was ? .7 : 1), sp = R.vs*Math.cos(th)+R.vy*Math.sin(th), short = R.airT > .3 && K.tables.some(([a,b]) => R.s > a+5 && R.s < b), w = place(R.s,R.d);
   R.y = g; R.th = th; if (R.airT > .2) { puff(w.x,g,w.z,Math.round(5+hard*1.6),1.4+hard*.25); if (near0(R) < 25) thud(clamp(hard/16,.08,.8)*(R.bot ? .35 : 1),95); if (!R.bot) V.shake = Math.max(V.shake,clamp(hard/28,0,.4)); }
   if (hard > T.slam) { R.air = true; return fall('Too far, past the slope'); } if (Math.abs(R.p) > .75) { R.air = true; return fall('Landed sideways'); }
-  const l = Math.max(0,hard-3.2)*.32+(short ? 2 : 0); R.v = Math.max(5,sp-l); R.lost.land += l; R.air = false; R.vz = null; R.squash = clamp(hard/12,0,1); R.charge = 0; if (!R.bot && l > 1.1) say(short ? 'Short: let go on orange' : R.popped && R.from0 === 'low' ? 'Too far: stay low on blue' : !R.was ? 'Heavy: hold to land' : 'Heavy', 1.1, 'bad');
+  const l = Math.max(0,hard-(R.was ? 6.5 : 3.2))*.32+(short ? 2 : 0); R.v = Math.max(5,sp-l); R.lost.land += l; R.air = false; R.vz = null; R.squash = clamp(hard/12,0,1); R.charge = 0; if (!R.bot && l > 1.1) say(short ? 'Short: let go on orange' : R.popped && R.from0 === 'low' ? 'Too far: stay low on blue' : !R.was ? 'Heavy: hold to land' : 'Heavy', 1.1, 'bad'); else if (!R.bot && R.airT > 1.7) say(R.airT.toFixed(1)+' seconds of air', 1.1, 'good');
 }
 /* riders touching: they part sideways, and the lower, faster one gives less ground */
 function contacts(d) {
@@ -769,8 +776,9 @@ function think(d) {
 }
 
 /* ---------- the race ---------- */
+const VER = 2;      // raise when the course or the messages change
 const race = { phase:'gate', t:0, clock:0, drop:1e9, hit:{}, n:0, order:[], ready:false }, LANES = [-.8,.8,-2.4,2.4];
-const tally = { races:0, wins:0, best:0 }; try { Object.assign(tally, JSON.parse(localStorage.getItem('sx-best') || '{}')); } catch (e) {}
+const tally = { races:0, wins:0, best:0 }; try { Object.assign(tally, JSON.parse(localStorage.getItem('sx-best') || '{}')); } catch (e) {} if (tally.v !== VER) { tally.best = 0; tally.v = VER; }      // a new course, so old times don't count
 const keep = () => { try { localStorage.setItem('sx-best', JSON.stringify(tally)); } catch (e) {} }, note = (n, d) => { try { window.kgEvent && window.kgEvent(n,d); } catch (e) {} };
 function newRace(wait, lanes) {
   const net = NET.on && NET.racing; seatUp();
@@ -816,7 +824,7 @@ let msgT = 0; function say(t, d, k = '') { $('msg').firstChild.textContent = t; 
 /* ---------- racing friends ----------
    Each phone runs its own rider and draws the others. The host's phone also runs the bots. Your own rider never waits for the line.
    Uses Heavy Carat's relay (600 characters a message, nothing stored). Codes are SX plus 4, so they can't meet Heavy Carat's 5 or One War's 7. */
-const VER = 1, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
+const QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random()*LETTERS.length|0]; return c; };
 const cleanName = s => String(s||'').replace(/[^\p{L}\p{N} '\-]/gu,'').trim().slice(0,10), fin1 = (v, a, b) => { v = +v; return isFinite(v) ? clamp(v,a,b) : 0; };
 // seats: who sits where. ep counts changes of host, so an old host who comes back knows he has been replaced
@@ -894,7 +902,7 @@ let ui = 'menu'; const INVITED = (QS.get('join')||'').toUpperCase().replace(/[^A
 const linkTo = () => location.origin+location.pathname+'?join='+NET.code+(LOCAL && QS.get('relay') ? '&relay='+encodeURIComponent(QS.get('relay')) : '');
 function screen(n) { ui = n; $('menu').hidden = n !== 'menu'; $('lobby').hidden = n !== 'lobby'; const r = n === 'race'; if (!r) { for (const e of ['gate','thumbs','hud','bar','card','open','panel']) $(e).hidden = true; $('draft').style.opacity = 0; nearEls.forEach(e => e.style.opacity = 0); } }
 const saveName = () => { S.N = cleanName($('name').value); save(); };
-function goMenu() { leaveRoom(); newRace(true); screen('menu'); $('sub').textContent = tally.races ? tally.wins+(tally.wins === 1 ? ' win' : ' wins')+' from '+tally.races+' races. Best '+tally.best.toFixed(2)+'s' : 'Four riders. One gate. One minute.'; if (INVITED) history.replaceState(null,'',location.pathname); $('invited').hidden = true; $('solo').hidden = false; $('friends').hidden = !CANNET; }
+function goMenu() { leaveRoom(); newRace(true); screen('menu'); $('sub').textContent = tally.races ? tally.wins+(tally.wins === 1 ? ' win' : ' wins')+' from '+tally.races+' races.'+(tally.best ? ' Best '+tally.best.toFixed(2)+'s' : '') : 'Four riders. One gate. One minute.'; if (INVITED) history.replaceState(null,'',location.pathname); $('invited').hidden = true; $('solo').hidden = false; $('friends').hidden = !CANNET; }
 function goRace() { screen('race'); $('gate').hidden = false; $('thumbs').hidden = tally.races > 2; $('open').hidden = false; $('redo').hidden = NET.on; letAll(); }
 function goLobby() { screen('lobby'); newRace(true); $('gate').hidden = $('thumbs').hidden = $('open').hidden = true; lobby(); }
 function lobby() {
@@ -921,6 +929,9 @@ let ha = 0; function menuCam(dt) { ha += calm ? 0 : dt; const tall = cam.aspect 
 
 
 /* ---------- picture ---------- */
+/* in the air the low sun throws your shadow far to one side, so a soft shade straight below shows where you are coming down */
+const under = new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), new THREE.ShaderMaterial({ transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3, blending:THREE.CustomBlending, blendEquation:THREE.AddEquation, blendSrc:THREE.ZeroFactor, blendDst:THREE.SrcColorFactor, uniforms:{ uA:{ value:0 } }, vertexShader:'varying vec2 vU; void main(){ vU = uv-.5; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader:'varying vec2 vU; uniform float uA; void main(){ float d = length(vU)*2.; gl_FragColor = vec4(mix(vec3(1.), vec3(.50,.60,.80), uA*smoothstep(1.,.25,d)), 1.); }' })); under.frustumCulled = false; under.visible = false; under.renderOrder = 1.1; scene.add(under);
+function shade() { const d = me.d+(me.vx||0), g = G(Math.max(0,me.s),d), h = me.y-g, on = me.air && !me.X.on && h > .5; under.visible = on; if (!on) return; const w = place(me.s,d), z = 1.5+Math.min(h,12)*.16; under.position.set(w.x,g+.05,w.z); under.rotation.set(0,0,0); under.rotation.order = 'YXZ'; under.rotation.set(slopeAt(me.s),-w.h,-Math.atan(tilt(me.s,d))); under.scale.set(z*.8,1,z*1.25); under.material.uniforms.uA.value = smooth(.5,2,h)*(.68-.22*smooth(3,12,h)); }
 /* a rider between the camera and you goes to glass. His depth is laid down first, so you see through him once, not limb by limb */
 const FA = v3(), FB = v3(), hollow = sk => new THREE.MeshBasicMaterial({ colorWrite:false, transparent:true, skinning:sk, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:2, side:sk ? THREE.FrontSide : THREE.DoubleSide });
 function veil(q, a) { const on = a > .02; if (!on && !q.veils) return; if (!q.veils) { const s = new THREE.SkinnedMesh(q.skin.geometry, hollow(true)); s.bind(q.skin.skeleton, q.skin.bindMatrix); s.position.copy(q.skin.position); s.quaternion.copy(q.skin.quaternion); s.scale.copy(q.skin.scale); q.skin.parent.add(s); const b = new THREE.Mesh(q.board.geometry, hollow(false)); q.board.add(b); q.veils = [s,b]; for (const m of q.veils) { m.frustumCulled = false; m.renderOrder = 1.4; } }
@@ -940,7 +951,7 @@ function view(dt) {
   P3.set(c.x,V.y,c.z); if (V.shake > .01 && !calm) { P3.x += (Math.random()-.5)*V.shake; P3.y += (Math.random()-.5)*V.shake; } V.shake *= Math.exp(-7*dt);
   L3.set(ahead.x,V.ly,ahead.z); cam.position.copy(P3); cam.lookAt(L3);  V.roll += (r.st*.13-V.roll)*ease(6); if (!calm) cam.rotateZ(-V.roll);
   const fov = (cam.aspect > 1 ? 54 : 72)+(calm ? 0 : 8*smooth(15,27,r.v)); if (Math.abs(fov-cam.fov) > .05) { cam.fov += (fov-cam.fov)*ease(3); cam.updateProjectionMatrix(); }
-  scenery(r.s, r.d);
+  scenery(r.s, r.d); shade();
   gateBar.position.y += ((race.phase === 'gate' ? 0 : -1.4)-gateBar.position.y)*ease(18); gateBar.visible = r.s < 40 && ui === 'race';
 }
 const LX = new THREE.Vector3(0,1,0).cross(SUN).normalize(), LY = new THREE.Vector3().crossVectors(SUN,LX).normalize();
