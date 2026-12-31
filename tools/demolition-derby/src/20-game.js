@@ -31,7 +31,10 @@ function rampAt(x, z) {
 const SLOPE = Math.atan(RAMP.h / (RAMP.b - RAMP.a));
 
 // ============================================================ SCENE
-const TUNE = { steer: 1, help: .7, cam: 1, turn: 14, rivals: 1 };
+// PACE runs the whole of the driving faster than the clock: speed, grip, braking, jumps and rivals together, so the balance holds.
+// Online everybody must share it, so the slider only counts when racing alone.
+const PACE = 1.35, pace = () => NET.on ? PACE : PACE * TUNE.pace;
+const TUNE = { pace: 1, steer: 1, help: .7, cam: 1, turn: 14, rivals: 1 };
 let store = {}; try { store = JSON.parse(localStorage.getItem('dd76') || '{}'); Object.assign(TUNE, store.tune); } catch (e) {}
 const save = () => { try { localStorage.setItem('dd76', JSON.stringify({ ...store, tune: TUNE })); } catch (e) {} };
 const scene = new THREE.Scene(); scene.background = new THREE.Color(ENV.haze); scene.fog = new THREE.Fog(linCol(ENV.haze), 130, 620);
@@ -327,7 +330,7 @@ function contacts() {
 function felt(o, vn, was) {            // the player was in it
   shake = Math.max(shake, vn / 22); if (vn > 13 && !me.dead && !NET.racing) { slow = .3; slowT = .45; } loot.hits++;
   const mine = Math.abs(angd(Math.atan2(o.z - me.z, o.x - me.x) - me.h)) < .7, theirs = Math.abs(angd(Math.atan2(me.z - o.z, me.x - o.x) - o.h));
-  if (was || o.dead || me.dead) return; if (mine && theirs > .9 && theirs < 2.3) call('T-BONED ' + o.f.n, Math.round(vn * 2.24) + ' MPH'); else if (!mine && theirs < .7) call('T-BONED', 'By ' + o.f.n, 1);
+  if (was || o.dead || me.dead) return; if (mine && theirs > .9 && theirs < 2.3) call('T-BONED ' + o.f.n, Math.round(vn * 2.6 * pace()) + ' MPH'); else if (!mine && theirs < .7) call('T-BONED', 'By ' + o.f.n, 1);
 }
 function hurt(c, p, nx, nz, by) {       // n points from the car into whatever it hit
   const f = nx * Math.cos(c.h) + nz * Math.sin(c.h), r = -nx * Math.sin(c.h) + nz * Math.cos(c.h);
@@ -362,7 +365,8 @@ function eye() { if (!me) return null; if (phase !== 'card' || !NET.racing) retu
 function look(dt) {
   if (phase === 'menu' || !me) { const a = T * .07; cp.set(Math.sin(a) * 50, 25, Math.cos(a) * 50 + 0); cl.set(0, cam.aspect < 1 ? -13 : -8, 0); cam.position.copy(cp); cam.lookAt(cl); return; }
   const e = eye();
-  const mv = Math.hypot(e.vx, e.vz), tr = at(e.s), th = Math.atan2(tr.dz, tr.dx); let want = e.dead ? ch : mv > 4 ? Math.atan2(e.vz, e.vx) : e.h; want = e.dead ? ch : th + clamp(angd(want - th), -.6, .6) * .6;
+  const mv = Math.hypot(e.vx, e.vz), fv = (cam.aspect < 1 ? 66 : 48) + clamp((mv - 9) / 16, 0, 1.4) * 11; cam.fov += (fv - cam.fov) * Math.min(1, 4 * dt); cam.updateProjectionMatrix();   // the view opens up with speed
+  const tr = at(e.s), th = Math.atan2(tr.dz, tr.dx); let want = e.dead ? ch : mv > 4 ? Math.atan2(e.vz, e.vx) : e.h; want = e.dead ? ch : th + clamp(angd(want - th), -.6, .6) * .6;
   const dc = toCross(e.s), k = clamp((62 - dc) / 26, 0, 1) * clamp((dc - 2) / 12, 0, 1), sd = whichCross(e.s) ? -1 : 1; camBlend += (k - camBlend) * Math.min(1, 3 * dt);
   want += sd * TUNE.turn * Math.PI / 180 * camBlend; if (cSnap) { ch = want; } ch += angd(want - ch) * Math.min(1, 4.2 * dt);
   const por = cam.aspect < 1, back = (por ? 13.5 : 11) * TUNE.cam + camBlend * 5 + e.y * .8, up = (por ? 8.6 : 5.6) * TUNE.cam + camBlend * 5 + e.y * .9, ah = 9 + camBlend * 9;
@@ -373,7 +377,7 @@ function draw(dt) {
   for (const c of cars) { const v = c.v; v.g.position.set(c.x, c.y, c.z); v.g.rotation.y = -c.h; if (c.dead && c.air) c.roll += c.spin * dt; else if (c.dead) c.roll += (clamp(c.roll, -.12, .12) - c.roll) * 6 * dt;
     else { if (v.tag) v.tag.visible = c !== eye(); const lean = c.f.k === 'bike' ? clamp(c.w * (c.u || 0) * .03, -.75, .75) : clamp(-c.w * (c.u || 0) * .006, -.12, .12); c.roll += (lean - c.roll) * Math.min(1, 9 * dt); }
     if (c.dead && c.f.k === 'bike' && !c.air) c.roll = 1.45; v.tilt.rotation.set(c.roll, 0, c.pitch); v.g.visible = !(c.ghost > 0 && (T * 9 | 0) % 2);
-    for (const w of v.wheels) { w.userData.m.rotation.z -= (c.u || 0) / .36 * dt * (c.dead ? 0 : 1); if (w.userData.front && c.f.k !== 'bike') w.rotation.y = -c.steer * .45; }
+    for (const w of v.wheels) { w.userData.m.rotation.z -= (c.u || 0) / .36 * dt * pace() * (c.dead ? 0 : 1); if (w.userData.front && c.f.k !== 'bike') w.rotation.y = -c.steer * .45; }
     if (v.flame && !c.dead) { v.flame.visible = c.burn > 0; if (c.burn > 0) { v.flame.scale.set(rn(.8, 1.5), rn(.85, 1.15), rn(.85, 1.15)); v.flame.rotation.x = Math.random() * 6; } }
     if (c.fly) { const o = v.rider, f = c.fly; f.vy -= 16 * dt; o.position.x += f.vx * dt; o.position.y += f.vy * dt; o.position.z += f.vz * dt; o.rotateOnAxis(_p.set(.2, .3, .93).normalize(), f.w * dt); if (o.position.y < -.35) { o.position.y = -.35; if (f.vy < -3) dust(o.position.x, o.position.z, 0, 0, 4); f.vy *= -.35; f.vx *= .7; f.vz *= .7; f.w *= .6; if (Math.abs(f.vy) < 1) { f.vy = 0; f.w *= .9; f.vx *= .9; f.vz *= .9; } } }
     if (c.dead && Math.random() < dt * 5) emit(puffs, c.x, c.y + 1, c.z, rn(-.4, .4), rn(1.5, 3), rn(-.4, .4), rn(.3, .6), rn(1.2, 2.2), rp([0x3b332e, 0x5a4c44]), 1.8); if (c.dead && T - 0 > 0 && Math.random() < dt * 4) emit(fires, c.x + rn(-.6, .6), c.y + .9, c.z + rn(-.4, .4), 0, rn(1, 2.4), 0, rn(.15, .35), .5, rp([0xFF6A1F, 0xFFC23A]), .3);
@@ -389,7 +393,7 @@ function ranks() {
 }
 function hud() {
   ranks(); $('pos').textContent = me.rank + '/' + FIELD; $('lap').textContent = Math.min(LAPS, me.lap + 1) + '/' + LAPS; $('hp').style.width = clamp(me.hp / me.K.hp, 0, 1) * 100 + '%'; $('alive').textContent = cars.filter(c => !c.dead).length; $('fu').style.width = (me.burn ? me.burn / 1.5 : me.fuel) * 100 + '%'; $('burn').classList.toggle('empty', me.fuel < 1);
-  $('mph').textContent = Math.round(Math.hypot(me.vx, me.vz) * 2.6); $('stick').style.top = (inp.pedal > 0 ? 62 - inp.pedal * 50 : 62 - inp.pedal * 28) + '%';
+  $('mph').textContent = Math.round(Math.hypot(me.vx, me.vz) * 2.6 * pace()); $('stick').style.top = (inp.pedal > 0 ? 62 - inp.pedal * 50 : 62 - inp.pedal * 28) + '%';
   const X = x => 142 + x * 1.5, Y = z => 78 + z * 1.5; mx.clearRect(0, 0, 284, 156); mx.lineWidth = 17; mx.strokeStyle = '#B9713F'; mx.beginPath(); for (let s = 0; s <= LEN; s += 5) { const p = at(s); s ? mx.lineTo(X(p.x), Y(p.z)) : mx.moveTo(X(p.x), Y(p.z)); } mx.closePath(); mx.stroke();
   for (const c of cars) { if (c === me) continue; mx.fillStyle = c.dead ? '#1a0e08' : c.f.hum ? SEAT[c.i].c : '#F2E0D5'; mx.beginPath(); mx.arc(X(c.x), Y(c.z), c.dead ? 5 : c.f.hum ? 9 : 6, 0, 7); mx.fill(); } mx.fillStyle = '#F2C54B'; mx.strokeStyle = '#2a1a10'; mx.lineWidth = 3; mx.beginPath(); mx.arc(X(me.x), Y(me.z), 10, 0, 7); mx.fill(); mx.stroke();
   // side arrows: how badly the next car across will meet you

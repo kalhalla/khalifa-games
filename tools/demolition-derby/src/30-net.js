@@ -3,7 +3,7 @@
 // The room, seats, shared clock and change of host follow Snow Cross. Same relay as Heavy Carat (600 characters a message, nothing
 // stored). Codes here are DD plus 6, so they cannot meet Heavy Carat's 5, Snow Cross's 6 or One War's 7.
 // Each phone runs its own car, the host's phone also runs the rivals, and every hard hit is sent to whoever runs the other car.
-const VER = 1, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
+const VER = 2, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random() * LETTERS.length | 0]; return c; };
 const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} '\-]/gu, '').trim().slice(0, 10), num = (v, a, b) => { v = +v; return isFinite(v) ? clamp(v, a, b) : 0; }, now = () => performance.now(), netNow = () => now() + NET.off;
 const NET = { on: false, host: false, ws: null, code: '', tag: rid(8), seats: [null, null, null, null], my: 0, ep: 0, hostTag: '', heard: 0, off: 0, rtt: 1e9, to: 0, tries: 0, racing: false, no: 0, sentAt: 0, tick: 0, wins: [0, 0, 0, 0], ready: {}, joined: false, away: 0, adopt: 0, order: null, full: '' };
@@ -56,7 +56,7 @@ function onState(d, from, t) {
     const n = { x: num(q[1] / 20, -140, 140), z: num(q[2] / 20, -140, 140), h: num(q[3] / 200, -4, 4), vx: num(q[4] / 10, -60, 60), vz: num(q[5] / 10, -60, 60), w: num(q[6] / 20, -8, 8), y: num(q[7] / 20, 0, 40), vy: num(q[8] / 10, -40, 40), air: q[9] & 1, burn: q[9] & 4, ghost: q[9] & 8, steer: num(q[12] / 20, -1.2, 1.2), at: t }, tm = num(q[13] / 100, 0, 9e3), prog = num(q[11] / 2, -90, 9e3);
     if (c === me) { if (byHost && !mine && NET.adopt) { NET.adopt = 0; Object.assign(c, { x: n.x, z: n.z, h: n.h, vx: n.vx, vz: n.vz, y: n.y, vy: n.vy, air: !!n.air, prog, hp: num(q[10], 0, 200), ghost: 1.5 }); locate(c, wrapS(prog + startS(c))); if (q[9] & 2) { c.deadT = tm; wreck(c); } } continue; }
     if (mine) { c.seen = t; if (c.ctl === 'bot' && !NET.seats[from].late) c.ctl = 'net'; } else if (t - (c.seen || -1e9) < 1500 && NET.seats[c.i]) continue; if (c.ctl !== 'net') continue;
-    for (let l = late; l > 0; l -= 1 / 60) carry(n, Math.min(l, 1 / 60));                                      // bring it up to now
+    for (let l = late; l > 0; l -= 1 / 60) carry(n, Math.min(l, 1 / 60) * PACE);                                      // bring it up to now
     const far = !c.net || Math.hypot(c.x - n.x, c.z - n.z) > 9; c.ex = far ? 0 : c.x - n.x; c.ez = far ? 0 : c.z - n.z; c.ey = far ? 0 : c.y - n.y; c.eh = far ? 0 : angd(c.h - n.h); c.net = n; c.hp = num(q[10], 0, 200); c.eng = Math.max(.3, c.hp / c.K.hp); c.prog = prog; c.lap = Math.max(0, Math.floor(prog / LEN));
     if (q[9] & 16 && !c.finT) c.finT = tm || .01; if (q[9] & 2 && !c.dead) { c.deadT = tm || .01; wreck(c); }
   }

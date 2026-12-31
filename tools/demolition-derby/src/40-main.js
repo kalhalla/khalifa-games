@@ -40,7 +40,7 @@ function step(dt) {
   T += dt; const b0 = Math.ceil(count / .8);
   if (phase === 'count') { count = NET.racing ? (NET.T0 - netNow()) / 1000 : count - dt; const b = Math.ceil(count / .8); if ((b !== b0 || !said.c) && b <= 3 && count > 0) { said.c = 1; call(b, '', 0, .7); SND.tone(330, .2, .12); } clock = -count; if (count <= 0) { phase = 'race'; call('GO!', '', 0, .7); SND.horn(); } }
   else clock = NET.racing ? (netNow() - NET.T0) / 1000 : clock + dt;
-  for (const c of cars) if (phase !== 'count' || own(c)) own(c) ? drive(c, dt) : netStep(c, dt); contacts(); if (phase === 'race') lastOne();
+  for (const c of cars) if (phase !== 'count' || own(c)) own(c) ? drive(c, dt * pace()) : netStep(c, dt * pace()); contacts(); if (phase === 'race') lastOne();
   if (phase === 'menu' && (T > 100 || cars.filter(c => !c.dead).length < 5)) start(null);
 }
 let lt = 0, acc = 0, fT = 0, fN = 0, fps = 60, lowT = 0, lobT = 0;
@@ -73,6 +73,6 @@ $('begin').onclick = () => { SND.wake(); callRace(); }; $('lback').onclick = $('
 const copied = async () => { try { await navigator.clipboard.writeText(linkTo()); $('copy').textContent = 'COPIED'; } catch (e) { $('link').select(); } setTimeout(() => $('copy').textContent = 'COPY LINK', 1600); };
 $('copy').onclick = copied; $('share').onclick = async () => { note('invite', 'share'); if (!navigator.share) return copied(); try { await navigator.share({ title: "Demolition Derby '76", text: 'Race me. Mind the crossing:', url: linkTo() }); } catch (e) { if (e && e.name !== 'AbortError') copied(); } };
 $('tuneB').onclick = () => $('tune').classList.toggle('show');
-$('tuneIn').innerHTML = [['steer', 'Steering power', .5, 1.6], ['help', 'Steering help', 0, 1], ['cam', 'Camera distance', .7, 1.6], ['turn', 'Look at traffic', 0, 30], ['rivals', 'Rival speed', .8, 1.1]].map(([k, n, a, b]) => `<label><span>${n}</span><input type="range" id="t_${k}" min="${a}" max="${b}" step="${(b - a) / 20}" value="${TUNE[k]}"><output>${(+TUNE[k]).toFixed(1)}</output></label>`).join('');
+$('tuneIn').innerHTML = [['pace', 'Speed (solo)', .7, 1.4], ['steer', 'Steering power', .5, 1.6], ['help', 'Steering help', 0, 1], ['cam', 'Camera distance', .7, 1.6], ['turn', 'Look at traffic', 0, 30], ['rivals', 'Rival speed', .8, 1.1]].map(([k, n, a, b]) => `<label><span>${n}</span><input type="range" id="t_${k}" min="${a}" max="${b}" step="${(b - a) / 20}" value="${TUNE[k]}"><output>${(+TUNE[k]).toFixed(1)}</output></label>`).join('');
 $('tuneIn').oninput = e => { const k = e.target.id.slice(2); TUNE[k] = +e.target.value; e.target.nextElementSibling.textContent = TUNE[k].toFixed(1); save(); };
 menu(); requestAnimationFrame(frame);
