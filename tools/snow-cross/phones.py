@@ -55,11 +55,12 @@ with sync_playwright() as p:
   A.wait_for_timeout(9000); [g.evaluate('PD.light(false)') for g in P]; A.wait_for_timeout(500); [shot(g,'06-race-'+n) for g,n in zip(P,'ABC')]; [g.evaluate('PD.light(true)') for g in P]
   ended(P); A.wait_for_timeout(700); O=[g.evaluate("PD.race.order.map(r=>r.i+':'+r.time.toFixed(2)).join(' ')") for g in P]; print('    ',O[0]); ok('all three show the same result',len(set(O))==1); print('     A v B',agree(A,B,1)); print('     B v C',agree(B,C,1))
   [shot(g,'07-result-'+n) for g,n in zip(P,'ABC')]; ok('win counted once',A.evaluate('PD.NET.wins.reduce((a,b)=>a+b)')==1)
+  A.evaluate("document.querySelectorAll('#card .runs button')[3].click()"); A.wait_for_timeout(700); ok('Big Air chosen between races shows on every phone',all(g.evaluate("document.querySelectorAll('#card .runs button')[3].getAttribute('aria-checked')")=='true' for g in P))
   for g in P: g.tap('#again'); g.wait_for_timeout(250)
   gate(P); ok('rematch when all are ready',all(g.evaluate('PD.NET.no')==2 for g in P))
   # C's line dies in the middle of a race and stays dead: a bot must ride for him
   C.wait_for_timeout(8000); C.close(); A.wait_for_timeout(6000); ok('a bot rides for someone who left',A.evaluate("PD.riders[2].ctl")=='bot'); s0=B.evaluate('PD.riders[2].s'); B.wait_for_timeout(1500); ok('and the other phone sees it move',B.evaluate('PD.riders[2].s')>s0+8)
-  ended([A,B]); O=[g.evaluate("PD.race.order.map(r=>r.i+':'+r.time.toFixed(2)).join(' ')") for g in (A,B)]; ok('same result again',O[0]==O[1])
+  ended([A,B]); O=[g.evaluate("PD.race.order.map(r=>r.i+':'+r.time.toFixed(2)).join(' ')") for g in (A,B)]; print('     Big Air',A.evaluate("PD.riders.map(r=>[r.pts,r.top.s])")); ok('Big Air scores agree, and the top score wins',A.evaluate("PD.run===3&&JSON.stringify(PD.race.order.map(r=>r.pts))===JSON.stringify(PD.riders.map(r=>r.pts).sort((a,b)=>b-a))") and len(set(g.evaluate("JSON.stringify(PD.riders.map(r=>r.pts))") for g in (A,B)))==1); ok('same result again',O[0]==O[1])
   # the host vanishes in the middle of the next race: the guest takes over and it still finishes
   for g in (A,B): g.tap('#again'); g.wait_for_timeout(250)
   A.wait_for_timeout(400); 
