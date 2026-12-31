@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Built by tools/sheer-nerve/main/build.py. Edit there, not here -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
@@ -125,7 +126,7 @@ const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let q = Math.imul(
 function buildTrack(seed, planet) {
   const rnd = mulberry(seed*31 + planet*7919), R = (a, b) => a+(b-a)*rnd(), pick = a => a[rnd()*a.length|0];
   segs = []; SP = Math.min(1.45, 1+.11*(planet-1));
-  K = { seed, planet, gaps:[], drops:[], lips:[], pads:[], twists:[], zones:[], end:1e9, endY:0, cave:1e9, plan:[], v0:planet > 1 ? 20*SP : 14 };
+  K = { seed, planet, gaps:[], drops:[], tunnels:[], decks:[], lips:[], pads:[], twists:[], zones:[], end:1e9, endY:0, cave:1e9, plan:[], v0:planet > 1 ? 20*SP : 14 };
   const heads = []; let s = 0, y = 0, m = 0, v = K.v0, side = rnd() < .5 ? -1 : 1;
   const to = (ds, dy, m1, air) => { const a = s; segs.push({ a:s, b:s+ds, y0:y, y1:y+dy, m0:m, m1 }); s += ds; y += dy; m = m1; K.endY = y;
     if (!air) for (let q = a; q < s; q += 2) { const th = slopeAt(Math.min(q, s-.4)); v = clamp(v + accel(v, th, true, 0)*2/v, 6, 42); } };   // speed a tucked rider would have here
@@ -143,7 +144,7 @@ function buildTrack(seed, planet) {
   const mark = (kind, a, b) => {
     const q = rnd() < .5, up = R(9,24), dn = -R(20,42);
     const z = { bench:{ w:4.5, E:9.5, L:q?up:dn, R:q?dn:up }, open:{ w:4.5, E:9.5, L:-R(10,24), R:-R(10,24) },
-      ridge:{ w:ridgeW, E:ridgeW+.7, L:-R(32,52), R:-R(32,52) }, prow:{ w:ridgeW+.9, E:ridgeW+1.8, L:-R(34,50), R:-R(34,50) },
+      ridge:{ w:ridgeW, E:ridgeW+.7, L:-R(32,52), R:-R(32,52) }, prow:{ w:ridgeW*.75, E:ridgeW*.75+.7, L:-R(34,50), R:-R(34,50) },
       slot:{ w:3.6, E:4.6, L:R(15,24), R:R(15,24) }, chute:{ w:3.4, E:5.2, L:R(9,16), R:R(9,16) }, pad:{ w:padW, E:padW+.9, L:-R(24,40), R:-R(24,40) }, land:{ w:padW+.7, E:padW+1.7, L:-R(24,40), R:-R(24,40) }, cave:{ w:4.5, E:9.3, L:0, R:0 } }[kind];
     K.zones.push({ kind, a, b, ...z });
   };
@@ -187,26 +188,42 @@ function buildTrack(seed, planet) {
   };
   const hard = Math.min(.3, (planet-1)*.08);
   // a knife edge: gentle bends, rolling along the top, nothing either side
-  const ridge = n => bends(n, .2+hard*.35, i => i%2 ? -.17 : -.03, 9, 22, 'ridge');
+  const ridge = n => { bends(n-1, .2+hard*.35, i => i%2 ? -.17 : -.03, 9, 22, 'ridge'); spine(R(46,64)); };
   const slot = n => bends(n, .3+hard*.5, -.07, 22, 40, 'slot');
   // a rolled-in chute between rock walls, then a hard squash at the bottom
   const chute = () => { const a = s, st = R(.5,.62), L = R(20,38); to(12, -.6, -.05); to(46, -st*23, -st); to(L, -st*L, -st); to(44, -st*18, -.05); mark('chute', a, s); K.twists.push([a+30, s]); K.plan.push('chute'); };
   // two or three ledges in a row, like steps down a mesa
   const ladder = () => { const n = 2+(rnd()*2|0); for (let i = 0; i < n; i++) drop(1.2, R(6,9)+i*2, R(16,24), 'step'); };
+  // ---- pieces the race page adds: spines, esses, drop-offs, tunnels
+  // a straight blade of rock, much thinner than the ridges that bend. The blur in the shape narrows you in and lets you out again
+  const spineW = Math.max(.85, 1.2-.12*(planet-1))*S.R/100;
+  const spine = L => { const a = s; to(L*.5, -.05*L*.5, -.03); to(L*.5, -.07*L*.5, -.06); K.zones.push({ kind:'ridge', a, b:s, w:spineW, E:spineW+.55, L:-R(36,54), R:-R(36,54) }); K.plan.push('spine'); };
+  // left, right, left, right, with no time to sit up
+  const esses = n => { const a = s; let h = 0; for (let i = 0; i <= n; i++) { side = -side; const h1 = i === n ? 0 : side*R(28,44)*clamp(20/v,.55,1), d = Math.abs(h1-h)*DEG, L = Math.max(26, 1.5*d*v*v/((.51+hard)*R(.85,1)*26)); heads.push([s, s+L, h1*DEG*S.T/100]); to(L, (m-.055)/2*L, -.055); h = h1; } K.twists.push([a, s-12]); mark('bench', a, s); K.plan.push('esses'); };
+  // a drop-off: planks to the edge, then nothing. No strip, no jump: you just roll off and land on the slope below
+  const ledge = (h, last) => { const a = s; to(30, -.9, 0); K.decks.push({ s, h }); const vv = clamp(v,12,30), D = vv*Math.sqrt(2*h/S.G); m = -.3; to(.35, -h*.82, -.3, 1); const run = Math.max(16, D*1.25); to(run, -.2*run-h*.18, -.16); to(last ? 26 : 12, last ? -1.6 : -.8, last ? -.05 : 0); mark('open', a, s); };
+  const ledges = () => { const n = 2+(rnd()*2|0); for (let i = 0; i < n; i++) ledge(1.9+1*i+R(0,.5), i === n-1); K.plan.push('ledges'+n); };
+  // a tunnel through a spur of rock. Curved: you cannot see the far end. Straight: it spits you out on a spine
+  const tunnel = curved => {
+    const z0 = s; to(26, -1.5, -.05); const a = s;
+    if (curved) { side = -side; const h = side*R(26,38)*clamp(20/v,.5,1); for (const g of [h,0]) { const L = Math.max(34, 1.5*Math.abs(h)*DEG*v*v/((.42+hard)*26)); heads.push([s, s+L, g*DEG*S.T/100]); to(L, (m-.06)/2*L, -.06); } } else to(R(44,58), -2.8, -.05);
+    const b = s; K.tunnels.push({ a, b }); K.zones.push({ kind:'tunnel', a:a-13, b:b+(curved ? 13 : 6), w:3.9, E:5.2, L:R(23,29), R:R(23,29) }); if (!curved) { to(16, -.9, -.05); spine(R(58,76)); } to(24, -1.2, -.05); K.zones.unshift({ kind:'open', a:z0, b:s, w:4.5, E:9.5, L:-R(12,24), R:-R(12,24) }); K.plan.push(curved ? 'tunnel~' : 'tunnel');
+  };
   if (planet > 1) to(130, -15, -.06); else { to(10, 0, 0); to(46, -6, -.07); }
   mark('open', -200, s);
   bends(2, planet > 1 ? .44+hard : .3, -.07);
   // the middle is shuffled; a bend or two sits between the set pieces
-  const extra = ['ladder', 'slot', 'chute', 'drop'].sort(() => rnd()-.5), pool = ['ridge', 'canyon', extra[0]];
+  const extra = ['ladder', 'slot', 'chute', 'drop']; for (let i = 3; i > 0; i--) { const j = rnd()*(i+1)|0; [extra[i], extra[j]] = [extra[j], extra[i]]; } const pool = ['ridge', 'canyon', extra[0]];
   if (planet > 1) pool.push(pick(['ridge', extra[1]]));
+  pool.length = 0; pool.push('canyon', 'esses', 'ledges', 'tunnel~', 'tunnel', pick(['ridge', 'ridge', extra[0], extra[1]]));
   for (let i = pool.length-1; i > 0; i--) { const j = rnd()*(i+1)|0; [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  { const i = pool.indexOf('tunnel'), j = pool.indexOf('tunnel~'); if (Math.abs(i-j) === 1) { const q = Math.max(i,j), k = (q+2)%6; [pool[q], pool[k]] = [pool[k], pool[q]]; } }      // never one tunnel straight after another
   pool.forEach((p, i) => {
     if (p === 'canyon') planet > 1 ? links(Math.min(4, planet), R(40,55)) : canyon(R(40,55)); else if (p === 'ladder') ladder(); else if (p === 'ridge') ridge(3+(rnd()*2|0));
-    else if (p === 'slot') slot(3); else if (p === 'chute') chute(); else drop(R(3,5), R(18,27), R(24,34), pick(['slope', 'bend']));
+    else if (p === 'slot') slot(3); else if (p === 'chute') chute(); else if (p === 'esses') esses(3+(rnd()*2|0)); else if (p === 'ledges') ledges(); else if (p[0] === 't') tunnel(p === 'tunnel~'); else drop(R(3,5), R(18,27), R(24,34), pick(['slope', 'bend']));
     if (i < pool.length-1 && planet > 2 && rnd() < Math.min(.75, .2*planet)) to(20, -1.2, -.05);        // no rest
-    else if (i < pool.length-1) bends(1+(rnd()*2|0), .5+hard, -R(.05,.1));
+    else if (i < pool.length-1) bends(1, .46+hard, -R(.05,.1), 30, 58);
   });
-  bends(1, .45+hard, -.06);
   const kind = pick(['steep', 'shallow', 'bend', 'slope']);
   drop(R(9,13), R(46,58)+Math.min(8, planet*2), { steep:R(42,46), shallow:R(17,22), bend:R(32,38), slope:R(35,40) }[kind], kind);
   if (planet > 1) links(1, R(40,55), true);                                          // the big landing is the run-up to the next jump
@@ -289,7 +306,7 @@ scene.background = SKY.clone(); scene.fog = new THREE.Fog(SKY.clone(), 160, 620)
 const hemi = new THREE.HemisphereLight(0xeaf4ff, 0x8a5a44, .66), sun = new THREE.DirectionalLight(0xfff0d8, .72);
 sun.position.set(-.55, 1, .35); scene.add(hemi, sun);
 
-const U = { uAnchor:{ value:new THREE.Vector2() }, uCurve:{ value:.01 }, uLips:{ value:new THREE.Vector4() }, uC:{ value:[0,1,2,3].map(() => new THREE.Color()) } };
+const U = { uAnchor:{ value:new THREE.Vector2() }, uCurve:{ value:.01 }, uLips:{ value:new THREE.Vector4() }, uTun:{ value:new THREE.Vector4(-1e4,-1e4,-1e4,-1e4) }, uC:{ value:[0,1,2,3].map(() => new THREE.Color()) } };
 /* Wraps the flat world round the rider. Heights are simply added on top, so the
    landing point on screen is where the physics says it is. Blocks tilt outwards. */
 const BEND = `
@@ -315,7 +332,8 @@ function bent(mat, grid) {
         vec3 w0 = (modelMatrix*vec4(transformed,1.)).xyz; vec3 wp = bend(w0, vec3(0.));
       #endif
       vFlat = w0; vSD = aSD; vec4 mvPosition = viewMatrix*vec4(wp,1.); gl_Position = projectionMatrix*mvPosition;`);
-    if (grid) sh.fragmentShader = `varying vec3 vFlat; varying vec2 vSD; uniform vec4 uLips; uniform vec3 uC[4];
+    if (grid) sh.fragmentShader = `varying vec3 vFlat; varying vec2 vSD; uniform vec4 uLips, uTun; uniform vec3 uC[4];
+      float tun(float s, vec2 t){ return s > t.x && s < t.y ? .3+.7*exp(-min(s-t.x,t.y-s)*.2) : 1.; }
       float hs(vec2 p){ p = fract(p*vec2(.1031,.1130)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x), mix(hs(i+vec2(0.,1.)),hs(i+1.),f.x), f.y); }
       float ln(float v, float w){ float f = fwidth(v)+1e-5; float d = abs(fract(v-.5)-.5); return (1.-smoothstep(w, w+f*1.5, d))*(1.-smoothstep(.2,.6,f)); }
@@ -334,7 +352,8 @@ function bent(mat, grid) {
       vec3 dust = uC[3]*(1.+.16*grain+.14*patchy)*(1.-.3*stone) * (1.-.13*(1.-smoothstep(.25,.75,abs(ax-.75)))) * (1.-.07*ln(s/5.,.02));
       diffuseColor.rgb = mix(diffuseColor.r > .8 ? rock : rock*diffuseColor.rgb, dust, trail);
       float lip = step(uLips.x-6.,s)*step(s,uLips.x+.05) + step(uLips.y-6.,s)*step(s,uLips.y+.05);
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.), vec3(.93,.09,.03), uLips.z*step(uLips.x-6.,s)*step(s,uLips.x+.05)), lip*trail);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.), vec3(.93,.09,.03), uLips.z*step(uLips.x-6.,s)*step(s,uLips.x+.05)), lip*trail);
+      if (ax < 7. || ax > 400.) diffuseColor.rgb *= min(tun(s,uTun.xy), tun(s,uTun.zw));`);
   };
   mat.customProgramCacheKey = () => grid ? 'bg' : 'b';
   return mat;
@@ -345,6 +364,8 @@ const M = {
   tube: bent(phong(0xc4c4c4, { side:THREE.DoubleSide }), true),
   block: bent(phong(0xffffff)),
   post: bent(phong(0xfff6e6)),
+  wood: bent(phong(0xffffff, { vertexColors:true })),
+  lamp: bent(new THREE.MeshBasicMaterial({ color:0xffffff, vertexColors:true, fog:false })),
   exit: bent(new THREE.MeshBasicMaterial({ color:0xffffff, fog:false, side:THREE.DoubleSide })),
   mark: bent(new THREE.MeshBasicMaterial({ color:0x222222, transparent:true, opacity:.9, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4, side:THREE.DoubleSide })),
   shade: bent(new THREE.MeshBasicMaterial({ color:0x1a0a06, map:(() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32,32,2,32,32,32); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.55,'rgba(255,255,255,.75)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })(), transparent:true, opacity:.35, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3 }))
@@ -371,7 +392,7 @@ function buildWorld(seed, planet) {
   const set = new Set();
   for (let s = -120; s < K.end+60; s += s < 0 || s > K.end ? 5 : 1.6) set.add(s);
   for (const g of segs) { set.add(g.a); set.add(g.b); }
-  set.add(K.cave-.05);
+  set.add(K.cave-.05); for (const t of K.tunnels) { set.add(t.a); set.add(t.b); } for (const q of K.decks) set.add(q.s-.03);
   for (const q of K.drops) for (let i = 1; i < 5; i++) set.add(q.s + .04*q.D*i/5);
   const rows = [...set].sort((a,b) => a-b).filter((v,i,a) => !i || v-a[i-1] > .02);
   const out = [.9, 2.4, 4.5, 7, 10, 14, 19, 26, 36, 52, 80, 125, 200], cols = [];
@@ -400,6 +421,23 @@ function buildWorld(seed, planet) {
   const fg = new THREE.ShapeGeometry(face); fg.translate(at(K.cave).x, by, at(K.cave).z+.05); fg.setAttribute('aSD', new THREE.Float32BufferAttribute(new Array(fg.attributes.position.count*2).fill(22.5), 2)); add(fg, M.tube);
   const ex = new THREE.CircleGeometry(R*1.1, 20); ex.translate(at(K.end).x, K.endY+1, at(K.end).z+.2); add(ex, M.exit);
 
+  // tunnels: a tube through a spur of rock, a broken face at each end, a lid between the walls, timber frames and lamps
+  const wn = (x, y) => { const h = (a,b) => { const q = Math.sin(a*127.1+b*311.7+K.seed%97)*43758.5453; return q-Math.floor(q); }, i = Math.floor(x), j = Math.floor(y), u = smooth(0,1,x-i), w = smooth(0,1,y-j); return mix(mix(h(i,j),h(i+1,j),u), mix(h(i,j+1),h(i+1,j+1),u), w); };
+  U.uTun.value.set(-1e4,-1e4,-1e4,-1e4); K.tunnels.slice(0,2).forEach((t,i) => { U.uTun.value.setComponent(i*2,t.a); U.uTun.value.setComponent(i*2+1,t.b); });
+  const box = (P,x0,x1,y0,y1,z0,z1,hex,k=1) => { const g = new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0).translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2).toNonIndexed().attributes, c = new THREE.Color(hex); for (let i = 0; i < 36; i++) { P.p.push(g.position.getX(i),g.position.getY(i),g.position.getZ(i)); P.n.push(g.normal.getX(i),g.normal.getY(i),g.normal.getZ(i)); P.c.push(c.r*k,c.g*k,c.b*k); } };
+  const stand = (P, mat, list, a, b) => { const g = new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P.p,3)); g.setAttribute('normal',new THREE.Float32BufferAttribute(P.n,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(P.c,3)); const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(), t = new THREE.Color(); list.forEach((e,i) => { const p = place(e.s,0); o.position.set(p.x,H(e.y === undefined ? e.s : e.y),p.z); o.rotation.set(e.th||0,-p.h,0,'YXZ'); o.updateMatrix(); m.setMatrixAt(i,o.matrix); m.setColorAt(i,t.setScalar(e.t)); }); m.frustumCulled = false; world.add(m); chunks.push({ m, a, b }); };
+  for (const t of K.tunnels) {
+    const R1 = 5.7, high = 5.9, q0 = t.a*.7, rs = rows.filter(s => s >= t.a && s <= t.b), bump = (s,a) => 1+.13*Math.sin(a)*(wn(s*.33+q0,a*2.4)-.35), arcs = n => [...Array(n+1)].map((_,i) => Math.PI*i/n);
+    const tub = gridGeo(rs, arcs(14), (s,a) => { const k = bump(s,a), p = place(s,-Math.cos(a)*R1*k); return [p.x, H(s)+Math.sin(a)*high*k-.12, p.z, s, 500]; });
+    const face = (at0, back) => gridGeo([0,.5,1.5,3,5,8,12], arcs(20), (r,a) => { const n = wn(a*3.1+q0,r*.7+back*5), k = bump(at0,a), q = r*(.8+.5*n), p = place(at0-back*(r ? .35-.9*n*Math.min(1,r)-r*.22 : 0), -Math.cos(a)*(R1*k+q*1.15)); return [p.x, H(at0)+Math.sin(a)*(high*k+q*.95)-.12-(r > 0 ? (1-Math.sin(a))*.8 : 0), p.z, at0, 300]; });
+    const lid = gridGeo(rs.filter(s => s > t.a+1 && s < t.b-1), [-24,-18,-13,-9,-5,0,5,9,13,18,24], (s,d) => { const e = smooth(0,14,Math.min(s-t.a,t.b-s)), p = place(s,d); return [p.x, H(s)+high+1.6+4.2*e+2.4*wn(s*.11+q0,d*.12)+Math.abs(d)*.12, p.z, s, 300]; });
+    for (const g of [tub, face(t.a,1), face(t.b,-1), lid]) chunks.push({ m:add(g, M.tube), a:t.a, b:t.b });
+    const F = { p:[],n:[],c:[] }, L = { p:[],n:[],c:[] }, fr = [], lm = []; for (const x of [-4.55,4.55]) box(F,x-.16,x+.16,-.6,4,-.16,.16,0x9a7046); box(F,-5,5,3.9,4.25,-.2,.2,0xb88a5c); for (const g of [-1,1]) for (let i = 0; i < 3; i++) box(F,g*(4.35-i*.34)-.16,g*(4.35-i*.34)+.16,3+i*.3,3.3+i*.3,-.08,.08,0x9a7046);
+    box(L,-.09,.09,3.38,3.62,-.09,.09,0xffd27a); let i = 0; for (let s = t.a+3; s < t.b-1; s += 7, i++) { fr.push({ s, t:.38+.62*tunDark(s) }); if (i%2) lm.push({ s, t:1 }); }
+    stand(F, M.wood, fr, t.a, t.b); if (lm.length) stand(L, M.lamp, lm, t.a, t.b);
+  }
+  // plank decks you roll off
+  for (const k of K.decks) { const P = { p:[],n:[],c:[] }; for (let i = 0; i < 18; i++) { const z = -.35+i*.41; box(P,-2.65-.3*wn(i*1.7,k.s),2.65+.3*wn(i*2.3,k.s+9),-.05,.03,z+.012,z+.39,i ? 0xb5895f : 0xf2ece0,i ? .72+.38*wn(i*3.7,k.s+4) : 1); } for (const x of [-2.4,0,2.4]) { box(P,x-.09,x+.09,-.26,-.05,-.3,7,0x7d5a3a); box(P,x-.09,x+.09,-k.h-.6,-.05,-.29,-.11,0x8f6841); } box(P,-2.4,2.4,-k.h*.55-.1,-k.h*.55+.1,-.28,-.12,0x7d5a3a); stand(P, M.wood, [{ s:k.s, y:k.s-.05, th:slopeAt(k.s-3), t:1 }], k.s-8, k.s+2); }
   // plain blocks, only there to show speed and curve
   const N = Math.round(K.end*.45), im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.62,0).translate(0,.3,0), M.block, N);
   im.frustumCulled = false; const o = new THREE.Object3D(); let sd = 7+seed%99991, n = 0;
@@ -407,7 +445,7 @@ function buildWorld(seed, planet) {
   for (let i = 0; i < N*3 && n < N; i++) {
     const s = -90+rnd()*(K.end+300), far = rnd(), d = (rnd()<.5?-1:1)*(edge(s)+1.5+far*far*110), h = 1+rnd()*2+far*5;
     if (K.gaps.some(g => s > g.a-5 && s < g.b+5) || K.drops.some(g => s > g.s-4 && s < g.s+.1*g.D)) continue;
-    if (s > K.cave-25 && s < K.end+30) continue;
+    if (s > K.cave-25 && s < K.end+30 || K.tunnels.some(t => s > t.a-6 && s < t.b+6)) continue;
     const w = place(s, d), q = project(w.x, w.z, s, 160); if (Math.abs(q.d) < edge(q.s)+1.4) continue;
     let low = 1e9; for (const [a,b] of [[0,0],[5,0],[-5,0],[0,5],[0,-5]]) { const u = project(w.x+a, w.z+b, s, 60); low = Math.min(low, land(u.s,u.d,w.x+a,w.z+b)); }
     o.position.set(w.x, low-.5, w.z); o.rotation.y = rnd()*3; o.rotation.x = rnd(); o.scale.set(1+far*5*rnd(), h, 1+far*5*rnd());
@@ -573,7 +611,7 @@ function mote(x,y,z, vx,vy,vz, life, size, hard) { const i = di; di = (di+1)%DN;
 const rr = (a, b) => a+(b-a)*Math.random();
 function puff(x, y, z, n, pow) { for (let i = 0; i < n; i++) { const a = Math.random()*6.28, v = rr(.4,1)*pow; mote(x,y+.1,z, Math.cos(a)*v, rr(.3,1)*pow*.6, Math.sin(a)*v, rr(.6,1.3), rr(.35,.7), false); if (i%3 === 0) mote(x,y+.1,z, Math.cos(a)*v*1.2, rr(1.5,4), Math.sin(a)*v*1.2, rr(.4,.8), rr(.05,.1), true); } }
 function trailDust(dt, W, th0, up, ground) {
-  DU.uNow.value += dt; DU.uPx.value = renderer.domElement.height/(2*Math.tan(cam.fov*Math.PI/360)); DU.uDim.value = mix(1,.4,V.cave); DU.uDust.value.copy(U.uC.value[3]);
+  DU.uNow.value += dt; DU.uPx.value = renderer.domElement.height/(2*Math.tan(cam.fov*Math.PI/360)); DU.uDim.value = mix(1,.4,V.cave)*mix(1,.35,V.tl||0); DU.uDust.value.copy(U.uC.value[3]);
   if (up || R.mode !== 'ride') { dOwe = 0; return; }
   const st = Math.abs(R.st), fx = Math.sin(th0), fz = -Math.cos(th0), sx = Math.cos(th0), sz = Math.sin(th0);
   dOwe += dt*clamp(R.v/18,.3,1.5)*(34 + 95*Math.pow(st,1.4) + (R.rough ? 60 : 0) + 26*Math.max(0,R.go||0));
@@ -946,6 +984,7 @@ const hud = () => { const d = R.mode === 'wreck' ? run.dist : Math.max(0, Math.r
 /* ---------- camera and picture ---------- */
 const V = { k:0, y:null, shake:0, curve:null, cave:0, slope:0, off:0 }, P3 = new THREE.Vector3(), L3 = new THREE.Vector3();
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const tunDark = s => { let k = 1; for (const t of K.tunnels) if (s > t.a && s < t.b) k = .3+.7*Math.exp(-Math.min(s-t.a,t.b-s)*.2); return k; }, tunAt = (s, a, b) => { let k = 0; for (const t of K.tunnels) k = Math.max(k, smooth(t.a-a,t.a-a*.2,s)*(1-smooth(t.b+b*.2,t.b+b,s))); return k; };
 const drop = r => { const c = V.curve; return Math.abs(c) < 5e-5 ? 0 : (1-Math.cos(clamp(r*c,-2.2,2.2)))/c; };
 function view(dt) {
   const ease = r => 1-Math.exp(-r*dt), s = R.s, up = R.air && R.airT > .08;
@@ -960,7 +999,7 @@ function view(dt) {
   U.uCurve.value = V.curve; U.uAnchor.value.set(W.x, W.z);
   V.cave += (smooth(K.cave-4, K.cave+14, s)-V.cave)*ease(6);
   scene.background.lerpColors(SKIES[(K.planet-1)%4], DARK, V.cave); scene.fog.color.copy(scene.background); scene.fog.near = mix(160,70,V.cave); scene.fog.far = mix(620,260,V.cave);
-  hemi.intensity = mix(.62,.42,V.cave); sun.intensity = mix(.62,.2,V.cave);
+  V.tl = tunAt(s, 1, 2); V.tn = tunAt(s, 16, 15); hemi.intensity = mix(.62,.42,V.cave)*(1-.2*V.tl); sun.intensity = mix(.62,.2,V.cave)*(1-.45*V.tl);
 
   // time to land drives the pull-back: out at the lip, back in just before touchdown
   const left = R.hit ? R.hit.t-R.airT : 0, want = up && R.big && R.mode === 'ride' && left > .45 ? 1 : 0;
@@ -975,7 +1014,7 @@ function view(dt) {
   const pb = V.pb || S.P, back = mix(7.2+V.ln*1.6+(V.sep||0)+V.tw*1.6+V.rg*2.4, 8.2+pb, k), high = mix(3.3+V.ln*2.6+V.tw*2.7+V.rg*3.6*(shape(2,s) < 0 ? 1 : 0)-V.climb*.9-V.cave*.8, 3.7+pb*.85, k), yaw = k*.6;
   V.slope += ((up ? 0 : slope(s))-V.slope)*ease(5);
   const bk = R.air ? 0 : berm(s, R.d); V.bk = (V.bk||0)+(bk-(V.bk||0))*ease(12);
-  const ty = R.y + V.bk + high - Math.tan(V.slope)*back*.8;
+  const ty = R.y + V.bk + mix(high, Math.min(high,2.9), V.tn) - Math.tan(V.slope)*back*.8;
   if (V.y === null) V.y = ty; V.y += (ty-V.y)*ease(13);
   const cy = V.h-yaw, cx = -Math.sin(cy)*back, cz = Math.cos(cy)*back;
   let ox = cx, oz = cz; const fell = X.on && Math.abs(R.d) > edge(s)+1.5 && shape(R.d < 0 ? 2 : 3, s) < -3 && !inGap(s);

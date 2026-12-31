@@ -26,7 +26,7 @@ RATE = """(hz)=>{const P=PD,R=P.R;P.manual(true);P.blind=1;P.useInput('touch');P
  P.gas(0);P.release();return [hz,f,R.mode,R.s,R.d,R.v]}"""
 def live():  # the live game with only the shuffle mended, to compare tracks with
   s = (HERE/'build.py').read_text(); g = {}; exec('\n'.join(l for l in s.splitlines() if l.startswith(('SORT =','SHUFFLE ='))), g)
-  t = (HERE.parents[2]/'sheer-nerve'/'index.html').read_text(); assert g['SORT'] in t
+  t = (HERE.parent/'base'/'index.html').read_text(); assert g['SORT'] in t
   f = HERE/'dist'/'live-check.html'; f.write_text(t.replace(g['SORT'], g['SHUFFLE'])); return f.as_uri()
 def main(shots):
   with sync_playwright() as p:

@@ -3,7 +3,7 @@
   python3 tools/sheer-nerve/race/build.py --site     /sheer-nerve-race/ (unlisted; pushing main publishes it)
 Neither /sheer-nerve/ nor /sheer-nerve-portal/ is written. It stops and names the patch if the base has changed under it."""
 import pathlib, subprocess, sys, tempfile
-HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parents[2]; site = '--site' in sys.argv; OUT = ROOT/'sheer-nerve-race' if site else HERE/'dist'
+HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); ROOT = HERE.parents[2]; site = '--site' in sys.argv; OUT = ROOT/'sheer-nerve-race' if site else HERE/'dist'
 tmp = pathlib.Path(tempfile.mkdtemp()); subprocess.run([sys.executable, str(HERE.parent/'crazygames'/'build.py'), str(tmp)], check=True, stdout=subprocess.DEVNULL); t = (tmp/'index.html').read_text()
 def r(old, new, n=1):
     global t
@@ -38,15 +38,8 @@ r("const h = innerHeight, top = wideView ? h*.22 : $('by').getBoundingClientRect
 r("const l = clamp(2.5*h/(.849*Math.max(60, bot-top)), 6, 15)", "const l = clamp(Math.max(2.5*h/(.849*Math.max(60, bot-top)), lob ? 5.4/(.849*Math.min(cam.aspect,1)) : 0), 6, 15)")
 r("sx = wideView ? 1.9 : 0;", "sx = wideView ? lob ? 3 : 1.9 : 0;")
 r("if (home) { if ((e.code === 'Space'", "if (!$('lobby').hidden || !$('board').hidden) return; if (home) { if ((e.code === 'Space'")          # keys belong to the buttons there
-# ---- the track: spines, esses, drop-offs and tunnels. Only on this page: the live game and the CrazyGames copy keep their own tracks
-r("gaps:[], drops:[],", "gaps:[], drops:[], tunnels:[], decks:[],"); r("  if (planet > 1) to(130, -15, -.06); else if (SCHOOL)", (HERE/'track.js').read_text()+"  if (planet > 1) to(130, -15, -.06); else if (SCHOOL)")
-r("prow:{ w:ridgeW+.9, E:ridgeW+1.8,", "prow:{ w:ridgeW*.75, E:ridgeW*.75+.7,")
-r("const ridge = n => bends(n, .2+hard*.35, i => i%2 ? -.17 : -.03, 9, 22, 'ridge');", "const ridge = n => { bends(n-1, .2+hard*.35, i => i%2 ? -.17 : -.03, 9, 22, 'ridge'); spine(R(46,64)); };")
-r("  for (let i = pool.length-1; i > 0; i--) {", "  pool.length = 0; pool.push('canyon', 'esses', 'ledges', 'tunnel~', 'tunnel', pick(['ridge', 'ridge', extra[0], extra[1]]));\n  for (let i = pool.length-1; i > 0; i--) {")
-r("  pool.forEach((p, i) => {", "  { const i = pool.indexOf('tunnel'), j = pool.indexOf('tunnel~'); if (Math.abs(i-j) === 1) { const q = Math.max(i,j), k = (q+2)%6; [pool[q], pool[k]] = [pool[k], pool[q]]; } }      // never one tunnel straight after another\n  pool.forEach((p, i) => {")
-r("else if (i < pool.length-1) bends(1+(rnd()*2|0), .5+hard, -R(.05,.1));", "else if (i < pool.length-1) bends(1, .46+hard, -R(.05,.1), 30, 58);")
-r("  bends(1, .45+hard, -.06);\n", "")
-r("else if (p === 'chute') chute();", "else if (p === 'chute') chute(); else if (p === 'esses') esses(3+(rnd()*2|0)); else if (p === 'ledges') ledges(); else if (p[0] === 't') tunnel(p === 'tunnel~');")
+# ---- the track: spines, esses, drop-offs and tunnels, shared with the live game (../main). The CrazyGames copy keeps the old tracks
+import tracks; tracks.apply(r, "  if (planet > 1) to(130, -15, -.06); else if (SCHOOL)")
 r("  set.add(K.cave-.05);", "  set.add(K.cave-.05); for (const t of K.tunnels) { set.add(t.a); set.add(t.b); } for (const q of K.decks) set.add(q.s-.03);")
 r("const drop = r => { const c = V.curve;", "const tunDark = s => { let k = 1; for (const t of K.tunnels) if (s > t.a && s < t.b) k = .13+.87*Math.exp(-Math.min(s-t.a,t.b-s)*.24); return k; }, tunAt = (s, a, b) => { let k = 0; for (const t of K.tunnels) k = Math.max(k, smooth(t.a-a,t.a-a*.2,s)*(1-smooth(t.b+b*.2,t.b+b,s))); return k; };\nconst drop = r => { const c = V.curve;")
 r("GL[k*2] = cave ? 0 :", "const td = Math.abs(cols[j]) <= 6 ? tunDark(rows[i]) : 1; GL[k*2] = cave || td < .999 ? 0 :"); r("GL[k*2+1] = 255*am;", "GL[k*2+1] = 255*am*td;")
