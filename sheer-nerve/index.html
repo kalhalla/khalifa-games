@@ -58,6 +58,7 @@ input[type=range]{grid-column:1/3;width:100%;height:30px;margin:0;accent-color:#
 #end p{margin:0 0 6px;font-size:18px;font-weight:400}
 #again{background:#1c1c1c;color:#fff;font-size:22px;min-height:68px;min-width:230px}
 @media(max-height:640px){input[type=range]{height:24px}label{margin-bottom:0;font-size:14px}#panel{padding:10px 14px}#fps{margin-top:6px;font-size:13px}}
+#ver{padding:0 6px!important;min-height:44px;flex:1;justify-content:center;text-align:center;font:500 12px/1.3 system-ui,sans-serif;white-space:pre;box-shadow:none;cursor:default}#ver.new{background:#ff7903!important;color:#26100a!important;text-shadow:none;font-weight:700;cursor:pointer}@media(max-width:350px){#home .foot{gap:6px;font-size:13px}#home .foot button,#home .foot span{padding:0 8px}#ver{font-size:11px;padding:0 3px!important}}
 </style>
 </head>
 <body>
@@ -69,7 +70,8 @@ input[type=range]{grid-column:1/3;width:100%;height:30px;margin:0;accent-color:#
   <div class="low" id="low">
     <div class="how" id="how"><div><b>Throttle</b>Press to pedal hard. Slide down to slow.</div><div><b>Ride</b>Slide to lean. Let go on white to jump. Hold in the air to flip.</div></div>
     <button id="go" disabled>Loading</button>
-    <div class="foot"><span id="hbest">khalifa.games</span><button id="opts">Options</button></div>
+    <div class="foot"><span id="hbest">khalifa.games</span><button id="ver" data-v="1">v1
+31 Dec 22:41</button><button id="opts">Options</button></div>
   </div>
 </div>
 <div id="hud" class="playing" hidden><span id="dist">0 m</span><small id="best"></small></div>
@@ -1142,6 +1144,10 @@ function frame(t) {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); pid = gid = null; gasOn = false; ac && ac.suspend(); if (R.mode === 'ride' && !home) panel(true); } else ac && ac.resume().catch(() => {}); });
 
 size(); show(); goHome(); $('go').disabled = false; $('go').textContent = 'Ride';
+/* is this the newest one? Asked when the title screen opens and whenever you come back to it */
+{ const v = $('ver'), mine = v.dataset.v; let at = -1e9; const ask = async () => { if (document.hidden || performance.now()-at < 15000) return; at = performance.now(); try { const r = await fetch('version.txt', { cache:'no-store' }), n = r.ok ? (await r.text()).trim() : ''; if (/^\d+$/.test(n) && +n > +mine) { v.textContent = 'v'+n+' is out\nTap to update'; v.className = 'new'; } } catch (e) {} };
+  v.onclick = () => { if (v.className) location.reload(); else { at = -1e9; ask(); } }; ask(); document.addEventListener('visibilitychange', ask); window.addEventListener('pageshow', ask); }
+
 window.PD = { foresee, verdict, padAt, goHome, start, home:() => home, cam, draw:() => renderer.render(scene, cam), W:() => place(R.s,R.d), R, K:() => K, S, V, H, slope, wrap, step, tick, press, release, spawn, tally, at, place, wide, edge, kindAt, project, land, newRun, run:() => run, stats, B, J, man, X, floorAt, thumb:v => thumb = v, thumbY:v => thumbY = v, gas:v => keyGo = v, st8:() => ({ held, fresh, gasOn, gid, pid }), inGap, lip:() => nextLip, chunks:() => chunks, info:renderer.info, manual:v => manual = v, set:o => Object.assign(S, o), load:(seed,p) => { run = { base:0, dist:0, seed, planet:p }; const q = performance.now(); buildWorld(seed, p); spawn(p > 1); return performance.now()-q; } };
 requestAnimationFrame(frame);
 }

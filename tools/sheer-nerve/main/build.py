@@ -25,4 +25,4 @@ r("  post: bent(phong(0xfff6e6)),", "  post: bent(phong(0xfff6e6)),\n  wood: ben
 r("  hemi.intensity = mix(.62,.42,V.cave); sun.intensity = mix(.62,.2,V.cave);", "  V.tl = tunAt(s, 1, 2); V.tn = tunAt(s, 16, 15); hemi.intensity = mix(.62,.42,V.cave)*(1-.2*V.tl); sun.intensity = mix(.62,.2,V.cave)*(1-.45*V.tl);")
 r("  const ty = R.y + V.bk + high -", "  const ty = R.y + V.bk + mix(high, Math.min(high,2.9), V.tn) -")
 r("DU.uDim.value = mix(1,.4,V.cave);", "DU.uDim.value = mix(1,.4,V.cave)*mix(1,.35,V.tl||0);")
-OUT.mkdir(parents=True, exist_ok=True); (OUT/'index.html').write_text(t); print(OUT/'index.html', len(t)//1024, 'KB')
+sys.path.insert(0, str(HERE.parent)); import version; version.write(t, OUT, "$('go').textContent = 'Ride';")
