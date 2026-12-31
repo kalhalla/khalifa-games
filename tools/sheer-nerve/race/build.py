@@ -12,7 +12,7 @@ def r(old, new, n=1):
 W = 'https://khalifa.games/sheer-nerve-race/'
 r('<link rel="icon" href="data:,">\n', f'<meta name="robots" content="noindex">\n<meta property="og:type" content="website"><meta property="og:title" content="Race me in Sheer Nerve"><meta property="og:description" content="Up to four riders, three races, one winner. Tap to join. Nothing to download.">\n<meta property="og:url" content="{W}"><meta property="og:image" content="{W}title.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">\n<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">\n')
 r('</style>\n</head>', (HERE/'race.css').read_text()+'</style>\n</head>'); r('<div id="panel" hidden>', (HERE/'race.html').read_text()+'<div id="panel" hidden>')
-r('<button id="go" disabled>Loading</button>', '<button id="go" disabled>Loading</button><button id="friends">Race friends</button>')
+r('<button id="go" disabled>Loading</button>', '<button id="go" disabled>Loading</button><div class="pair"><button id="friends">Race friends<small>Up to four, by link</small></button><button id="practice">Race bots<small>Same tracks, for practice</small></button></div>')
 t = t.replace("'sn-cg-best'", "'sn-race-best'").replace("'sn-cg-set'", "'sn-race-set'")          # its own saves
 # ---- hooks into the ride. Every one does nothing unless a race is on
 r("size(); show(); words(); if (stats.school) goHome(); else firstRide();", (HERE/'race.js').read_text()+"\nsize(); show(); words(); goHome(); $('friends').hidden = !CANNET; if (CANNET && okCode(INVITED)) toLobby(true);")
@@ -26,11 +26,11 @@ r("function over(why) {", "function over(why) {\n  if (RC.on) return fell(why);"
 r("function wreck(why, off, post) { if (R.mode !== 'ride') return;", "function wreck(why, off, post) { if (R.mode !== 'ride') return; if (RC.sim) { R.mode = 'dead'; return; }")
 r("  if (R.mode === 'wreck') { if (R.modeT < .45) return false; newRun(); }", "  if (RC.on) return R.mode === 'ride' && !RC.done; if (R.mode === 'wreck') { if (R.modeT < .45) return false; newRun(); }")
 r("const hud = () => {", "const hud = () => { if (RC.on) return raceHud();")
-r("const paused = !$('panel').hidden || waiting;", "const paused = (!$('panel').hidden || waiting) && !RC.on; if (RC.on) raceTick(dt);")
+r("const paused = !$('panel').hidden || waiting;", "const paused = (!$('panel').hidden || waiting) && (!RC.on || RC.solo); if (RC.on) raceTick(dt);")
 r("  if (X.on) crashDraw(dt); else { const rock", "  drawOthers(dt); if (X.on) crashDraw(dt); else { const rock")
-r("if (R.mode === 'ride' && !home) panel(true); } else", "if (R.mode === 'ride' && !home && !RC.on) panel(true); } else")
+r("if (R.mode === 'ride' && !home) panel(true); } else", "if (R.mode === 'ride' && !home && !RC.on || RC.solo && live()) { panel(true); RC.pz = now(); } } else")
 r("$('quit').onclick = () => { stale = false; panel(false); goHome(); };", "$('quit').onclick = () => { stale = false; panel(false); toMenu(); };")
-r("$('ride').hidden = $('quit').hidden = home;", "$('ride').hidden = home || RC.on; $('learn').hidden = RC.on; $('quit').hidden = home;")
+r("$('ride').hidden = $('quit').hidden = home;", "$('ride').hidden = home || RC.on && !(RC.solo && live()); $('ride').textContent = RC.solo ? 'Restart race' : 'New track'; $('learn').hidden = RC.on; $('quit').hidden = home;")
 for f in ('puff(x, y, z, n, pow) {', 'burst(f, dur, vol, type, at) {', 'thud(vol, f0) {', 'say(t, d) {'): r('function '+f, 'function '+f+' if (RC.sim) return;')
 if not site: r("function raceStep(d) {", "function raceStep(d) { if (window.hands) hands();"); r("window.PD = {", "window.PD = { ev:x => eval(x), ")          # the tests reach inside; the published page has no such door
 r("window.PD = {", "window.PD = { NET, RC, RIG, goRace, call, ready, toMenu, standing, rideBot, restart, clock, gasOn:v => gasOn = v, ")
@@ -59,4 +59,6 @@ r("const lt = sunAt(W.x, R.y+1.1, W.z)*(1-V.cave);", "const lt = sunAt(W.x, R.y+
 r("hemi.intensity = mix(1.05, .62, V.cave);", "hemi.intensity = mix(1.05, .62, V.cave)*(1-.42*V.tl);")
 r("U.uOut.value = (1-V.cave)*", "U.uOut.value = (1-V.cave)*(1-(V.tl||0))*")
 r("  const ty = R.y + V.bk + high -", "  const ty = R.y + V.bk + mix(high, Math.min(high,2.9), V.tn) -")
+r("$('ride').onclick = () => { leave();", "$('ride').onclick = () => { if (RC.solo) { $('ride').blur(); return again(); } leave();")
+r("$('go').textContent = 'Ride';", "$('go').textContent = 'Endless ride';")
 OUT.mkdir(parents=True, exist_ok=True); (OUT/'index.html').write_text(t); print(OUT/'index.html', len(t)//1024, 'KB')

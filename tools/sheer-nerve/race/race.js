@@ -2,7 +2,7 @@
    A match is three races: day, dusk, night. Each phone rides its own rider and draws the others; nobody waits for the line.
    Bots are the same ride worked out on every phone from the track number, so they cost no messages and look the same to all.
    Uses the relay Heavy Carat and Snow Cross use (600 characters a message, nothing stored). Codes are SN plus 4. */
-const VER = 2, RACES = 3, STAGE = [{ look:1, planet:1, name:'Day' }, { look:2, planet:1, name:'Dusk' }, { look:4, planet:2, name:'Night' }], POINTS = [4,3,2,1];
+const VER = 3, RACES = 3, STAGE = [{ look:1, planet:1, name:'Day' }, { look:2, planet:1, name:'Dusk' }, { look:4, planet:2, name:'Night' }], POINTS = [4,3,2,1];
 const SEAT = [{ n:'Blue', css:'#3f6bff', hex:null }, { n:'Yellow', css:'#ffd21f', hex:0xffc400 }, { n:'Pink', css:'#ff4fa8', hex:0xff2f94 }, { n:'Green', css:'#37d25a', hex:0x14b83c }], BOTS = ['Dusty','Flint','Mesa','Cob'];
 const QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random()*LETTERS.length|0]; return c; };
@@ -98,6 +98,7 @@ function goRace(m) {                               // the host has called it: sa
 function takeHold() { held = pid !== null || !!kd.Space; fresh = false; charge = 0; anchor = thumb; anchorY = thumbY; }
 const clock = () => (netNow()-RC.T0)/1000;
 function raceTick(dt) {                            // once a picture, before the physics
+  if (RC.solo && !$('panel').hidden) { const n = now(); RC.T0 += n-(RC.pz||n); RC.pz = n; return; } RC.pz = 0;      // alone, the clock waits for you
   const t = clock();
   if (RC.phase === 'grid') { const n = Math.ceil(-t); if (n < RC.beeps && n > 0 && n < 4) { RC.beeps = n; tone(440,.18,.16); flash(n); } if (t >= 0) { RC.phase = 'ride'; R.mode = 'ride'; R.v = R.vs = gasOn || keyGo > 0 ? 12 : 9; takeHold(); tone(880,.5,.2); buzz(60); flash('Go'); } }
   if (R.mode === 'wreck' && RC.on && (RC.back -= dt) <= 0 && !RC.done) { crashReset(); const q = restart(RC.fell); rise(R, q.s, q.v); R.modeT = 0; takeHold(); lipNow(); RC.safe = 1.8; V.y = null; V.h = null; V.k = V.kv = 0; V.white = .35; }
@@ -130,18 +131,23 @@ function board(m) {
   const left = i => (m.x||[]).includes(i) ? 1 : 0, rank = [0,1,2,3].filter(i => RC.line[i]).sort((a,b) => (left(a)-left(b)) || RC.pts[b]-RC.pts[a] || m.o.findIndex(q => q[0] === a)-m.o.findIndex(q => q[0] === b)), rows = final ? rank : m.o.map(q => q[0]), lead = m.o[0][1];
   $('bk').textContent = final ? 'Match over' : 'Race '+(RC.no+1)+' of '+RACES+', '+STAGE[RC.no].name.toLowerCase(); $('bh').textContent = final ? (rank[0] === NET.my ? 'You win!' : nameOf(rank[0])+' wins') : mine === 0 ? 'You won' : nth(mine+1);
   $('rows').innerHTML = rows.map((i,k) => { const q = m.o.find(z => z[0] === i), t = q[1] ? k && !final && lead ? '+'+(q[1]-lead).toFixed(2) : q[1].toFixed(2) : 'not home'; return `<li class="${i === NET.my ? 'me' : ''}"><b>${k+1}</b><i style="background:${SEAT[i].css}"></i><span>${esc(nameOf(i))}</span><small>${final ? left(i) ? 'left' : '' : t}</small><em>${RC.pts[i]}</em></li>`; }).join('');
-  $('msg').style.opacity = 0; $('board').hidden = false; $('board').classList.toggle('final', final); tone(final ? 520 : 440,.3,.12); if (final) { [660,780,1040].forEach((f,i) => setTimeout(() => tone(f,.5,.13), 160+i*150)); if (rank[0] === NET.my) confetti(); } note(final ? 'match-won-by' : 'place', final ? (rank[0] === NET.my ? 'me' : NET.seats[rank[0]] ? 'friend' : 'bot') : mine+1); againText();
+  $('msg').style.opacity = 0; { const q = m.o.find(z => z[0] === NET.my), b = quickest(q && q[1]); $('bbest').textContent = b; $('bbest').hidden = !b; } $('board').hidden = false; $('board').classList.toggle('final', final); tone(final ? 520 : 440,.3,.12); if (final) { [660,780,1040].forEach((f,i) => setTimeout(() => tone(f,.5,.13), 160+i*150)); if (rank[0] === NET.my) confetti(); } note(final ? 'match-won-by' : 'place', final ? (rank[0] === NET.my ? 'me' : NET.seats[rank[0]] ? 'friend' : 'bot') : mine+1); againText();
 }
 function confetti() { const W = place(R.s,R.d); for (let k = 0; k < 6; k++) setTimeout(() => { for (let i = 0; i < 10; i++) mote(W.x+rr(-3,3),R.y+rr(4,7),W.z+rr(-3,3), rr(-1,1),rr(0,2),rr(-1,1), rr(1.4,2.6), rr(.07,.14), true); }, k*260); }
 function againText() {
   if (RC.phase !== 'board') return; const final = RC.no >= RACES-1, b = $('next'), wait = NET.seats.map((s,i) => s && !RC.ready[s.tag] ? i : -1).filter(i => i >= 0 && i !== NET.my), mine = RC.ready[NET.tag]; b.textContent = mine ? NET.host && wait.length ? 'Start without them' : 'Ready' : final ? 'New match' : 'Next race'; b.disabled = !!mine && !NET.host;
-  $('bwait').textContent = mine && wait.length ? 'Waiting for '+wait.map(nameOf).join(' and ') : !mine && wait.length < NET.seats.filter(Boolean).length-1 ? 'Your friends are ready' : final ? '' : 'Next: '+STAGE[RC.no+1].name.toLowerCase()+(RC.no+1 === RACES-1 ? ', and harder' : '');
+  $('bwait').textContent = mine && wait.length ? 'Waiting for '+wait.map(nameOf).join(' and ') : !mine && wait.length < NET.seats.filter(Boolean).length-1 ? 'Your friends are ready' : final ? RC.solo ? 'Same tracks again. New ones tomorrow' : 'The next match has new tracks' : 'Next: '+STAGE[RC.no+1].name.toLowerCase()+(RC.no+1 === RACES-1 ? ', and harder' : '');
 }
 function ready() { if (RC.ready[NET.tag]) { if (NET.host) call(); return; } RC.ready[NET.tag] = 1; if (NET.host) { roster(); allReady(); } else send({ t:'y', g:NET.tag }); againText(); }
 const allReady = () => { if (NET.host && RC.phase === 'board' && NET.seats.every(s => !s || RC.ready[s.tag])) call(); };
+// today's three tracks: the same for everyone, and the same in practice. A second match with friends gets fresh ones
+const today = i => 1+(Math.imul(Math.floor(Date.now()/864e5)*3+i, 2654435761)>>>0)%99998;
 function call() {                                  // the host starts the next race, or a new match
-  if (!NET.host || RC.phase === 'grid' || RC.phase === 'ride') return; const next = RC.phase === 'board' && RC.no < RACES-1, i = next ? RC.no+1 : 0, l = [0,1,2,3].map(q => NET.seats[q] ? 1 : NET.bots ? 2 : 0);
-  const m = { t:'go', g:NET.tag, n:(RC.id|0)+1, i, k:1+(Math.random()*99998|0), T:Math.round(netNow()+4300), l, p:next ? RC.pts : [0,0,0,0] }; send(m); setTimeout(() => send(m), 500); goRace(m);
+  if (!NET.host || RC.phase === 'grid' || RC.phase === 'ride') return; const next = RC.phase === 'board' && RC.no < RACES-1; callRace(next ? RC.no+1 : 0, next ? RC.pts : [0,0,0,0]);
+}
+function callRace(i, p) {
+  const l = [0,1,2,3].map(q => NET.seats[q] ? 1 : NET.bots ? 2 : 0);
+  const n = (RC.id|0)+1, m = { t:'go', g:NET.tag, n, i, k:RC.solo || n-i === 1 ? today(i) : 1+(Math.random()*99998|0), T:Math.round(netNow()+4300), l, p }; send(m); if (NET.on) setTimeout(() => send(m), 500); goRace(m);
 }
 let flashT = 0; function flash(x) { const e = $('count'); e.textContent = x; e.hidden = false; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; clearTimeout(flashT); flashT = setTimeout(() => e.hidden = true, 900); }
 function raceHud() {
@@ -157,8 +163,8 @@ function connect() { clearTimeout(NET.to); const old = NET.ws; NET.ws = null; if
 function retry() { NET.tries++; clearTimeout(NET.to); NET.to = setTimeout(connect, Math.min(5000,500*NET.tries)); }
 const hi = () => send({ t:'hi', g:NET.tag, n:S.name||'', v:VER, e:NET.ep });
 function roster() { send({ t:'r', e:NET.ep, g:NET.tag, v:VER, q:NET.seats.map(s => s ? [s.tag,s.name] : 0), b:NET.bots, on:live() ? 1 : 0, y:Object.keys(RC.ready) }); lobby(); againText(); }
-function openRoom(code, host) { Object.assign(NET, { on:true, host, code, seats:[null,null,null,null], my:0, ep:0, hostTag:host ? NET.tag : '', joined:host, off:0, rtt:1e9, heard:now(), full:'', late:false }); Object.assign(RC, { phase:'lobby', no:0, id:0, pts:[0,0,0,0], line:null, others:[null,null,null,null], ready:{}, on:false }); if (host) NET.seats[0] = { tag:NET.tag, name:S.name||'', at:now() }; connect(); }
-function leaveRoom() { if (NET.on) send({ t:'bye', g:NET.tag }); NET.on = NET.host = NET.joined = false; clearTimeout(NET.to); const w = NET.ws; NET.ws = null; if (w) { w.onclose = null; setTimeout(() => { try { w.close(); } catch (e) {} }, 150); } Object.assign(RC, { on:false, phase:'off', look:0, line:null, done:false, auto:null, draft:0, others:[null,null,null,null] }); SK.mesh.geometry = TINT[0]; $('hud').classList.remove('home'); $('road').hidden = $('count').hidden = $('board').hidden = true; }
+function openRoom(code, host) { Object.assign(NET, { on:true, host, code, seats:[null,null,null,null], my:0, ep:0, hostTag:host ? NET.tag : '', joined:host, off:0, rtt:1e9, heard:now(), full:'', late:false }); Object.assign(RC, { solo:false, phase:'lobby', no:0, id:0, pts:[0,0,0,0], line:null, others:[null,null,null,null], ready:{}, on:false }); if (host) NET.seats[0] = { tag:NET.tag, name:S.name||'', at:now() }; connect(); }
+function leaveRoom() { if (NET.on) send({ t:'bye', g:NET.tag }); NET.on = NET.host = NET.joined = false; clearTimeout(NET.to); const w = NET.ws; NET.ws = null; if (w) { w.onclose = null; setTimeout(() => { try { w.close(); } catch (e) {} }, 150); } Object.assign(RC, { on:false, solo:false, phase:'off', look:0, line:null, done:false, auto:null, draft:0, others:[null,null,null,null] }); SK.mesh.geometry = TINT[0]; $('hud').classList.remove('home'); $('road').hidden = $('count').hidden = $('board').hidden = true; }
 function dropSeat(i) { if (i < 0 || !NET.seats[i]) return; const who = NET.seats[i]; NET.seats[i] = null; delete RC.ready[who.tag]; roster(); allReady(); lobby(); }
 function gone(i, yes) { const o = RC.others[i]; if (o && !o.bot && !o.t && !!o.gone !== yes) { o.gone = yes; if (yes && live()) say(nameOf(i)+' has gone', 1.6); } }
 function takeHost() { NET.host = true; NET.ep++; const was = seatOf(NET.hostTag); NET.hostTag = NET.tag; if (was >= 0 && !live()) NET.seats[was] = null; roster(); allReady(); }
@@ -196,6 +202,16 @@ setInterval(() => { if (!NET.on) return; const t = now(); for (let i = 0; i < 4;
   if (!NET.host) { if (!NET.joined || seatOf(NET.tag) < 0) hi(); send({ t:'p', g:NET.tag, a:Math.round(t*10)/10 }); } else { NET.beat = (NET.beat|0)+1; if (!live() || NET.beat%3 === 0) roster(); for (let i = 0; i < 4; i++) { const s = NET.seats[i]; if (s && s.tag !== NET.tag && t-s.at > (s.lost ? 40000 : 80000)) dropSeat(i); } if (RC.phase === 'board' && RC.sent && t-RC.boardAt < 6000) send(RC.sent); if (RC.phase === 'board' && t-RC.boardAt > 45000 && NET.seats.filter(Boolean).length > 1 && NET.seats.some(s => s && s.tag !== NET.tag && RC.ready[s.tag])) call(); }
   if (NET.host || !NET.joined || document.hidden || !NET.ws || t-(NET.woke||0) < 4000) return; if (t-NET.heard > (live() ? 6000 : 25000)) { const first = NET.seats.findIndex(s => s && s.tag !== NET.hostTag && (s.tag === NET.tag || t-s.at < 6000)); if (first === seatOf(NET.tag)) takeHost(); } }, 1000);
 
+/* ---------- practice: the same race against three bots, nobody else, nothing sent ---------- */
+function practise() {
+  audio(); $('practice').blur(); note('practice', 'open'); Object.assign(NET, { on:false, host:true, joined:true, bots:1, my:0, ep:0, off:0, hostTag:NET.tag, seats:[{ tag:NET.tag, name:S.name||'', at:now() },null,null,null] }); Object.assign(RC, { solo:true, phase:'lobby', no:0, id:0, pts:[0,0,0,0], line:null, ready:{}, on:false, pz:0 }); callRace(0, [0,0,0,0]);
+}
+function again() { panel(false); leftBoard(); callRace(RC.no, RC.pts); }
+const leftBoard = () => { $('board').hidden = true; };
+// your quickest time on each of today's tracks, kept on this phone
+let mine = {}; try { mine = JSON.parse(localStorage.getItem('sn-race-times')||'{}'); } catch (e) {}
+function quickest(t) { if (RC.seed !== today(RC.no)) return ''; const d = Math.floor(Date.now()/864e5); if (mine.d !== d) mine = { d, t:{} }; const old = mine.t[RC.no]; if (t && (!old || t < old)) { mine.t[RC.no] = t; try { localStorage.setItem('sn-race-times', JSON.stringify(mine)); } catch (e) {} } return t && (!old || t < old) ? old ? 'Your best on this track, by '+(old-t).toFixed(2)+' s' : 'Your first time on this track: '+t.toFixed(2) : old ? 'Your best on this track: '+old.toFixed(2) : ''; }
+
 /* ---------- menu, lobby, invitation ---------- */
 const linkTo = () => location.origin+location.pathname+'?join='+NET.code+(LOCAL && QS.get('relay') ? '&relay='+encodeURIComponent(QS.get('relay')) : '');
 function screen(n) { $('lobby').hidden = n !== 'lobby'; $('home').hidden = n !== 'home'; if (n !== 'race') $('road').hidden = true; $('hud').classList.remove('home'); }
@@ -206,11 +222,11 @@ function crowd() { RC.others = [0,1,2,3].map(i => i === NET.my || !NET.seats[i] 
 function lobby() {
   if ($('lobby').hidden) return; const asked = $('lobby').dataset.asked, n = NET.seats.filter(Boolean).length, line = NET.ws && NET.ws.readyState === 1; if (NET.on && RC.phase === 'lobby') crowd();
   $('lh').textContent = asked ? 'You\u2019re invited' : NET.full ? 'Can\u2019t join' : !line ? 'Connecting' : !NET.joined ? 'Finding your friend' : n > 1 ? n+' riders in' : 'Invite your friends';
-  $('lp').textContent = asked ? 'Three races: day, dusk and night. First over the line.' : NET.full || (!line ? NET.tries > 2 ? 'No connection yet. You can still ride against bots.' : 'Hold on a moment.' : !NET.joined ? 'They need this page open.' : NET.late ? 'A race is on. You\u2019re in the next one.' : NET.host ? n > 1 ? n < 4 ? 'Room for '+(4-n)+' more.' : 'Full house.' : 'Send the link. They tap it and they\u2019re in.' : ((NET.seats[seatOf(NET.hostTag)]||{}).name||'Your friend')+' starts the race.');
+  $('lp').textContent = asked ? 'Three races on today\u2019s tracks. First over the line.' : NET.full || (!line ? NET.tries > 2 ? 'No connection yet. You can still ride against bots.' : 'Hold on a moment.' : !NET.joined ? 'They need this page open.' : NET.late ? 'A race is on. You\u2019re in the next one.' : NET.host ? n > 1 ? n < 4 ? 'Room for '+(4-n)+' more.' : 'Full house.' : 'Send the link. They tap it and they\u2019re in. You\u2019ll race today\u2019s tracks.' : ((NET.seats[seatOf(NET.hostTag)]||{}).name||'Your friend')+' starts the race.');
   const ul = $('seats'); ul.hidden = !!asked; ul.textContent = ''; if (!asked) NET.seats.forEach((s,i) => { const li = document.createElement('li'), dot = document.createElement('i'), nm = document.createElement('span'); dot.style.background = SEAT[i].css; nm.textContent = s ? s.tag === NET.tag ? (s.name ? s.name+' (you)' : 'You') : s.name || SEAT[i].n : NET.joined ? NET.bots ? BOTS[i]+', bot' : 'Empty' : '\u2026'; if (!s) li.className = 'empty'; li.append(dot,nm); ul.append(li); });
   $('accept').hidden = !asked; $('share').hidden = $('copy').hidden = !!asked || !NET.joined || n > 3; $('begin').hidden = !!asked || !NET.host; $('botsw').hidden = !!asked || !NET.host || n > 3; $('botsw').textContent = 'Bots: '+(NET.bots ? 'on' : 'off'); $('begin').disabled = n < 2 ? !NET.bots : !line; $('begin').textContent = n > 1 ? 'Start the match' : 'Start with bots'; $('share').className = n > 1 ? '' : 'big'; $('begin').className = n > 1 ? 'big' : '';
 }
-$('friends').onclick = () => { audio(); note('invite','open'); openRoom('SN'+rid(4), true); toLobby(false); };
+$('practice').onclick = practise; $('friends').onclick = () => { audio(); note('invite','open'); openRoom('SN'+rid(4), true); toLobby(false); };
 $('accept').onclick = () => { audio(); S.name = cleanName($('name').value); save(); openRoom(INVITED, false); toLobby(false); };
 $('begin').onclick = () => { audio(); $('begin').blur(); call(); }; $('next').onclick = () => { audio(); $('next').blur(); ready(); }; $('lback').onclick = $('bleave').onclick = toMenu; $('botsw').onclick = () => { NET.bots = NET.bots ? 0 : 1; roster(); };
 const copied = async () => { try { await navigator.clipboard.writeText(linkTo()); $('copy').textContent = 'Link copied'; } catch (e) { $('link').hidden = false; $('link').value = linkTo(); $('link').select(); } setTimeout(() => $('copy').textContent = 'Copy link', 2500); };
