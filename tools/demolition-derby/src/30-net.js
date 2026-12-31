@@ -3,7 +3,7 @@
 // The room, seats, shared clock and change of host follow Snow Cross. Same relay as Heavy Carat (600 characters a message, nothing
 // stored). Codes here are DD plus 6, so they cannot meet Heavy Carat's 5, Snow Cross's 6 or One War's 7.
 // Each phone runs its own car, the host's phone also runs the rivals, and every hard hit is sent to whoever runs the other car.
-const VER = 2, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
+const VER = 3, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random() * LETTERS.length | 0]; return c; };
 const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} '\-]/gu, '').trim().slice(0, 10), num = (v, a, b) => { v = +v; return isFinite(v) ? clamp(v, a, b) : 0; }, now = () => performance.now(), netNow = () => now() + NET.off;
 const NET = { on: false, host: false, ws: null, code: '', tag: rid(8), seats: [null, null, null, null], my: 0, ep: 0, hostTag: '', heard: 0, off: 0, rtt: 1e9, to: 0, tries: 0, racing: false, no: 0, sentAt: 0, tick: 0, wins: [0, 0, 0, 0], ready: {}, joined: false, away: 0, adopt: 0, order: null, full: '' };
@@ -47,7 +47,7 @@ function onNet(m) {
 const I = Math.round, pack = c => [c.i, I(c.x * 20), I(c.z * 20), I(angd(c.h) * 200), I(c.vx * 10), I(c.vz * 10), I(c.w * 20), I(c.y * 20), I(c.vy * 10), (c.air ? 1 : 0) | (c.dead ? 2 : 0) | (c.burn > 0 ? 4 : 0) | (c.ghost > 0 ? 8 : 0) | (c.finT ? 16 : 0), I(c.hp), I(c.prog * 2), I(c.steer * 20), c.finT || c.dead ? I((c.finT || c.deadT) * 100) : 0];
 function sendState() {
   const t = now(); if (!NET.racing || phase === 'count' && clock < -.2 || t - NET.sentAt < 78) return; NET.sentAt = t; if (NET.adopt) { if (t < NET.adopt) return; NET.adopt = 0; }
-  NET.tick++; const mine = cars.filter(c => c !== me && own(c)), some = mine.filter((c, n) => n % 2 === NET.tick % 2); nsend({ t: 's', n: NET.no, k: I(netNow() - NET.T0), r: [me, ...some].map(pack) });
+  NET.tick++; const mine = cars.filter(c => c !== me && own(c)), some = mine.filter((c, n) => n % 2 === NET.tick % 2); const all = [me, ...some].map(pack), k = I(netNow() - NET.T0); for (let i = 0; i < all.length; i += 8) nsend({ t: 's', n: NET.no, k, r: all.slice(i, i + 8) });
 }
 function onState(d, from, t) {
   if (!NET.racing || d.n !== NET.no || from < 0 || !Array.isArray(d.r)) return; const byHost = NET.seats[from].tag === NET.hostTag, late = clamp((netNow() - NET.T0 - num(d.k, 0, 9e5)) / 1000, 0, .5);
@@ -58,7 +58,7 @@ function onState(d, from, t) {
     if (mine) { c.seen = t; if (c.ctl === 'bot' && !NET.seats[from].late) c.ctl = 'net'; } else if (t - (c.seen || -1e9) < 1500 && NET.seats[c.i]) continue; if (c.ctl !== 'net') continue;
     for (let l = late; l > 0; l -= 1 / 60) carry(n, Math.min(l, 1 / 60) * PACE);                                      // bring it up to now
     const far = !c.net || Math.hypot(c.x - n.x, c.z - n.z) > 9; c.ex = far ? 0 : c.x - n.x; c.ez = far ? 0 : c.z - n.z; c.ey = far ? 0 : c.y - n.y; c.eh = far ? 0 : angd(c.h - n.h); c.net = n; c.hp = num(q[10], 0, 200); c.eng = Math.max(.3, c.hp / c.K.hp); c.prog = prog; c.lap = Math.max(0, Math.floor(prog / LEN));
-    if (q[9] & 16 && !c.finT) c.finT = tm || .01; if (q[9] & 2 && !c.dead) { c.deadT = tm || .01; wreck(c); }
+    if (q[9] & 16 && !c.finT) c.finT = tm || .01; if (q[9] & 2 && !c.dead) { c.deadT = tm || .01; wreck(c); } else if (!(q[9] & 2) && c.dead) revive(c);
   }
 }
 const startS = c => wrapS(c.s - c.prog);
@@ -86,7 +86,7 @@ function allReady() { if (NET.host && !NET.racing && phase === 'card' && NET.sea
 function pressAgain() { if (NET.racing) return; if (NET.ready[NET.tag]) { if (NET.host) callRace(); return; } NET.ready[NET.tag] = 1; if (NET.host) { roster(); allReady(); } else nsend({ t: 'y', g: NET.tag }); lobby(); }
 function raceOver(o) { if (!NET.racing) return; ranks(); const ok = o.length === FIELD && new Set(o).size === FIELD && o.every(i => cars[i]); NET.order = ok ? o.map(i => i | 0) : null; NET.racing = false; ranks(); if (phase === 'race') { endT = -1; finish(); } else lobby(); }
 function hostWatch() {                                // everybody home, or in pieces?
-  if (!NET.host || !NET.racing || phase === 'count') return; const h = cars.filter(c => c.f.hum && (c === me || NET.seats[c.i])), alone = cars.filter(c => !c.dead).length <= 1; if (!(alone || h.every(c => c.dead || c.finT)) || endT > 0) { NET.endAt = 0; return; } if (!NET.endAt) { NET.endAt = now() + 900; return; } if (now() < NET.endAt) return;
+  if (!NET.host || !NET.racing || phase === 'count') return; const h = cars.filter(c => c.f.hum && (c === me || NET.seats[c.i])), alone = cars.filter(c => !gone(c)).length <= 1; if (!(alone || h.every(c => c.dead || c.finT)) || endT > 0) { NET.endAt = 0; return; } if (!NET.endAt) { NET.endAt = now() + 900; return; } if (now() < NET.endAt) return;
   NET.endAt = 0; ranks(); const o = [...cars].sort((a, b) => a.rank - b.rank).map(c => c.i); if (h.length > 1) NET.wins[o.find(i => cars[i].f.hum && NET.seats[i])]++; const m = { t: 'e', g: NET.tag, n: NET.no, o }; nsend(m); setTimeout(() => nsend(m), 500); raceOver(o); roster();
 }
 setInterval(() => {                                   // once a second: keep the line warm, notice who has gone
