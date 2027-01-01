@@ -1,4 +1,4 @@
-// Two jobs, both listed under run_worker_first in wrangler.jsonc:
+// Three jobs, all listed under run_worker_first in wrangler.jsonc:
 // 1. /rosso-di-mare: forwards to the game's own deployment.
 // 2. Play counting: game pages get a small inline script appended, which posts anonymous play events to /__p (stored in D1 `kg-plays`).
 //    It records which game, whether the visitor started playing, how long they actively played, and which tagged link brought them.
@@ -31,6 +31,41 @@ document.addEventListener('visibilitychange',function(){if(document.hidden&&play
 addEventListener('pagehide',function(){if(played)send('end');});
 window.kgEvent=function(n,d){send('ev',String(n).slice(0,24)+(d!=null?':'+String(d).slice(0,24):''));};
 }catch(e){}})();</script>`;
+
+// 3. Banger Cross '76: /__bc/day keeps the daily race's leaderboard, /__bc/open and /__bc/find introduce strangers to each other's rooms.
+//    Two small tables in the same D1. Scores come from the players' own browsers, so the board is for fun, not proof. Kept for 60 days.
+const BC_OK = /^https:\/\/((www\.)?khalifa\.games|([a-z0-9-]+\.)*crazygames\.com)$|^http:\/\/localhost(:\d+)?$/;
+const BC_BAD = /f+u+c?k|sh[i1]t|c+u+n+t|n[i1]+g+[ae3]|f[a4]g|b[i1]tch|wank|tw[a4]t|r[e3]t[a4]rd|sp[a4]st|p[a4]k[i1]|n[a4]z[i1]|h[i1]tl|r[a4]p[i1e3]|p[o0]rn|s[e3]x|d[i1]ck|c[o0]ck|pen[i1]s|vag[i1]n|slut|wh[o0]r|p[e3]d[o0]/i;
+let bcMade = false;
+const bcName = (v) => { const n = String(v || "").replace(/[^\p{L}\p{N} '\-]/gu, "").trim().slice(0, 10); return BC_BAD.test(n.replace(/[ '\-]/g, "")) ? "" : n; };
+async function banger(request, env, url) {
+  const origin = request.headers.get("origin") || "", head = { "content-type": "application/json", "cache-control": "no-store", vary: "origin" };
+  if (origin) { if (!BC_OK.test(origin)) return new Response("{}", { status: 403, headers: head }); head["access-control-allow-origin"] = origin; }
+  const say = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: head }), db = env.PLAYS, now = Date.now(), today = Math.floor(now / 864e5);
+  try {
+    if (!bcMade) {
+      await db.batch([db.prepare("CREATE TABLE IF NOT EXISTS bc_day (d INTEGER, pid TEXT, name TEXT, s INTEGER, ms INTEGER, ts INTEGER, PRIMARY KEY (d, pid))"), db.prepare("CREATE INDEX IF NOT EXISTS bc_day_s ON bc_day (d, s DESC, ms)"),
+        db.prepare("CREATE TABLE IF NOT EXISTS bc_open (code TEXT PRIMARY KEY, v INTEGER, n INTEGER, born INTEGER, seen INTEGER)"), db.prepare("DELETE FROM bc_day WHERE d < ?1").bind(today - 60)]); bcMade = true;
+    }
+    const post = request.method === "POST"; let q = {}; if (post) { const b = await request.text(); if (b.length > 400) return say({}, 413); q = JSON.parse(b) || {}; }
+    const what = url.pathname.slice(6);
+    if (what === "day") {
+      const d = int(post ? q.d : url.searchParams.get("d"), 0, 1e6), pid = txt(post ? q.pid : url.searchParams.get("pid"), 16); if (d === null || d > today + 1 || d < today - 60) return say({}, 400);
+      if (post) { if (pid.length < 8 || d < today - 1) return say({}, 400); const s = int(q.s, 0, 9000), ms = int(q.ms, 0, 9e5); if (s === null || ms === null) return say({}, 400); await db.prepare("INSERT OR IGNORE INTO bc_day (d, pid, name, s, ms, ts) VALUES (?1,?2,?3,?4,?5,?6)").bind(d, pid, bcName(q.n), s, ms, now).run(); }
+      const [top, all, me] = await db.batch([db.prepare("SELECT name, s, pid = ?2 AS me FROM bc_day WHERE d = ?1 ORDER BY s DESC, ms, ts LIMIT 8").bind(d, pid), db.prepare("SELECT COUNT(*) AS n FROM bc_day WHERE d = ?1").bind(d), db.prepare("SELECT m.s AS s, (SELECT COUNT(*) FROM bc_day o WHERE o.d = m.d AND (o.s > m.s OR (o.s = m.s AND (o.ms < m.ms OR (o.ms = m.ms AND o.ts < m.ts))))) + 1 AS r FROM bc_day m WHERE m.d = ?1 AND m.pid = ?2").bind(d, pid)]);
+      return say({ top: top.results.map((x) => [x.name, x.s, x.me ? 1 : 0]), n: all.results[0].n, me: me.results[0] ? [me.results[0].r, me.results[0].s] : null });
+    }
+    if (!post) return say({}, 405);
+    const v = int(q.v, 0, 1000), code = /^DD[A-Z0-9]{6}$/.test(q.c || "") ? q.c : "", pick = (born) => db.prepare("SELECT code FROM bc_open WHERE v = ?1 AND n < 4 AND seen > ?2 AND code <> ?3 AND (born < ?4 OR (born = ?4 AND code < ?3)) ORDER BY n DESC, born LIMIT 1").bind(v, now - 8000, code || "~", born).first();
+    if (what === "find") { const r = await pick(now + 1e6); return say({ c: r ? r.code : null }); }
+    if (what === "open" && code) {       // the host of an open race says it is still waiting; a host on its own hears of an older race to join instead
+      await db.batch([db.prepare("DELETE FROM bc_open WHERE seen < ?1").bind(now - 60000), db.prepare("INSERT INTO bc_open (code, v, n, born, seen) VALUES (?1,?2,?3,?4,?4) ON CONFLICT (code) DO UPDATE SET n = ?3, seen = ?4").bind(code, v, int(q.n, 1, 4) || 1, now)]);
+      if (q.n > 1) return say({ c: null }); const me = await db.prepare("SELECT born FROM bc_open WHERE code = ?1").bind(code).first(), r = await pick(me ? me.born : now); return say({ c: r ? r.code : null });
+    }
+    if (what === "shut" && code) { await db.prepare("DELETE FROM bc_open WHERE code = ?1").bind(code).run(); return say({}); }
+    return say({}, 404);
+  } catch (e) { return say({}, 500); }
+}
 
 const EVENTS = new Set(["load", "play", "hb", "end", "ev"]);
 const txt = (v, n) => String(v == null ? "" : v).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, n);
@@ -67,6 +102,7 @@ export default {
     const p = url.pathname;
 
     if (p === "/__p") return record(request, env);
+    if (p.startsWith("/__bc/")) return banger(request, env, url);
 
     if (p === PREFIX) {
       url.pathname = PREFIX + "/";

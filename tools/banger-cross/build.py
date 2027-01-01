@@ -21,5 +21,5 @@ if portal:
   lib='<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'; assert lib in h; h=h.replace(lib,'<script>'+rd(D+'/portal/three.min.js').replace('</script','<\\/script')+'</script>')
   h=h.replace('/*@@pre@@*/ready.then(boot, boot);',rd(D+'/portal/pre.js'))
 h=h.replace('/*@@pre@@*/','').replace('/*@@models@@*/',rd('05-models.js')).replace('/*@@game@@*/',js).replace('/*@@probe@@*/','window.DD = { ev: s => eval(s) };' if probe else '')
-if portal: assert 'khalifa' not in h.lower(),h[h.lower().index('khalifa')-80:][:200]; print('outside addresses:',sorted(set(re.findall(r'(?:https?|wss)://[^\s"\'<>)`]+',h.replace(rd(D+'/portal/three.min.js'),'')))))
+if portal: q=h.replace("'https://khalifa.games/__bc'",''); assert 'khalifa' not in q.lower(),q[q.lower().index('khalifa')-80:][:200]; print('outside addresses:',sorted(set(re.findall(r'(?:https?|wss)://[^\s"\'<>)`]+',h.replace(rd(D+'/portal/three.min.js'),'')))))
 os.makedirs(os.path.dirname(os.path.abspath(out)),exist_ok=True); open(out,'w',encoding='utf8').write(h); print('built',out,len(h)//1024,'KB')
