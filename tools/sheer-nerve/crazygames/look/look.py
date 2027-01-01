@@ -24,9 +24,7 @@ def apply(t):
     r(" M.block.color.copy(W0[1]).lerp(W0[2], .5);", "")
     # colours are kept as light, not as screen values, so sun and shade behave
     r("c.setHex(typeof col === 'function' ? col(p.getX(i),p.getY(i),p.getZ(i)) : col); C.push", "c.setHex(typeof col === 'function' ? col(p.getX(i),p.getY(i),p.getZ(i)) : col).convertSRGBToLinear(); C.push")
-    r("C[i] = HERO.pal[c[i/3|0]*3+i%3]/255; }", "C[i] = Math.pow(HERO.pal[c[i/3|0]*3+i%3]/255, 2.2); }")
-    r("g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.length).fill(.577),3));", F['CLOTH'])
-    r("vertexColors:true, skinning:true, flatShading:true, side:THREE.DoubleSide, shininess:22, specular:0x222222", "vertexColors:true, skinning:true, side:THREE.DoubleSide, shininess:14, specular:0x15130f")
+    r("KITENC = THREE.LinearEncoding", "KITENC = THREE.sRGBEncoding")
     r("const J = { hips:new THREE.Object3D()", F['props.js'] + "const J = { hips:new THREE.Object3D()")
     # ---- picture
     span("  scene.background.lerpColors(", "  // time to land drives", F['LIGHTS'])

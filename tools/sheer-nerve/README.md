@@ -6,3 +6,5 @@
   - `opening.js` the first ride, wording by device, portal signals; `portal.css` its styles; `three.min.js` Three.js r128, bundled.
   - `check.py` riders on the first ride, repeatable tracks, 30/60/144/165 Hz. `whole.py` riders from the lessons through planet 1.
   - Ordinary planets on this build: `PAGE=tools/sheer-nerve/crazygames/dist/index.html python3 tools/sheer-nerve/ride.py`
+
+- `rig/rider/`: the rider since 1 Jan 2027, modelled in code. Run `build.py` (shapes), `finish.py` (Blender: thin, unwrap, skin), `paint.py` (kit), `pack.py` (writes `rider.glb` and `hero.json`), then put `hero.json` in the `const HERO = ` line of `base/index.html` and rebuild all three pages. Paths point at `/home/claude/rider`; `finish.py` also needs `rig.npz` and `bones.json` read from Khal's BMX-Rider-42.glb by `rig/ex.py`.
