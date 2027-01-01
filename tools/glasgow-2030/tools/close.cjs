@@ -1,0 +1,4 @@
+// close-up pictures of infantry, tanks and the enemy mid-battle (x1 to x4): node tools/shoot.cjs shots tools/close.cjs
+module.exports=async({open,snap})=>{const p=await open(430,860,true);const run=n=>p.evaluate(n=>{for(let i=0;i<n&&!__g.B.over;i++){__g.step(1);__g.tr.update(__g.B,.1,__g.C,400,.1);}},n);await p.evaluate(()=>{__g.begin();__g.AU.on=false;});await run(1700);
+ const at=q=>p.evaluate(q=>{const B=__g.B,ok={inf:u=>!u.T.veh&&u.tg&&!u.T.rear&&u.n>12&&!u.T.at,tank:u=>u.T.arm>=.9&&u.tg,tm:u=>u.T.arm>=.9&&u.mv,rus:u=>u.side&&!u.T.veh&&u.tg&&u.seen>B.t-3}[q];const u=B.units.filter(u=>u.n>0&&(q==='rus'||!u.side)&&ok(u))[0]||B.units.find(u=>u.n>0&&ok(u))||B.units[0];return [u.x/1.3406+1880,u.z/1.3406+1560];},q);
+ let i=0;for(const [q,d] of [['inf',120],['tank',170],['tm',170],['rus',150]])await snap(p,'x'+(++i),{at:await at(q),d,yaw:.4,w:8000});}
