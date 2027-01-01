@@ -1,21 +1,23 @@
-# CrazyGames submission: Demolition Derby '76
+# CrazyGames submission: Banger Cross '76
 
 Rules checked on docs.crazygames.com, 1 Jan 2027. Their portal wants loose files, not a zip.
 
 ## Title
-Demolition Derby '76
+Banger Cross '76
 
 ## Short description
-Twenty racers, a figure of 8 and no bridge. Race a banger, a rocket car or a motorbike, alone or with up to three friends.
+Twenty racers, a track that crosses itself and no bridge. Race a banger, a rocket car or a motorbike, alone or with up to three friends.
 
 ## Description
-Twenty racers. One crossing. No bridge.
+Twenty racers. One track that crosses itself. No bridge.
 
-Twice a lap the track crosses itself, and half the field is coming the other way. Brake and lose places. Hold your nerve and thread the gap. Or hit the ramp and fly over the lot.
+Every lap takes you back through the crossing, and half the field is coming the other way. Brake and lose places. Hold your nerve and thread the gap. Or hit the ramp and fly over the lot.
 
-Wrecks stay where they stop, so the crossing gets worse every lap. Six laps. First one home wins, or the last one still running.
+Wrecks stay where they stop, so the crossing gets worse every lap. First one home wins, or the last one still running.
 
+- Two tracks: the Figure of 8 at noon, and Double Cross, a floodlit night race with two crossings
 - Three rides: a tough banger, a sliding rocket car with one big burn a lap, and a motorbike that flies on the straights and hates being hit
+- A garage: spend your prize money on paint jobs, racing leathers and the night track. Looks only, so nobody can buy speed
 - Rival rocket cars that explode, then come back for more
 - Bodywork that crumples where you hit it
 - Jump over cars, land on them, or T-bone them for cash
@@ -29,9 +31,10 @@ Wrecks stay where they stop, so the crossing gets worse every lap. Six laps. Fir
 - Category: Driving or Racing. Tags from their list: try car, racing, destruction, derby, crash, 3D, motorbike, multiplayer, 1 player, 2 player, 3 player, 4 player.
 - Devices: desktop, tablet and mobile. Orientation: both.
 - Multiplayer: yes, online with friends. Lobby size: 4. It also works alone.
+- Progress Save: choose "Yes, using the Data Module from the CrazyGames SDK". It keeps money, garage and best scores. If that is not chosen the browser keeps them instead.
 - Age: suits PEGI 12. Vehicle crashes and explosions, riders thrown off, no blood, no chat.
 - AI tools: say yes. Code, art direction, pictures and text were made with Claude (Anthropic). Add the tool that made the car, bike and rider models, and where the engine sounds came from.
-- SDK: included. Ads: none.
+- SDK: included. Ads: none. In-game money is play money only; nothing is for sale.
 
 ## Files
 - `index.html`: the whole game
@@ -39,6 +42,6 @@ Wrecks stay where they stop, so the crossing gets worse every lap. Six laps. Fir
 - `preview-land.mp4` 1920x1080, `preview-port.mp4` 1080x1620: silent, opening on the cover
 
 ## Before pressing submit
-1. Settle the name.
-2. Play the uploaded build on a phone in their preview, with sound on.
-3. In their QA tool, open a room and join it from a second device.
+1. Play the uploaded build on a phone in their preview, with sound on.
+2. In their QA tool, open a room and join it from a second device.
+3. Win some money, reload, and check that the bank in the garage is still there.

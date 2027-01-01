@@ -1,43 +1,12 @@
-// ============================================================ TRACK
-// Two 270-degree loops joined by two straights that cross at the origin.
-// Position is arc length s, so the crossing is never ambiguous.
-const R = 35.355, L1 = 35.355, ARC = R * Math.PI * 1.5, LEN = 4 * L1 + 2 * ARC, HALF = LEN / 2;
-const HW = 7, WALL = 10, Q = Math.SQRT1_2, LAPS = 6, G = 14, FIELD = 20;
-const wrapS = s => ((s % LEN) + LEN) % LEN, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
-const angd = a => Math.atan2(Math.sin(a), Math.cos(a)), $ = id => document.getElementById(id);
-function at(s) {
-  s = wrapS(s);
-  if (s < L1) return { x: Q * s, z: -Q * s, dx: Q, dz: -Q, k: 0 };
-  if (s < L1 + ARC) { const a = -Math.PI * .75 + (s - L1) / R; return { x: 50 + R * Math.cos(a), z: R * Math.sin(a), dx: -Math.sin(a), dz: Math.cos(a), k: 1 / R }; }
-  if (s < 3 * L1 + ARC) { const t = s - HALF; return { x: -Q * t, z: -Q * t, dx: -Q, dz: -Q, k: 0 }; }
-  if (s < 3 * L1 + 2 * ARC) { const a = -Math.PI / 4 - (s - 3 * L1 - ARC) / R; return { x: -50 + R * Math.cos(a), z: R * Math.sin(a), dx: Math.sin(a), dz: -Math.cos(a), k: -1 / R }; }
-  const t = s - LEN; return { x: Q * t, z: -Q * t, dx: Q, dz: -Q, k: 0 };
-}
-const pt = (s, d) => { const p = at(s); return { x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) }; };   // d > 0 is right
-const SAMP = []; for (let s = 0; s < LEN; s += 1.5) SAMP.push(at(s));
-function nearestCentre(x, z) { let b = 1e9, q = null; for (const p of SAMP) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; q = p; } } return { d: Math.sqrt(b), p: q }; }
-// Distance to the next crossing (negative once past, down to -40)
-const toCross = s => { const t = wrapS(s); let d = t > HALF ? LEN - t : HALF - t; return d > HALF - 40 ? d - HALF : d; };
-const whichCross = s => { const t = wrapS(s + 40); return t < 80 || t > HALF + 40 ? 0 : 1; };   // 0: threat from the right, 1: from the left
-// Take-off ramps, on the side away from the cross traffic
-const RAMP = { a: -17, b: -11, h: 1.9, side: [-1, 1], d0: 1.0, d1: 6.2, mid: 3.6 };
-function rampAt(x, z) {
-  for (let c = 0; c < 2; c++) {
-    const dx = c ? -Q : Q, dz = -Q, f = x * dx + z * dz, r = (-x * dz + z * dx) * RAMP.side[c];
-    if (f > RAMP.a && f < RAMP.b && r > RAMP.d0 && r < RAMP.d1) return { y: (f - RAMP.a) / (RAMP.b - RAMP.a) * RAMP.h, dx, dz };
-  }
-  return null;
-}
-const SLOPE = Math.atan(RAMP.h / (RAMP.b - RAMP.a));
-
 // ============================================================ SCENE
 // PACE runs the whole of the driving faster than the clock: speed, grip, braking, jumps and rivals together, so the balance holds.
 // Online everybody must share it, so the slider only counts when racing alone.
 const PACE = 1.69, pace = () => NET.on ? PACE : PACE * TUNE.pace;
 const PORTAL = false/*@@portal@@*/;      // true in the CrazyGames build
 const TUNE = { pace: 1, steer: 1, help: .7, cam: 1, turn: 14, rivals: 1 };
-let store = {}; try { store = JSON.parse(localStorage.getItem('dd76') || '{}'); Object.assign(TUNE, store.tune); } catch (e) {}
-const save = () => { try { localStorage.setItem('dd76', JSON.stringify({ ...store, tune: TUNE })); } catch (e) {} };
+const DISK = (() => { try { const d = PORTAL && window.CGSDK && window.CGSDK.data; if (d && d.getItem && d.setItem) { d.getItem('dd76'); return d; } } catch (e) {} try { return localStorage; } catch (e) { return null; } })();
+let store = {}; try { store = JSON.parse(DISK.getItem('dd76') || '{}') || {}; Object.assign(TUNE, store.tune); } catch (e) { store = {}; }
+const save = () => { try { DISK.setItem('dd76', JSON.stringify({ ...store, tune: TUNE })); } catch (e) {} };
 const scene = new THREE.Scene(); scene.background = new THREE.Color(ENV.haze); scene.fog = new THREE.Fog(linCol(ENV.haze), 130, 620);
 const cam = new THREE.PerspectiveCamera(60, 1, .5, 1500);
 let ren; try { ren = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true }); } catch (e) {
@@ -48,58 +17,71 @@ let ratio = Math.min(devicePixelRatio, 2);
 ren.setPixelRatio(ratio); ren.outputEncoding = THREE.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFShadowMap;
 function size() { ren.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 1 ? 66 : 48; cam.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
-scene.add(new THREE.HemisphereLight(0xFFE8D0, 0xC07050, .62));
+const hemi = new THREE.HemisphereLight(0xFFE8D0, 0xC07050, .62); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xFFE6C0, .95); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0012;
 Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 260 }); scene.add(sun, sun.target);
 const fill = new THREE.DirectionalLight(0xB8B0E0, .24); fill.position.set(-90, 40, 40); scene.add(fill);
 
 function text(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
 const FONT = "Anton,Impact,Haettenschweiler,'Arial Narrow Bold',sans-serif";
-const crowd = [];
-(function world() {
+// ============================================================ WORLD
+// One group of scenery for each track, built the first time it is wanted. The night track is the same desert with the lights on.
+const DAY = { haze: ENV.haze, sky: [ENV.haze, 0xF6C99A, 0xE9C9AE, 0x7FB2B4], disc: 0xFFD877, hemi: [0xFFE8D0, 0xC07050, .62], sun: [0xFFE6C0, .95], fill: [0xB8B0E0, .24] };
+const NIGHT = { haze: 0x2A2145, sky: [0x3A2748, 0x6E3A55, 0x2E2550, 0x0A0E2A], disc: 0xF2E8D0, hemi: [0x9AA4E0, 0x6A4A58, .6], sun: [0xFFF0D2, .86], fill: [0x6A78D8, .3] };
+function setTrack(n) {
+  const t = TRACKS[n] || TRACKS[0]; if (t === TK) return; if (TK && TK.world) TK.world.visible = false; TK = t; LEN = t.len; LAPS = t.laps; SAMP = t.samp; PASS = t.pass; if (!t.world) world(t); t.world.visible = true;
+  const A = t.night ? NIGHT : DAY; scene.background.setHex(A.haze); scene.fog.color.copy(linCol(A.haze)); hemi.color.copy(linCol(A.hemi[0])); hemi.groundColor.copy(linCol(A.hemi[1])); hemi.intensity = A.hemi[2]; sun.color.copy(linCol(A.sun[0])); sun.intensity = A.sun[1]; fill.color.copy(linCol(A.fill[0])); fill.intensity = A.fill[1];
+}
+// How much floodlight reaches a spot, and the cold blue where it does not
+const seen = new Map();
+function lit(t, x, z) { const k = (x >> 1) * 4096 + (z >> 1); let v = seen.get(k); if (v === undefined) seen.set(k, v = litAt(t, (x >> 1) * 2 + 1, (z >> 1) * 2 + 1)); return v; }
+function litAt(t, x, z) { const d = nearestCentre(x, z).d; let p = 0; for (const [a, c] of t.lamps) p += Math.exp(-((x - a) ** 2 + (z - c) ** 2) / 700); return clamp(lerp(1, .16, clamp((d - 8) / 34, 0, 1)) * (.9 + .45 * Math.min(1, p)), .15, 1.35); }
+function world(t) {
+  const W0 = t.world = new THREE.Group(), A = t.night ? NIGHT : DAY; scene.add(W0);
   // sky
-  const g = new THREE.SphereGeometry(1200, 24, 14, 0, 7, 0, Math.PI / 2), p = g.attributes.position, col = [], A = [ENV.haze, 0xF6C99A, 0xE9C9AE, 0x7FB2B4].map(linCol);
-  for (let i = 0; i < p.count; i++) { const t = clamp(p.getY(i) / 1200, 0, 1), c = t < .05 ? A[0].clone().lerp(A[1], t / .05) : t < .35 ? A[1].clone().lerp(A[2], (t - .05) / .3) : A[2].clone().lerp(A[3], (t - .35) / .65); col.push(c.r, c.g, c.b); }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
-  const sd = new THREE.Mesh(new THREE.CircleGeometry(80, 28), new THREE.MeshBasicMaterial({ color: linCol(0xFFD877), fog: false })); sd.position.set(-380, 190, -950); sd.lookAt(0, 0, 0); scene.add(sd);
+  const g = new THREE.SphereGeometry(1200, 24, 14, 0, 7, 0, Math.PI / 2), p = g.attributes.position, col = [], K = A.sky.map(linCol);
+  for (let i = 0; i < p.count; i++) { const t = clamp(p.getY(i) / 1200, 0, 1), c = t < .05 ? K[0].clone().lerp(K[1], t / .05) : t < .35 ? K[1].clone().lerp(K[2], (t - .05) / .3) : K[2].clone().lerp(K[3], (t - .35) / .65); col.push(c.r, c.g, c.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); W0.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
+  const sd = new THREE.Mesh(new THREE.CircleGeometry(t.night ? 52 : 80, 28), new THREE.MeshBasicMaterial({ color: linCol(A.disc), fog: false })); sd.position.set(-380, t.night ? 330 : 190, -950); sd.lookAt(0, 0, 0); W0.add(sd);
+  if (t.night) { const P = []; for (let i = 0; i < 420; i++) { const a = wr(0, 6.28), e = wr(.1, 1.35); P.push(Math.cos(a) * Math.cos(e) * 1100, Math.sin(e) * 1100, Math.sin(a) * Math.cos(e) * 1100); } const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); W0.add(new THREE.Points(s, new THREE.PointsMaterial({ color: linCol(0xF2E0D5), size: 2, sizeAttenuation: false, fog: false }))); }
 
   // ground: a grid coloured by distance to the track, so there is no overlap to flicker
-  const N = 150, W = 190, gg = new THREE.PlaneGeometry(W, W * .72, N, Math.round(N * .72)).toNonIndexed(); gg.rotateX(-Math.PI / 2);
-  const gp = gg.attributes.position, gc = [], dirt = linCol(0xB9713F), rut = linCol(0x9C5A32), sand = linCol(ENV.sandTop), edge = linCol(0xCF8550);
+  const [W, H, cell] = t.ground, gg = new THREE.PlaneGeometry(W, H, Math.round(W / cell), Math.round(H / cell)).toNonIndexed(); gg.rotateX(-Math.PI / 2);
+  const gp = gg.attributes.position, gc = [], dirt = linCol(0xB9713F), rut = linCol(0x9C5A32), sand = linCol(ENV.sandTop), edge = linCol(0xCF8550), cold = (k, f) => f ? [.55 + .45 * k, .62 + .38 * k, 1.5 - .5 * k].map(v => v * k) : [1, 1, 1];
   for (let i = 0; i < gp.count; i += 3) {
-    const x = (gp.getX(i) + gp.getX(i + 1) + gp.getX(i + 2)) / 3, z = (gp.getZ(i) + gp.getZ(i + 1) + gp.getZ(i + 2)) / 3, d = nearestCentre(x, z).d, k = .95 + wrand() * .1;
-    const c = d < 3.4 ? rut : d < HW ? dirt : d < WALL ? edge : sand; for (let j = 0; j < 3; j++) gc.push(c.r * k, c.g * k, c.b * k);
+    const x = (gp.getX(i) + gp.getX(i + 1) + gp.getX(i + 2)) / 3, z = (gp.getZ(i) + gp.getZ(i + 1) + gp.getZ(i + 2)) / 3, d = nearestCentre(x, z).d, k = .95 + wrand() * .1, L = cold(t.night ? lit(t, x, z) : 1, t.night);
+    const c = d < 3.4 ? rut : d < HW ? dirt : d < WALL ? edge : sand; for (let j = 0; j < 3; j++) gc.push(c.r * k * L[0], c.g * k * L[1], c.b * k * L[2]);
   }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3)); gg.computeVertexNormals();
-  const gm = new THREE.Mesh(gg, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0 })); gm.receiveShadow = true; scene.add(gm);
-  const far = new THREE.Mesh(new THREE.CircleGeometry(900, 40), new THREE.MeshPhongMaterial({ color: linCol(ENV.sandTop), shininess: 0 })); far.rotation.x = -Math.PI / 2; far.position.y = -.12; scene.add(far);
+  const gm = new THREE.Mesh(gg, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 0 })); gm.receiveShadow = true; W0.add(gm);
+  const fc = linCol(ENV.sandTop); if (t.night) { const L = cold(.15, 1); fc.r *= L[0]; fc.g *= L[1]; fc.b *= L[2]; } const far = new THREE.Mesh(new THREE.CircleGeometry(900, 40), new THREE.MeshPhongMaterial({ color: fc, shininess: 0 })); far.rotation.x = -Math.PI / 2; far.position.y = -.12; W0.add(far);
 
   const b = newBatch(), sh = newBatch();
   const box = (B, w, h, d, x, y, z, ry, hex, v) => batchGeom(B, new THREE.BoxGeometry(w, h, d), x, y, z, 0, ry || 0, 0, hex, v || .06);
   for (const [x, z, w, d, h] of [[-300, -260, 60, 40, 70], [-170, -330, 44, 40, 95], [40, -380, 90, 50, 60], [190, -300, 50, 44, 105], [320, -180, 60, 60, 66], [370, 60, 60, 60, 90], [-360, 0, 60, 60, 80], [250, 300, 70, 50, 70], [-60, 360, 80, 50, 85], [-280, 260, 60, 60, 75]]) farMesa(b, x, z, w, d, h);
-  for (let i = 0; i < 90; i++) { const a = wr(0, 6.28), r = wr(98, 230), x = Math.cos(a) * r, z = Math.sin(a) * r * .9; i % 3 ? shrub(b, x, z, wr(.6, 1.6)) : saguaro(b, x, z, wr(4, 8), 1 + (i % 2), wr(0, 3)); }
-  for (const x of [-50, 50]) for (let i = 0; i < 16; i++) { const a = wr(0, 6.28), r = wr(3, 19); i % 3 ? shrub(b, x + Math.cos(a) * r, Math.sin(a) * r, wr(.5, 1.2)) : i % 2 ? saguaro(sh, x + Math.cos(a) * r, Math.sin(a) * r, wr(3, 6), 2, wr(0, 3)) : rockBox(sh, wr(2, 5), wr(1.5, 3.5), wr(2, 4), x + Math.cos(a) * r, 1, Math.sin(a) * r, wr(0, 3), ENV.outcrop, .9); }
+  for (let i = 0; i < 90; i++) { const a = wr(0, 6.28), r = wr(98, 230), x = Math.cos(a) * r * (t.night ? 1.5 : 1), z = Math.sin(a) * r * .9; if (t.night && nearestCentre(x, z).d < 26) continue; i % 3 ? shrub(b, x, z, wr(.6, 1.6)) : saguaro(b, x, z, wr(4, 8), 1 + (i % 2), wr(0, 3)); }
+  for (const q of t.road) if (q.R && q.len > q.R * 3) for (let i = 0; i < 16; i++) { const x = q.cx, a = wr(0, 6.28), r = wr(3, q.R - 16); i % 3 ? shrub(b, x + Math.cos(a) * r, Math.sin(a) * r, wr(.5, 1.2)) : i % 2 ? saguaro(sh, x + Math.cos(a) * r, Math.sin(a) * r, wr(3, 6), 2, wr(0, 3)) : rockBox(sh, wr(2, 5), wr(1.5, 3.5), wr(2, 4), x + Math.cos(a) * r, 1, Math.sin(a) * r, wr(0, 3), ENV.outcrop, .9); }
   // walls: straw bales outside, painted tyres and drums inside
   let n = 0;
   for (const side of [-1, 1]) for (let s = 0; s < LEN; s += 2.5) {
     const q = pt(s, side * (WALL + 1)); if (nearestCentre(q.x, q.z).d < WALL + .4) continue; n++;
-    const inner = Math.hypot(Math.abs(q.x) - 50, q.z) < R;
+    const inner = inside(q.x, q.z);
     if (inner) { if (n % 9 === 0) { const c = wpick([COL.denim, COL.desertRed, COL.mustard]); batchGeom(sh, new THREE.CylinderGeometry(.55, .55, 1.5, 9), q.x, .75, q.z, 0, 0, 0, c, .05); batchGeom(sh, new THREE.CylinderGeometry(.58, .58, .3, 9), q.x, .95, q.z, 0, 0, 0, COL.cream); } else batchGeom(sh, new THREE.CylinderGeometry(.8, .85, .8, 8), q.x, .4, q.z, 0, wr(0, 1), 0, n % 2 ? COL.cream : COL.desertRed, .05); }
     else { box(sh, 2.3, 1.1, 1.1, q.x, .55, q.z, -q.h + wr(-.06, .06), COL.hay, .16); if (n % 3 === 0) box(sh, 2.1, .9, 1, q.x, 1.5, q.z, -q.h + wr(-.2, .2), COL.hay, .16); }
   }
   // chequered lines, one per half of the grid, and the painted crossing
   const flat = (w, d, x, z, ry, hex, y) => box(b, w, .02, d, x, y || .02, z, ry, hex, .01);
-  for (const s0 of [LEN - 62, HALF - 62]) for (let i = 0; i < 14; i++) for (let j = 0; j < 2; j++) { const q = pt(s0 + j, i - 6.5); flat(1, 1, q.x, q.z, -q.h, (i + j) % 2 ? COL.cream : 0x2a1a10); }
-  for (const c of [0, HALF]) for (const e of [-1, 1]) for (let i = 0; i < 7; i++) { const q = pt(c + e * 8, i * 2 - 6); flat(.7, 1, q.x, q.z, -q.h, i % 2 ? COL.mustard : 0x2a1a10); }
-  for (const c of [0, HALF]) for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { const q = pt(c - 28 - i * 5, RAMP.side[c ? 1 : 0] * RAMP.mid + e * .75), o = pt(c - 28, 0); flat(2.1, .4, q.x, q.z, -o.h + e * .65, COL.cream); }
+  for (const s0 of t.grid.map(i => PASS[i].s - 62)) for (let i = 0; i < 14; i++) for (let j = 0; j < 2; j++) { const q = pt(s0 + j, i - 6.5); flat(1, 1, q.x, q.z, -q.h, (i + j) % 2 ? COL.cream : 0x2a1a10); }
+  for (const { s: c } of PASS) for (const e of [-1, 1]) for (let i = 0; i < 7; i++) { const q = pt(c + e * 8, i * 2 - 6); flat(.7, 1, q.x, q.z, -q.h, i % 2 ? COL.mustard : 0x2a1a10); }
+  for (const { s: c, side } of PASS) for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { const q = pt(c - 28 - i * 5, side * RAMP.mid + e * .75), o = pt(c - 28, 0); flat(2.1, .4, q.x, q.z, -o.h + e * .65, COL.cream); }
   // ramps: boarded, striped, starred
-  [0, HALF].forEach((c, ci) => {
-    const len = RAMP.b - RAMP.a, w = RAMP.d1 - RAMP.d0, hyp = Math.hypot(len, RAMP.h), q = pt(c + (RAMP.a + RAMP.b) / 2, RAMP.side[ci] * (RAMP.d0 + RAMP.d1) / 2), h = q.h;
-    const M = new THREE.Object3D(); M.rotation.order = 'YZX'; M.position.set(q.x, RAMP.h / 2 - .06, q.z); M.rotation.y = -h; M.rotation.z = SLOPE; scene.add(M);
+  PASS.forEach(({ s: c, side }) => {
+    const len = RAMP.b - RAMP.a, w = RAMP.d1 - RAMP.d0, hyp = Math.hypot(len, RAMP.h), q = pt(c + (RAMP.a + RAMP.b) / 2, side * (RAMP.d0 + RAMP.d1) / 2), h = q.h;
+    const M = new THREE.Object3D(); M.rotation.order = 'YZX'; M.position.set(q.x, RAMP.h / 2 - .06, q.z); M.rotation.y = -h; M.rotation.z = SLOPE; W0.add(M);
     const deck = text(256, 256, x => { const S = ['#E24A2E', '#F2E0D5', '#E24A2E', '#F2E0D5', '#E24A2E']; S.forEach((k, i) => { x.fillStyle = k; x.fillRect(0, i * 256 / 5, 180, 256 / 5 + 1); }); x.fillStyle = '#2C568A'; x.fillRect(180, 0, 76, 256); x.fillStyle = '#F2E0D5'; for (let i = 0; i < 4; i++) star(x, 218, 32 + i * 64, 22); x.strokeStyle = 'rgba(42,26,16,.35)'; x.lineWidth = 2; for (let i = 1; i < 9; i++) { x.beginPath(); x.moveTo(i * 28, 0); x.lineTo(i * 28, 256); x.stroke(); } });
     const wood = new THREE.MeshPhongMaterial({ color: linCol(COL.wood), shininess: 0 }), m = new THREE.Mesh(new THREE.BoxGeometry(hyp, .14, w), [wood, wood, new THREE.MeshPhongMaterial({ map: deck, shininess: 0 }), wood, wood, wood]); m.castShadow = m.receiveShadow = true; M.add(m);
-    for (let i = 1; i <= 4; i++) for (const e of [RAMP.d0 + .2, (RAMP.d0 + RAMP.d1) / 2, RAMP.d1 - .2]) { const f = i / 4, y = f * RAMP.h - .1, o = pt(c + RAMP.a + f * len - .15, RAMP.side[ci] * e); box(sh, .22, y, .22, o.x, y / 2, o.z, -h, COL.woodDark); }
-    for (const e of [-1, 1]) { const o = pt(c + RAMP.b, RAMP.side[ci] * (e < 0 ? RAMP.d0 - .15 : RAMP.d1 + .15)); box(sh, .16, 3.6, .16, o.x, 1.8, o.z, 0, COL.woodDark); batchGeom(sh, new THREE.ConeGeometry(.35, 1, 3), o.x + .4, 3.3, o.z, 0, 0, -Math.PI / 2, COL.mustard); }
+    for (let i = 1; i <= 4; i++) for (const e of [RAMP.d0 + .2, (RAMP.d0 + RAMP.d1) / 2, RAMP.d1 - .2]) { const f = i / 4, y = f * RAMP.h - .1, o = pt(c + RAMP.a + f * len - .15, side * e); box(sh, .22, y, .22, o.x, y / 2, o.z, -h, COL.woodDark); }
+    for (const e of [-1, 1]) { const o = pt(c + RAMP.b, side * (e < 0 ? RAMP.d0 - .15 : RAMP.d1 + .15)); box(sh, .16, 3.6, .16, o.x, 1.8, o.z, 0, COL.woodDark); batchGeom(sh, new THREE.ConeGeometry(.35, 1, 3), o.x + .4, 3.3, o.z, 0, 0, -Math.PI / 2, COL.mustard); }
   });
   // grandstands, with a crowd in two halves that bob out of step
   const halves = [newBatch(), newBatch()];
@@ -110,15 +92,28 @@ const crowd = [];
     for (const e of [-1, 1]) { const q = P(e * w / 2, -6.2); box(b, .3, 10, .3, q[0], 5, q[1], ry, COL.woodDark); }
     for (let i = 0; i < 14; i++) { const t = (i + .5) / 14, q = P((t - .5) * w, -6.2); batchGeom(b, new THREE.ConeGeometry(.45, 1.1, 3), q[0], 9.2 - Math.sin(t * Math.PI) * 1.5, q[1], Math.PI, 0, 0, [COL.desertRed, COL.cream, COL.denim, COL.mustard][i % 4]); }
   };
-  stand(0, -39, 0, 34); stand(0, 39, Math.PI, 34); stand(-101, 0, Math.PI / 2, 40); stand(101, 0, -Math.PI / 2, 40);
+  t.stands.forEach(q => stand(...q));
   // signs
-  const sign = (x, y, z, w, h, ry, tex) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhongMaterial({ map: tex, shininess: 0, side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); for (const e of [-1, 1]) box(b, .4, y + h / 2, .4, x + Math.cos(ry) * e * w * .42 - Math.sin(ry) * .4, (y + h / 2) / 2, z - Math.sin(ry) * e * w * .42 - Math.cos(ry) * .4, ry, COL.woodDark); };
+  const sign = (x, y, z, w, h, ry, tex) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhongMaterial({ map: tex, shininess: 0, side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; W0.add(m); for (const e of [-1, 1]) box(b, .4, y + h / 2, .4, x + Math.cos(ry) * e * w * .42 - Math.sin(ry) * .4, (y + h / 2) / 2, z - Math.sin(ry) * e * w * .42 - Math.cos(ry) * .4, ry, COL.woodDark); };
   const board = (a, c, bg, fg, sub) => text(1024, 320, x => { x.fillStyle = '#2a1a10'; x.fillRect(0, 0, 1024, 320); x.fillStyle = bg; x.fillRect(12, 12, 1000, 296); x.textAlign = 'center'; x.fillStyle = '#2a1a10'; x.font = '170px ' + FONT; x.fillText(a, 518, 186, 940); x.fillStyle = fg; x.fillText(a, 510, 178, 940); x.fillStyle = sub; x.font = '62px ' + FONT; x.fillText(c, 512, 274, 920); });
-  const big = board("DEMOLITION DERBY '76", '★ THRILLS ★ SPILLS ★ NO BRIDGE ★', '#E24A2E', '#F2E0D5', '#F2C54B');
-  sign(0, 13, -52, 34, 10.6, 0, big); sign(0, 13, 52, 34, 10.6, Math.PI, big);
-  sign(-112, 13, 0, 32, 10, Math.PI / 2, board('LOOK BOTH WAYS', 'THEN PUT YOUR FOOT DOWN', '#2C568A', '#F2C54B', '#F2E0D5')); sign(112, 13, 0, 32, 10, -Math.PI / 2, board("GASKET'S SCRAP", 'WE TOW WHAT IS LEFT', '#F2C54B', '#E24A2E', '#2a1a10'));
-  flushBatch(b, false, true); flushBatch(sh, true, true); halves.forEach(h => crowd.push(flushBatch(h, false, false)));
-})();
+  const made = [], boards = [() => board("BANGER CROSS '76", '★ THRILLS ★ SPILLS ★ NO BRIDGE ★', '#E24A2E', '#F2E0D5', '#F2C54B'), () => t.night ? board('CROSS TWICE', 'PRAY FOUR TIMES A LAP', '#2C568A', '#F2C54B', '#F2E0D5') : board('LOOK BOTH WAYS', 'THEN PUT YOUR FOOT DOWN', '#2C568A', '#F2C54B', '#F2E0D5'), () => t.night ? board("GASKET'S SCRAP", 'OPEN ALL NIGHT', '#F2C54B', '#E24A2E', '#2a1a10') : board("GASKET'S SCRAP", 'WE TOW WHAT IS LEFT', '#F2C54B', '#E24A2E', '#2a1a10')];
+  for (const [x, z, ry, n] of t.boards) sign(x, 13, z, n ? 32 : 34, n ? 10 : 10.6, ry, made[n] = made[n] || boards[n]());
+  // floodlights: a tower, a bank of lamps turned to the track, and a soft glow over each
+  const glow = []; if (t.night) for (const [x, z] of t.lamps) {
+    const q = nearestCentre(x, z).p, ry = Math.atan2(q.x - x, q.z - z); for (const e of [-.7, .7]) box(b, .28, 17, .28, x + Math.cos(ry) * e, 8.5, z - Math.sin(ry) * e, ry, 0x6a6f86); for (let i = 1; i < 6; i++) box(b, 1.6, .16, .16, x, i * 2.9, z, ry, 0x6a6f86);
+    box(b, 5.6, 2.6, .4, x, 17.6, z, ry, 0x3a3f55); for (let i = 0; i < 8; i++) { const u = (i % 4 - 1.5) * 1.3, v = 17 + (i >> 2) * 1.2, m = new THREE.Mesh(LAMP.g, LAMP.m); m.position.set(x + Math.cos(ry) * u + Math.sin(ry) * .25, v, z - Math.sin(ry) * u + Math.cos(ry) * .25); m.rotation.y = ry; glow.push(m); } glow.at(-1).userData = [x, z];
+  }
+  if (glow.length) { const B = newBatch(), P = []; for (const m of glow) { batchGeom(B, LAMP.g.clone(), m.position.x, m.position.y, m.position.z, 0, m.rotation.y, 0, 0xFFF6DC, .01); if (m.userData.length) P.push(m.userData[0], 17.6, m.userData[1]); } const m = flushBatch(B, false, false); m.material = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }); W0.add(m); const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); W0.add(new THREE.Points(s, new THREE.PointsMaterial({ map: text(128, 128, x => { const r = x.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,240,205,.9)'); r.addColorStop(.25, 'rgba(255,225,170,.28)'); r.addColorStop(1, 'rgba(255,210,150,0)'); x.fillStyle = r; x.fillRect(0, 0, 128, 128); }), size: 26, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))); }
+  const put = (B, a, c) => { if (t.night) for (let i = 0; i < B.pos.length; i += 3) { const L = cold(lit(t, B.pos[i], B.pos[i + 2]), 1); for (let j = 0; j < 3; j++) B.col[i + j] *= L[j]; } const m = flushBatch(B, a, c); W0.add(m); return m; };
+  put(b, false, true); put(sh, true, true); t.crowd = halves.map(h => put(h, false, false));
+}
+const LAMP = { g: new THREE.BoxGeometry(1, .9, .2), m: new THREE.MeshBasicMaterial() };
+// Headlights: one soft patch of light on the dirt in front of every running car, all in one draw call. And cameras flash in the stands.
+const beams = (() => { const g = new THREE.PlaneGeometry(13, 6.4); g.rotateX(-Math.PI / 2); g.translate(8, 0, 0); const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: text(256, 128, x => { const I = x.createImageData(256, 128), D = I.data; for (let j = 0; j < 128; j++) for (let i = 0; i < 256; i++) { const u = i / 256, w = 5 + u * 34; let v = 0; for (const y of [50, 78]) v += Math.exp(-(((j - y - (y - 64) * u * .6) / w) ** 2)); v *= Math.min(1, u * 14) * (1 - u) ** 1.5 * .62 * Math.min(1, j / 14, (127 - j) / 14); D.set([255, 226, 168, 255 * Math.min(1, v)], (j * 256 + i) * 4); } x.putImageData(I, 0, 0); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), FIELD); m.frustumCulled = false; m.count = 0; scene.add(m); return m; })();
+function nightly(dt) {
+  if (!TK.night) { beams.count = 0; beams.visible = false; return; } let n = 0; for (const c of cars) { if (c.dead || c.y > 2.4 || c.ghost > 0 && (T * 9 | 0) % 2) continue; dummy.position.set(c.x, .07, c.z); dummy.rotation.set(0, -c.h, 0); dummy.scale.set(1, 1, c.f.k === 'bike' ? .5 : 1); dummy.updateMatrix(); beams.setMatrixAt(n++, dummy.matrix); } beams.count = n; beams.visible = n > 0; beams.instanceMatrix.needsUpdate = true;
+  if (Math.random() < dt * 7) { const [x, z, ry, w] = rp(TK.stands), u = rn(-.5, .5) * w, r = Math.random() * 5 | 0; emit(fires, x + Math.cos(ry) * u - Math.sin(ry) * r * 1.4, 2.2 + r * .95, z - Math.sin(ry) * u - Math.cos(ry) * r * 1.4, 0, 0, 0, .5, .13, 0xffffff, .5); }
+}
 function star(x, cx, cy, r) { x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .42 : r; x.lineTo(cx + Math.cos(a) * k, cy + Math.sin(a) * k); } x.fill(); }
 
 // ============================================================ MODELS (baked from Stuntmania '76)
@@ -131,16 +126,23 @@ for (const id in MODELS) {
   for (const k in src.parts) { const q = src.parts[k], g = new THREE.BufferGeometry(), I = new Int16Array(un(q.p)), P = new Float32Array(I.length); for (let i = 0; i < I.length; i++) P[i] = I[i] * q.s; g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(un(q.u)), 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(un(q.i)), 1)); g.computeVertexNormals(); g.computeBoundingSphere(); M[id].parts[k] = { g, pos: q.pos }; }
 }
 // One texture, many paint jobs: turn the hue of anything colourful, leave chrome and cream alone.
-function paint(tex, hue) {
-  const m = new THREE.MeshPhongMaterial({ map: tex, shininess: 0, flatShading: true, side: THREE.DoubleSide }), u = { value: hue };
-  m.onBeforeCompile = s => { s.uniforms.uHue = u; s.fragmentShader = 'uniform float uHue;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-    { vec3 c=diffuseColor.rgb; float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)); vec3 k=vec3(.57735); float cs=cos(uHue),sn=sin(uHue); vec3 t=c*cs+cross(k,c)*sn+k*dot(k,c)*(1.-cs); diffuseColor.rgb=mix(c,max(t,0.),smoothstep(.03,.12,sat)); }`); };
+// The garage's own jobs (see PAINTS) swap the colour outright and can lay a pattern over it, worked out from where the panel is on the car.
+function paint(tex, hue, job) {
+  const m = new THREE.MeshPhongMaterial({ map: tex, shininess: 0, flatShading: true, side: THREE.DoubleSide }), P = PAINTS[job | 0] || PAINTS[0]; if (!P.c) {
+    const u = { value: hue }; m.onBeforeCompile = s => { s.uniforms.uHue = u; s.fragmentShader = 'uniform float uHue;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    { vec3 c=diffuseColor.rgb; float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)); vec3 k=vec3(.57735); float cs=cos(uHue),sn=sin(uHue); vec3 t=c*cs+cross(k,c)*sn+k*dot(k,c)*(1.-cs); diffuseColor.rgb=mix(c,max(t,0.),smoothstep(.03,.12,sat)); }`); }; return m; }
+  const a = { value: linCol(P.c) }, b = { value: linCol(P.d || P.c) }, k = { value: P.p || 0 }; m.customProgramCacheKey = () => 'job';
+  m.onBeforeCompile = s => { s.uniforms.uA = a; s.uniforms.uB = b; s.uniforms.uP = k; s.vertexShader = 'varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;');
+    s.fragmentShader = 'uniform vec3 uA,uB; uniform float uP; varying vec3 vL;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    { vec3 c=diffuseColor.rgb; float hi=max(c.r,max(c.g,c.b)), sat=hi-min(c.r,min(c.g,c.b)), q=0.; 
+      if(uP>3.5) q=step(vL.x,0.); else if(uP>2.5){ float w=abs(fract(vL.y*1.9+vL.z*1.3)-.5)*2.; q=step(.25+w*1.05,vL.x); } else if(uP>1.5) q=mod(floor(vL.x*2.6)+floor(vL.z*2.6)+floor(vL.y*2.6),2.); else if(uP>.5) q=step(.12,abs(vL.z))*step(abs(vL.z),.42);
+      diffuseColor.rgb=mix(c,mix(uA,uB,q)*min(1.25,.35+hi*1.5),smoothstep(.03,.12,sat)); }`); };
   return m;
 }
 
 // Riders: the first bike on the grid keeps the white suit with red flashes, the rest get leathers of their own. White cloth takes the
 // first colour, the red flashes take the second, and boots, visor and trim stay as they are.
-const SUITS = [null, [0x2460c8, 0xf6ead8], [0xd6281c, 0xf6ead8], [0xf4bd1c, 0x1c1a1c], [0x26262c, 0xf4bd1c], [0x1f8a5b, 0xf6ead8], [0xf07a1e, 0x1c1a1c], [0x7a3fb0, 0xf4bd1c], [0x3cc1c3, 0xd6281c]];
+const SUITS = [null, [0x2460c8, 0xf6ead8], [0xd6281c, 0xf6ead8], [0xf4bd1c, 0x1c1a1c], [0x26262c, 0xf4bd1c], [0x1f8a5b, 0xf6ead8], [0xf07a1e, 0x1c1a1c], [0x7a3fb0, 0xf4bd1c], [0x3cc1c3, 0xd6281c], [0xd9a520, 0x1c1a1c]];
 function leathers(n) {
   const m = new THREE.MeshPhongMaterial({ map: M.rider.tex, shininess: 0, flatShading: true, side: THREE.DoubleSide }), s = SUITS[n % SUITS.length]; if (!s) return m; const a = { value: linCol(s[0]) }, b = { value: linCol(s[1]) };
   m.onBeforeCompile = q => { q.uniforms.uA = a; q.uniforms.uB = b; q.fragmentShader = 'uniform vec3 uA, uB;\n' + q.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -204,7 +206,7 @@ let cars = [], me = null, T = 0, phase = 'menu', count = 0, slow = 1, slowT = 0,
 
 function plate(no) { return text(128, 128, x => { x.fillStyle = '#2a1a10'; x.beginPath(); x.arc(64, 64, 63, 0, 7); x.fill(); x.fillStyle = '#F2E0D5'; x.beginPath(); x.arc(64, 64, 56, 0, 7); x.fill(); x.fillStyle = '#E24A2E'; x.font = '84px ' + FONT; x.textAlign = 'center'; x.fillText(no, 64, 95, 96); }); }
 function build(f) {
-  const K = KIND[f.k], src = M[K.model], g = new THREE.Group(), tilt = new THREE.Group(), mat = paint(src.tex, f.hue), o = { g, tilt, mat, wheels: [], own: [], keys: [], hi: new THREE.Group(), lo: new THREE.Group() }; g.add(tilt); tilt.add(o.hi, o.lo); o.lo.visible = false;
+  const K = KIND[f.k], src = M[K.model], g = new THREE.Group(), tilt = new THREE.Group(), mat = paint(src.tex, f.hue, f.k === 'bike' ? 0 : f.look), o = { g, tilt, mat, wheels: [], own: [], keys: [], hi: new THREE.Group(), lo: new THREE.Group() }; g.add(tilt); tilt.add(o.hi, o.lo); o.lo.visible = false;
   const add = (q, m, own) => { const geo = own ? q.g.clone() : q.g, x = new THREE.Mesh(geo, m); if (own) o.own.push(geo); x.castShadow = true; x.receiveShadow = true; x.position.fromArray(q.pos); return x; };
   for (const k in src.parts) {
     if (k.startsWith('wheel')) { const p = new THREE.Group(), m = add(src.parts[k], mat); p.position.copy(m.position); m.position.set(0, 0, 0); p.add(m); p.userData = { m, front: k[5] === 'F' }; o.hi.add(p); o.wheels.push(p); }
@@ -227,16 +229,16 @@ function roof(g, x) { const p = g.attributes.position; let y = 0; for (let i = 0
 function scrapAll() { for (const c of cars) { scene.remove(c.v.g); c.v.own.forEach(g => g.dispose()); c.v.mat.dispose(); if (c.v.plate) { c.v.plate.material.map.dispose(); c.v.plate.material.dispose(); } if (c.v.rider) { scene.remove(c.v.rider); c.v.rider.material.dispose(); } if (c.v.tag) { c.v.tag.material.map.dispose(); c.v.tag.material.dispose(); } } cars = []; for (const P of [puffs, fires, bits]) P.a.forEach((p, i) => { if (p) p.l = p.m; }); }
 
 // humans: ride for each of the four seats, or 0 for a rival. Same seed, same grid, on every phone.
-function start(humans, seed) {
+function start(humans, seed, looks) {
   scrapAll(); T = 0; clock = 0; endT = -1; slow = 1; slowT = 0; shake = 0; said = {}; loot = { hits: 0, wrecks: 0, jumped: 0, thread: 0, cash: 0 };
   const rnd = mulberry32(seed || Math.random() * 1e9 | 0), mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }, bots = mix(FOLK.map(f => ({ ...f }))), field = [];
-  for (let i = 0; i < FIELD; i++) { const k = humans && humans[i]; field.push(k && KIND[k] ? { n: 'PLAYER ' + (i + 1), k, nerve: .6, jump: .3, mean: 0, hue: SEAT[i].hue, no: SEAT[i].no, hum: 1 } : bots.pop()); }
+  for (let i = 0; i < FIELD; i++) { const k = humans && humans[i]; field.push(k && KIND[k] ? { look: looks && looks[i] | 0, n: 'PLAYER ' + (i + 1), k, nerve: .6, jump: .3, mean: 0, hue: SEAT[i].hue, no: SEAT[i].no, hum: 1 } : bots.pop()); }
   // Two grids of ten, one on each loop, the same distance from the crossing. People start in the second and third rows, split between the grids.
   const ppl = [], rest = [], hs = mix([[1, 2], [FIELD / 2 + 1, FIELD / 2 + 2]].map(mix)); field.forEach((f, i) => (f.hum ? ppl : rest).push(i)); mix(ppl); const slots = [], free = mix([...Array(FIELD).keys()]);
   ppl.forEach((i, n) => { const q = hs[n % 2][n >> 1]; slots[i] = q; free.splice(free.indexOf(q), 1); }); rest.forEach(i => slots[i] = free.pop());
-  let bikes = 0; field.forEach((f, i) => {
-    const sl = slots[i], row = sl % (FIELD / 2), base = (sl >= FIELD / 2 ? HALF : LEN) - 64 - row * 5.2, d = row % 2 ? 2.6 : -2.6, p = pt(base, d), K = KIND[f.k];
-    if (f.k === 'bike') f.suit = bikes++;
+  const taken = field.filter(f => f.hum && f.k === 'bike').map(f => f.look); let bikes = 0; field.forEach((f, i) => {
+    const sl = slots[i], row = sl % (FIELD / 2), base = PASS[TK.grid[sl >= FIELD / 2 ? 1 : 0]].s - 64 - row * 5.2, d = row % 2 ? 2.6 : -2.6, p = pt(base, d), K = KIND[f.k];
+    if (f.k === 'bike') { if (f.hum) f.suit = f.look; else { while (taken.includes(bikes) && bikes < 9) bikes++; f.suit = bikes++ % 9; } }
     cars.push({ i, f, K, v: build(f), ctl: 'bot', x: p.x, z: p.z, y: 0, h: p.h, vx: 0, vz: 0, vy: 0, w: 0, s: wrapS(base), prog: -row * 5.2 - 2, d, hp: f.mad ? 70 : K.hp, spare: f.mad ? SPARES : 0, back: 0, air: false, pitch: 0, roll: 0, steer: 0, fuel: 1, burn: 0, pull: 0, eng: 1, stuck: 0, rev: 0, off: 0, ghost: 0, lap: 0, rank: i + 1, plan: '', planC: -9, err: 0, dead: false, finT: 0, deadT: 0, lane: rn(-3, 3), over: null, thr: 0, brk: 0, knock: {}, net: null, skill: rn(.94, 1), inv: K.mass * 1.9 });
   });
   cars.forEach(c => { const p = at(c.s); c.d = (c.x - p.x) * -p.dz + (c.z - p.z) * p.dx; });
@@ -246,16 +248,16 @@ const own = c => !NET.racing || c.ctl !== 'net';   // does this phone decide wha
 // ============================================================ DRIVING
 const inp = { on: false, steer: 0, pedal: 0, burn: false, key: {} };
 function think(c, dt) {
-  const u = c.vx * Math.cos(c.h) + c.vz * Math.sin(c.h), dc = toCross(c.s), ci = whichCross(c.s), side = RAMP.side[ci];
-  const t0 = wrapS(c.s), t1 = t0 % HALF, bend = t1 < L1 ? L1 - t1 : t1 < L1 + ARC ? 0 : 1e3, inner = (t0 < HALF ? 1 : -1) * c.d, vc = Math.sqrt(c.K.lat * .96 * (R - inner)) * c.skill * (c.f.mad ? 1.13 : 1);
+  const u = c.vx * Math.cos(c.h) + c.vz * Math.sin(c.h), dc = toCross(c.s), ci = whichCross(c.s), side = PASS[ci].side;
+  const B = bendAt(c.s), bend = B.d, vc = Math.sqrt(c.K.lat * .96 * (B.R - B.k * c.d)) * c.skill * (c.f.mad ? 1.13 : 1);
   let want = Math.min(c.K.top, Math.sqrt(vc * vc + 2 * 11 * Math.max(0, bend - 3))) * TUNE.rivals, lane = c.lane, burn = false; c.lane += rn(-1, 1) * dt * 2; c.lane = clamp(c.lane, -3.5, 3.5);
-  const key = ci + ':' + Math.round((c.prog + dc) / HALF);
-  if (dc > 20 && dc < 78 && c.planC !== key) { c.planC = key; let junk = 0; for (const o of cars) if (o.dead && Math.hypot(o.x, o.z) < 11) junk++; c.plan = Math.random() < c.f.jump + junk * .16 && u > 12 ? 'jump' : 'drive'; c.err = rn(-1, 1) * (.25 + c.f.nerve * .45); }
+  const key = ci + ':' + Math.floor((c.prog + dc + 50) / LEN);
+  if (dc > 20 && dc < 78 && c.planC !== key) { c.planC = key; let junk = 0; for (const o of cars) if (o.dead && Math.hypot(o.x - PASS[ci].x, o.z - PASS[ci].z) < 11) junk++; c.plan = Math.random() < c.f.jump + junk * .16 && u > 12 ? 'jump' : 'drive'; c.err = rn(-1, 1) * (.25 + c.f.nerve * .45); }
   if (c.plan === 'jump' && dc > 10 && dc < 78) { lane = side * RAMP.mid; if (dc < 32 && c.f.k === 'rocket' && u > 15 && Math.random() < .02) burn = true; }
   else if (dc > 9 && dc < 60) {
     lane = clamp(lane, -HW, HW); if (side * lane > -.5) lane = -side * 2.6;   // keep off the ramp
     if (dc > 12) { const tm = dc / Math.max(u, 6);
-      for (const o of cars) { if (o === c || o.dead || o.air) continue; const oc = toCross(o.s); if (whichCross(o.s) === ci || oc < -7 || oc > 60) continue; const ou = Math.hypot(o.vx, o.vz), gap = oc / Math.max(ou, 4) - tm + c.err;
+      for (const o of cars) { if (o === c || o.dead || o.air) continue; const oc = toCross(o.s); if (oc < -7 || oc > 60 || whichCross(o.s) !== PASS[ci].mate) continue; const ou = Math.hypot(o.vx, o.vz), gap = oc / Math.max(ou, 4) - tm + c.err;
         if (c.f.mean > .5 && o.f.hum && Math.abs(gap) < 1.4) { want = clamp(dc / Math.max(oc / Math.max(ou, 4), .3), 12, c.K.top * 1.03); continue; }
         if (c.f.mad) { if (Math.abs(gap) < 1.2) want = clamp(dc / Math.max(oc / Math.max(ou, 4), .3), 14, c.K.top * 1.05); continue; } const need = 1.05 - c.f.nerve * .8; if (Math.abs(gap) < need) want = Math.min(want, gap < 0 ? u * .62 : u * (c.f.nerve > .5 ? 1.05 : .6)); } }
   }
@@ -264,7 +266,7 @@ function think(c, dt) {
   if ((c.plan !== 'jump' || dc > 45 || dc < 5) && !(c.f.mad && T % 3 < 1.6)) for (const o of cars) { if (o === c || Math.abs(o.y - c.y) > 1.2) continue; const rx = o.x - c.x, rz = o.z - c.z, f = rx * Math.cos(c.h) + rz * Math.sin(c.h); if (f < 1 || f > 9 + u * .7) continue; const r = -rx * Math.sin(c.h) + rz * Math.cos(c.h), rel = u - (o.vx * Math.cos(c.h) + o.vz * Math.sin(c.h)); if (rel < 2 || Math.abs(r) > 2.6) continue; const dirn = r > 0 ? -1 : 1; lane = clamp(c.d + dirn * 3.4, -6, 6); if (Math.abs(r) < 1.5 && f < 8) want *= .7; }
   const look = 6 + u * .42, p = pt(c.s + look, lane), a = angd(Math.atan2(p.z - c.z, p.x - c.x) - c.h);
   if (Math.abs(a) > .9) want *= .6;
-  if (c.f.k === 'rocket' && !c.air && c.fuel >= 1 && t1 > L1 + ARC && dc > 18 && c.plan !== 'jump' && Math.random() < .02) burn = true;
+  if (c.f.k === 'rocket' && !c.air && c.fuel >= 1 && bend > 40 && dc > 18 && c.plan !== 'jump' && Math.random() < .02) burn = true;
   return { steer: clamp(a * 2.4, -1, 1), gas: u < want ? 1 : 0, brake: u > want + 1.2 ? Math.min(1, (u - want) / 5) : 0, burn };
 }
 function pilot(c) {
@@ -324,7 +326,7 @@ function drive(c, dt) {
   const lap = Math.max(0, Math.floor(c.prog / LEN)); if (lap > c.lap) { c.lap = lap; if (c.f.k === 'rocket') c.fuel = 1; if (lap >= LAPS && !c.finT && !c.dead && phase !== 'menu') { c.finT = clock; if (c === me) { endT = 1.4; call('FLAG!', '', 0, 1.3); SND.cheer(1); } } else if (c === me && !c.finT) call(lap === LAPS - 1 ? 'LAST LAP' : 'LAP ' + (lap + 1), '', 0, .9); }
   if (c.ghost > 0) c.ghost -= dt;
 }
-function tow(c) { const back = whichCross(c.s) >= 0 && Math.abs(toCross(c.s)) < 26 ? 34 + toCross(c.s) * -1 : 0, s = Math.abs(toCross(c.s)) < 26 ? c.s - (30 - toCross(c.s)) : c.s, p = pt(s, 0); if (Math.abs(toCross(c.s)) < 26) c.prog -= 30 - toCross(c.s); Object.assign(c, { s: wrapS(s), x: p.x, z: p.z, y: 0, h: p.h, vx: 0, vz: 0, vy: 0, w: 0, air: false, stuck: 0, off: 0, rev: 0, ghost: 2, pitch: 0 }); if (c === me) call('TOWED', 'Back on the track', 1, 1); }
+function tow(c) { const s = Math.abs(toCross(c.s)) < 26 ? c.s - (30 - toCross(c.s)) : c.s, p = pt(s, 0); if (Math.abs(toCross(c.s)) < 26) c.prog -= 30 - toCross(c.s); Object.assign(c, { s: wrapS(s), x: p.x, z: p.z, y: 0, h: p.h, vx: 0, vz: 0, vy: 0, w: 0, air: false, stuck: 0, off: 0, rev: 0, ghost: 2, pitch: 0 }); if (c === me) call('TOWED', 'Back on the track', 1, 1); }
 
 // ============================================================ CRASHES
 const near = (x, z) => { const e = eye(); return e ? clamp(1.4 - Math.hypot(e.x - x, e.z - z) / 60, .08, 1) : 0; };
@@ -362,7 +364,7 @@ function hurt(c, p, nx, nz, by) {       // n points from the car into whatever i
   if (nx || nz) dent(c, f, r, clamp(p / 26, .06, .75));
   if (c.dead || p < 3 || !own(c)) return; if (by) { c.by = by; c.byT = T; }
   const zone = f < -.6 ? .45 : Math.abs(r) > .75 ? 1.45 : 1; let dmg = (p - 2.5) * 1.15 * zone; if (by && by.f.mad) dmg *= .4; if (c.f.mad) dmg *= 1.7; if (c === me && !NET.on && store.n < 3) dmg *= .55;   // go easy on somebody's first two races
-     // rockets throw people about more than they kill them if (c.f.k === 'bike' && by) dmg *= 1.15;
+
   if (phase !== 'count' && !c.finT) c.hp -= dmg;
   if (f > .6) c.eng = Math.max(.2, c.eng - dmg / 110); else if (Math.abs(r) > .75) c.pull = clamp(c.pull + Math.sign(r) * dmg / 420, -.22, .22);
   if (c.hp <= 0) wreck(c);
@@ -400,11 +402,11 @@ const cp = new THREE.Vector3(0, 60, 60), cl = new THREE.Vector3(); let ch = 0, c
 const done = c => c.dead || c.finT > 0 || c.last;
 function eye() { if (!me) return null; if (phase !== 'card' || !NET.racing) return watch = null, me; if (!watch || watch.dead || !cars.includes(watch)) { const l = cars.filter(c => !c.dead && c !== me); watch = l.find(c => c.f.hum && !done(c)) || l.sort((a, b) => b.prog - a.prog)[0] || me; cSnap = true; } return watch; }
 function look(dt) {
-  if (phase === 'menu' || !me) { const a = T * .07; cp.set(Math.sin(a) * 50, 25, Math.cos(a) * 50 + 0); cl.set(0, cam.aspect < 1 ? -13 : -8, 0); cam.position.copy(cp); cam.lookAt(cl); return; }
+  if (phase === 'menu' || !me) { const a = T * .07, [o, y] = TK.orbit; cp.set(Math.sin(a) * o, y, Math.cos(a) * o); cl.set(0, cam.aspect < 1 ? -13 : -8, 0); cam.position.copy(cp); cam.lookAt(cl); return; }
   const e = eye();
   const mv = Math.hypot(e.vx, e.vz), fv = (cam.aspect < 1 ? 66 : 48) + clamp((mv - 9) / 16, 0, 1.4) * 11; cam.fov += (fv - cam.fov) * Math.min(1, 4 * dt); cam.updateProjectionMatrix();   // the view opens up with speed
   const tr = at(e.s), th = Math.atan2(tr.dz, tr.dx); let want = e.dead ? ch : mv > 4 ? Math.atan2(e.vz, e.vx) : e.h; want = e.dead ? ch : th + clamp(angd(want - th), -.6, .6) * .6;
-  const dc = toCross(e.s), k = clamp((62 - dc) / 26, 0, 1) * clamp((dc - 2) / 12, 0, 1), sd = whichCross(e.s) ? -1 : 1; camBlend += (k - camBlend) * Math.min(1, 3 * dt);
+  const dc = toCross(e.s), k = clamp((62 - dc) / 26, 0, 1) * clamp((dc - 2) / 12, 0, 1), sd = PASS[whichCross(e.s)].thr; camBlend += (k - camBlend) * Math.min(1, 3 * dt);
   want += sd * TUNE.turn * Math.PI / 180 * camBlend; if (cSnap) { ch = want; } ch += angd(want - ch) * Math.min(1, 4.2 * dt);
   const por = cam.aspect < 1, back = (por ? 13.5 : 11) * TUNE.cam + camBlend * 5 + e.y * .8, up = (por ? 8.6 : 5.6) * TUNE.cam + camBlend * 5 + e.y * .9, ah = 9 + camBlend * 9;
   const c = Math.cos(ch), s = Math.sin(ch); _p.set(e.x - c * back, up, e.z - s * back); if (cSnap) { cp.copy(_p); cSnap = false; } cp.lerp(_p, Math.min(1, 14 * dt));
@@ -420,8 +422,8 @@ function draw(dt) {
     if (c.dead && Math.random() < dt * 5) emit(puffs, c.x, c.y + 1, c.z, rn(-.4, .4), rn(1.5, 3), rn(-.4, .4), rn(.3, .6), rn(1.2, 2.2), rp([0x3b332e, 0x5a4c44]), 1.8); if (c.dead && T - 0 > 0 && Math.random() < dt * 4) emit(fires, c.x + rn(-.6, .6), c.y + .9, c.z + rn(-.4, .4), 0, rn(1, 2.4), 0, rn(.15, .35), .5, rp([0xFF6A1F, 0xFFC23A]), .3);
     else if (!c.dead && c.eng < .7 && Math.random() < dt * 14 * (1 - c.eng)) emit(puffs, c.x + Math.cos(c.h) * 1.5, c.y + 1, c.z + Math.sin(c.h) * 1.5, rn(-.4, .4), rn(1, 2.4), rn(-.4, .4), rn(.2, .4), rn(.6, 1.2), c.eng < .4 ? 0x5a4c44 : 0xF5EFE6, 1.8); }
   stepPool(puffs, dt, 0); stepPool(fires, dt, 1); stepPool(bits, dt, 2);
-  crowd.forEach((m, i) => m.position.y = Math.max(0, Math.sin(T * 7 + i * 3)) * .28);
-  const f = eye() || { x: 0, z: 0 }; sun.target.position.set(f.x + Math.cos(ch) * 12, 0, f.z + Math.sin(ch) * 12); sun.position.set(sun.target.position.x + 60, 90, sun.target.position.z + 42);
+  TK.crowd.forEach((m, i) => m.position.y = Math.max(0, Math.sin(T * 7 + i * 3)) * .28);
+  nightly(dt); const f = eye() || { x: 0, z: 0 }; sun.target.position.set(f.x + Math.cos(ch) * 12, 0, f.z + Math.sin(ch) * 12); sun.position.set(sun.target.position.x + 60, 90, sun.target.position.z + 42);
 }
 const mx = $('map').getContext('2d'); let mapBg = null;
 function ranks() {
@@ -431,13 +433,13 @@ function ranks() {
 function hud() {
   ranks(); $('pos').textContent = me.rank + '/' + FIELD; $('lap').textContent = Math.min(LAPS, me.lap + 1) + '/' + LAPS; $('hp').style.width = clamp(me.hp / me.K.hp, 0, 1) * 100 + '%'; $('alive').textContent = cars.filter(c => !gone(c)).length; $('fu').style.width = (me.burn ? me.burn / 1.5 : me.fuel) * 100 + '%'; $('burn').classList.toggle('empty', me.fuel < 1);
   $('mph').textContent = Math.round(Math.hypot(me.vx, me.vz) * 2.6 * pace()); $('stick').style.top = (inp.pedal > 0 ? 62 - inp.pedal * 50 : 62 - inp.pedal * 28) + '%';
-  const X = x => 142 + x * 1.5, Y = z => 78 + z * 1.5; mx.clearRect(0, 0, 284, 156); mx.lineWidth = 17; mx.strokeStyle = '#B9713F'; mx.beginPath(); for (let s = 0; s <= LEN; s += 5) { const p = at(s); s ? mx.lineTo(X(p.x), Y(p.z)) : mx.moveTo(X(p.x), Y(p.z)); } mx.closePath(); mx.stroke();
+  const ms = TK.map, X = x => 142 + x * ms, Y = z => 78 + z * ms; mx.clearRect(0, 0, 284, 156); mx.lineWidth = 11.3 * ms; mx.strokeStyle = '#B9713F'; mx.beginPath(); for (let s = 0; s <= LEN; s += 5) { const p = at(s); s ? mx.lineTo(X(p.x), Y(p.z)) : mx.moveTo(X(p.x), Y(p.z)); } mx.closePath(); mx.stroke();
   for (const c of cars) { if (c === me) continue; mx.fillStyle = c.dead ? '#1a0e08' : c.f.hum ? SEAT[c.i].c : '#F2E0D5'; mx.beginPath(); mx.arc(X(c.x), Y(c.z), c.dead ? 5 : c.f.hum ? 9 : 6, 0, 7); mx.fill(); } mx.fillStyle = '#F2C54B'; mx.strokeStyle = '#2a1a10'; mx.lineWidth = 3; mx.beginPath(); mx.arc(X(me.x), Y(me.z), 10, 0, 7); mx.fill(); mx.stroke();
   // side arrows: how badly the next car across will meet you
-  let w = 0; const dc = toCross(me.s), ci = whichCross(me.s), u = Math.max(5, Math.hypot(me.vx, me.vz)); if (!me.dead && !me.air && dc > 2 && dc < 55) for (const o of cars) { if (o.dead || o === me || whichCross(o.s) === ci) continue; const oc = toCross(o.s); if (oc < -5 || oc > 65) continue; const gap = Math.abs(oc / Math.max(4, Math.hypot(o.vx, o.vz)) - dc / u); w = Math.max(w, clamp(1.35 - gap, 0, 1)); }
-  $('wl').style.opacity = ci ? w : 0; $('wr').style.opacity = ci ? 0 : w; const z = 'scale(' + (.7 + w * .6) + ')'; $('wl').style.transform = $('wr').style.transform = z;
+  let w = 0; const dc = toCross(me.s), ci = whichCross(me.s), u = Math.max(5, Math.hypot(me.vx, me.vz)); if (!me.dead && !me.air && dc > 2 && dc < 55) for (const o of cars) { if (o.dead || o === me || whichCross(o.s) !== PASS[ci].mate) continue; const oc = toCross(o.s); if (oc < -5 || oc > 65) continue; const gap = Math.abs(oc / Math.max(4, Math.hypot(o.vx, o.vz)) - dc / u); w = Math.max(w, clamp(1.35 - gap, 0, 1)); }
+  const rt = PASS[ci].thr > 0; $('wl').style.opacity = rt ? 0 : w; $('wr').style.opacity = rt ? w : 0; const z = 'scale(' + (.7 + w * .6) + ')'; $('wl').style.transform = $('wr').style.transform = z;
   // threading the crossing
-  const O = Math.hypot(me.x, me.z); if (O < 7 && !me.air && !me.dead) { said.in = true; for (const o of cars) if (o !== me && !o.dead && Math.hypot(o.vx, o.vz) > 8 && !o.air && Math.abs(Math.cos(o.h - me.h)) < .6) said.near = Math.min(said.near || 99, Math.hypot(o.x - me.x, o.z - me.z)); if (said.hits === undefined) said.hits = loot.hits; } else if (said.in && O > 9) { if (said.near < 8.5 && loot.hits === said.hits && !me.dead) { loot.thread++; loot.cash += 50; call('THREADED IT!', '+£50'); SND.cheer(.8); } said.in = false; said.near = 99; said.hits = undefined; }
+  const O = fromX(me.x, me.z); if (O < 7 && !me.air && !me.dead) { said.in = true; for (const o of cars) if (o !== me && !o.dead && Math.hypot(o.vx, o.vz) > 8 && !o.air && Math.abs(Math.cos(o.h - me.h)) < .6) said.near = Math.min(said.near || 99, Math.hypot(o.x - me.x, o.z - me.z)); if (said.hits === undefined) said.hits = loot.hits; } else if (said.in && O > 9) { if (said.near < 8.5 && loot.hits === said.hits && !me.dead) { loot.thread++; loot.cash += 50; call('THREADED IT!', '+£50'); SND.cheer(.8); } said.in = false; said.near = 99; said.hits = undefined; }
 }
 let callT = 0; function call(a, b, bad, t) { if (!me || phase === 'menu') return; const e = $('call'); e.children[0].textContent = a; e.children[0].style.fontSize = Math.min(33, 460 / String(a).length) + 'px'; e.children[1].textContent = b || ''; e.children[1].style.display = b ? '' : 'none'; e.className = 'panel' + (bad ? ' bad' : ''); void e.offsetWidth; e.classList.add('show'); callT = t || 1.3; }
 

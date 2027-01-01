@@ -1,4 +1,4 @@
-  // DEMOLITION DERBY '76 — a figure of 8 with no bridge. Five cars, spaced so they miss each other by a whisker at the crossing. The red
+  // BANGER CROSS '76 — a figure of 8 with no bridge. Five cars, spaced so they miss each other by a whisker at the crossing. The red
   // one takes the ramp and flies over the lot, and the stand goes up. One car did not miss, and smokes by the hay.
   function buildDerby() {
     const g = new THREE.Group(), Y = 0.705, D = 3.25, R = D * Math.SQRT1_2, L = R, ARC = R * Math.PI * 1.5, LEN = 4 * L + 2 * ARC, Q = Math.SQRT1_2, HW = 0.78, V = LEN / 9, Z0 = 0.55, hyp = Math.hypot;
@@ -23,7 +23,7 @@
 
     // the stand along the back, the big board, flags
     for (let t = 0; t < 4; t++) { g.add(box(7.6, 0.1, 0.4, t % 2 ? C.wood : 0x9a6834, 0, Y + 0.3 + t * 0.27, -4.3 - t * 0.42), box(7.6, 0.26, 0.05, [C.red, C.cream, C.denim, C.red][t], 0, Y + 0.17 + t * 0.27, -4.08 - t * 0.42)); }
-    const board = sign("DEMOLITION DERBY '76", 6.0, 1.25, "#e24a2e", "#f6ead8"); board.position.set(0, Y + 3.0, -6.12); g.add(board, box(6.3, 1.5, 0.1, C.dark, 0, Y + 3.0, -6.2, 0)); for (const x of [-2.6, 2.6]) g.add(box(0.14, 2.4, 0.14, C.wood, x, Y + 1.2, -6.2));
+    const board = sign("BANGER CROSS '76", 6.0, 1.25, "#e24a2e", "#f6ead8"); board.position.set(0, Y + 3.0, -6.12); g.add(board, box(6.3, 1.5, 0.1, C.dark, 0, Y + 3.0, -6.2, 0)); for (const x of [-2.6, 2.6]) g.add(box(0.14, 2.4, 0.14, C.wood, x, Y + 1.2, -6.2));
     for (const x of [-4.2, 4.2]) g.add(cyl(0.05, 0.05, 2.7, 5, C.wood, x, Y + 1.35, -5.75)); bunting(g, -4.2, Y + 2.6, -5.75, 4.2, Y + 2.6, -5.75, 22, [C.red, C.cream, C.denim, C.gold], 0.4);
     g.add(cactus(-5.9, 5.4, 0.7, Y), cactus(5.7, -3.9, 0.85, Y), cactus(3.3, Z0 + 0.1, 0.55, Y), cactus(-5.8, -4.4, 0.6, Y)); for (const [x, z, r] of [[-3.3, Z0 - 0.2, 0.4], [-2.8, Z0 + 0.35, 0.24], [5.8, 5.6, 0.5], [1.2, 5.9, 0.3]]) g.add(blob(r, 0xb8553a, x, Y + r * 0.4, z));
     scatter(g, 18, 9, (x, z) => off(x, z) > HW + 0.5 && z > -3.6 ? Y + 0.05 : null, r => r < 0.5 ? pebble(0xb8553a, r) : tuft(0x8a9a4a, 1.1));

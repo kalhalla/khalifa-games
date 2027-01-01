@@ -3,7 +3,7 @@
 // The room, seats, shared clock and change of host follow Snow Cross. Same relay as Heavy Carat (600 characters a message, nothing
 // stored). Codes here are DD plus 6, so they cannot meet Heavy Carat's 5, Snow Cross's 6 or One War's 7.
 // Each phone runs its own car, the host's phone also runs the rivals, and every hard hit is sent to whoever runs the other car.
-const VER = 3, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)(khalifa\.games|crazygames\.com)$/.test(location.hostname);
+const VER = 4, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)(khalifa\.games|crazygames\.com)$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random() * LETTERS.length | 0]; return c; };
 const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} '\-]/gu, '').trim().slice(0, 10), num = (v, a, b) => { v = +v; return isFinite(v) ? clamp(v, a, b) : 0; }, now = () => performance.now(), netNow = () => now() + NET.off;
 const NET = { on: false, host: false, ws: null, code: '', tag: rid(8), seats: [null, null, null, null], my: 0, ep: 0, hostTag: '', heard: 0, off: 0, rtt: 1e9, to: 0, tries: 0, racing: false, no: 0, sentAt: 0, tick: 0, wins: [0, 0, 0, 0], ready: {}, joined: false, away: 0, adopt: 0, order: null, full: '' };
@@ -14,9 +14,9 @@ function connect() {
   NET.ws = ws; ws.onopen = () => { NET.tries = 0; NET.heard = now(); hi(); if (NET.host) roster(); lobby(); }; ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } try { onNet(m); } catch (e) { console.error(e); } }; ws.onclose = () => { if (NET.ws === ws) { NET.ws = null; lobby(); retry(); } };
 }
 function retry() { NET.tries++; clearTimeout(NET.to); NET.to = setTimeout(connect, Math.min(5000, 500 * NET.tries)); }
-const hi = () => nsend({ t: 'hi', g: NET.tag, n: store.name || '', k: pick, v: VER, e: NET.ep });
-function roster() { nsend({ t: 'r', e: NET.ep, g: NET.tag, v: VER, q: NET.seats.map(s => s ? [s.tag, s.name, s.k] : 0), w: NET.wins, on: NET.racing ? 1 : 0, y: NET.seats.map(s => s && NET.ready[s.tag] ? 1 : 0) }); lobby(); }
-function openRoom(code, host) { Object.assign(NET, { on: true, host, code, seats: [null, null, null, null], my: 0, ep: 0, hostTag: host ? NET.tag : '', wins: [0, 0, 0, 0], ready: {}, joined: host, racing: false, off: 0, rtt: 1e9, heard: now(), adopt: 0, order: null, full: '', late: false }); if (host) NET.seats[0] = { tag: NET.tag, name: store.name || '', k: pick, at: now() }; connect(); }
+const hi = () => nsend({ t: 'hi', g: NET.tag, n: store.name || '', k: pick, l: lookOf(pick), v: VER, e: NET.ep });
+function roster() { nsend({ t: 'r', e: NET.ep, g: NET.tag, v: VER, q: NET.seats.map(s => s ? [s.tag, s.name, s.k, s.l | 0] : 0), tk: NET.tk, w: NET.wins, on: NET.racing ? 1 : 0, y: NET.seats.map(s => s && NET.ready[s.tag] ? 1 : 0) }); lobby(); }
+function openRoom(code, host) { Object.assign(NET, { on: true, host, code, seats: [null, null, null, null], my: 0, ep: 0, hostTag: host ? NET.tag : '', wins: [0, 0, 0, 0], ready: {}, joined: host, racing: false, off: 0, rtt: 1e9, heard: now(), adopt: 0, order: null, full: '', late: false, tk: host ? tkPick : 0 }); if (host) NET.seats[0] = { tag: NET.tag, name: store.name || '', k: pick, l: lookOf(pick), at: now() }; connect(); }
 function leaveRoom() { if (NET.on) { nsend({ t: 'bye', g: NET.tag }); cgLeft(); } NET.on = NET.host = NET.joined = NET.racing = false; NET.order = null; clearTimeout(NET.to); const w = NET.ws; NET.ws = null; if (w) { w.onclose = null; setTimeout(() => { try { w.close(); } catch (e) {} }, 150); } }
 function toBot(c) { if (c && c !== me && c.ctl === 'net') { c.ctl = 'bot'; c.net = null; c.stuck = c.off = c.rev = 0; } }
 function dropSeat(i) { if (i < 0 || !NET.seats[i]) return; const who = NET.seats[i]; NET.seats[i] = null; delete NET.ready[who.tag]; NET.wins[i] = 0; if (NET.racing) toBot(cars[i]); roster(); allReady(); }
@@ -28,7 +28,7 @@ function onNet(m) {
   if (d.t === 'r') {                                // the host says who is here
     if (NET.host && !(d.e > NET.ep || d.e === NET.ep && String(d.g) < NET.tag)) return; if (d.e < NET.ep || !Array.isArray(d.q)) return; if (d.v !== VER) { NET.full = 'You two have different versions. Reload the page, both of you.'; return lobby(); }
     const was = NET.host, prev = NET.seats; NET.host = false; NET.ep = d.e | 0; NET.hostTag = String(d.g).slice(0, 12); NET.heard = t;
-    NET.seats = [0, 1, 2, 3].map(k => { const q = d.q[k]; if (!Array.isArray(q)) return null; const tag = String(q[0]).slice(0, 12), o = prev.find(z => z && z.tag === tag); return { ...(o || { at: t }), tag, name: cleanName(q[1]), k: kindOk(q[2]) }; });
+    NET.seats = [0, 1, 2, 3].map(k => { const q = d.q[k]; if (!Array.isArray(q)) return null; const tag = String(q[0]).slice(0, 12), o = prev.find(z => z && z.tag === tag); return { ...(o || { at: t }), tag, name: cleanName(q[1]), k: kindOk(q[2]), l: q[3] & 15 }; }); NET.tk = TRACKS[d.tk] ? d.tk : 0;
     const h = seatOf(NET.hostTag); if (h >= 0) NET.seats[h].id = m.f; NET.wins = [0, 1, 2, 3].map(k => num((d.w || [])[k], 0, 999)); NET.ready = {}; NET.seats.forEach((s, k) => { if (s && (d.y || [])[k]) NET.ready[s.tag] = 1; });
     if (was && NET.racing) { cars.forEach(c => { if (c !== me) c.ctl = 'net'; }); NET.adopt = t + 900; }
     const my = seatOf(NET.tag); if (my < 0) { hi(); return; } if (!NET.joined) { NET.joined = true; note('joined'); SND.tone(660, .2, .08, 'triangle'); } if (!NET.racing) NET.my = my; NET.late = d.on && !NET.racing; lobby(); return;
@@ -39,7 +39,7 @@ function onNet(m) {
   if (d.t === 'go') { if (NET.host || String(d.g) !== NET.hostTag || !NET.joined) return; return startRace(d); }
   if (d.t === 'e') { if (NET.host || String(d.g) !== NET.hostTag || d.n !== NET.no || !Array.isArray(d.o)) return; return raceOver(d.o); }
   if (!NET.host) return;
-  if (d.t === 'hi') { const tag = String(d.g || '').slice(0, 12); if (!tag) return; if (d.v !== VER) { roster(); return; } let k = seatOf(tag); if (k < 0) { k = NET.seats.findIndex((s, n) => !s && !(NET.racing && cars[n].f.hum)); if (k < 0) k = NET.seats.findIndex(s => !s); if (k < 0) { nsend({ t: 'full', g2: tag }); return; } NET.seats[k] = { tag, id: m.f, at: t, late: NET.racing }; NET.wins[k] = 0; SND.tone(660, .2, .08, 'triangle'); buzz(40); note('players', NET.seats.filter(Boolean).length); } NET.seats[k].name = cleanName(d.n); NET.seats[k].k = kindOk(d.k); roster(); }
+  if (d.t === 'hi') { const tag = String(d.g || '').slice(0, 12); if (!tag) return; if (d.v !== VER) { roster(); return; } let k = seatOf(tag); if (k < 0) { k = NET.seats.findIndex((s, n) => !s && !(NET.racing && cars[n].f.hum)); if (k < 0) k = NET.seats.findIndex(s => !s); if (k < 0) { nsend({ t: 'full', g2: tag }); return; } NET.seats[k] = { tag, id: m.f, at: t, late: NET.racing }; NET.wins[k] = 0; SND.tone(660, .2, .08, 'triangle'); buzz(40); note('players', NET.seats.filter(Boolean).length); } NET.seats[k].name = cleanName(d.n); NET.seats[k].k = kindOk(d.k); NET.seats[k].l = d.l & 15; roster(); }
   else if (d.t === 'p') nsend({ t: 'q', g: NET.tag, g2: String(d.g).slice(0, 12), a: +d.a || 0, b: Math.round(t * 10) / 10 });
   else if (d.t === 'bye') dropSeat(i); else if (d.t === 'y' && seat) { NET.ready[seat.tag] = 1; roster(); allReady(); }
 }
@@ -53,7 +53,7 @@ function onState(d, from, t) {
   if (!NET.racing || d.n !== NET.no || from < 0 || !Array.isArray(d.r)) return; const byHost = NET.seats[from].tag === NET.hostTag, late = clamp((netNow() - NET.T0 - num(d.k, 0, 9e5)) / 1000, 0, .5);
   for (const q of d.r.slice(0, 12)) {
     if (!Array.isArray(q)) continue; const c = cars[q[0] | 0]; if (!c) continue; const mine = c.i === from; if (!mine && !byHost) continue;
-    const n = { x: num(q[1] / 20, -140, 140), z: num(q[2] / 20, -140, 140), h: num(q[3] / 200, -4, 4), vx: num(q[4] / 10, -60, 60), vz: num(q[5] / 10, -60, 60), w: num(q[6] / 20, -8, 8), y: num(q[7] / 20, 0, 40), vy: num(q[8] / 10, -40, 40), air: q[9] & 1, burn: q[9] & 4, ghost: q[9] & 8, steer: num(q[12] / 20, -1.2, 1.2), at: t }, tm = num(q[13] / 100, 0, 9e3), prog = num(q[11] / 2, -90, 9e3);
+    const n = { x: num(q[1] / 20, -200, 200), z: num(q[2] / 20, -200, 200), h: num(q[3] / 200, -4, 4), vx: num(q[4] / 10, -60, 60), vz: num(q[5] / 10, -60, 60), w: num(q[6] / 20, -8, 8), y: num(q[7] / 20, 0, 40), vy: num(q[8] / 10, -40, 40), air: q[9] & 1, burn: q[9] & 4, ghost: q[9] & 8, steer: num(q[12] / 20, -1.2, 1.2), at: t }, tm = num(q[13] / 100, 0, 9e3), prog = num(q[11] / 2, -90, 9e3);
     if (c === me) { if (byHost && !mine && NET.adopt) { NET.adopt = 0; Object.assign(c, { x: n.x, z: n.z, h: n.h, vx: n.vx, vz: n.vz, y: n.y, vy: n.vy, air: !!n.air, prog, hp: num(q[10], 0, 200), ghost: 1.5 }); locate(c, wrapS(prog + startS(c))); if (q[9] & 2) { c.deadT = tm; wreck(c); } } continue; }
     if (mine) { c.seen = t; if (c.ctl === 'bot' && !NET.seats[from].late) c.ctl = 'net'; } else if (t - (c.seen || -1e9) < 1500 && NET.seats[c.i]) continue; if (c.ctl !== 'net') continue;
     for (let l = late; l > 0; l -= 1 / 60) carry(n, Math.min(l, 1 / 60) * PACE);                                      // bring it up to now
@@ -77,10 +77,10 @@ function onHit(d) {                                  // another phone saw a car 
   const x = c.x + nx, z = c.z + nz; SND.crash(clamp(p / 40, 0, 1) * near(x, z)); scrap(x, .6, z, c.vx, c.vz, clamp(p / 2, 2, 12) | 0, [COL.chrome, 0x444444, COL.cream, COL.mustard]); if (c === me) { if (nx || nz) felt(o, p / 2, false); else call('LANDED ON', 'By ' + o.f.n, 1); } hurt(c, p, nx, nz, o);
 }
 // The host calls the race; every phone counts down to the same moment on the shared clock
-function callRace() { if (!NET.host || NET.racing) return; const m = { t: 'go', g: NET.tag, n: (NET.no | 0) + 1, T: I(netNow() + 4200), s: Math.random() * 1e9 | 0, c: NET.seats.map(s => s ? s.k : 0) }; nsend(m); setTimeout(() => nsend(m), 400); startRace(m); }
+function callRace() { if (!NET.host || NET.racing) return; const m = { t: 'go', g: NET.tag, n: (NET.no | 0) + 1, T: I(netNow() + 4200), s: Math.random() * 1e9 | 0, c: NET.seats.map(s => s ? s.k : 0), l: NET.seats.map(s => s ? s.l | 0 : 0), tk: NET.tk }; nsend(m); setTimeout(() => nsend(m), 400); startRace(m); }
 function startRace(d) {
   const no = d.n | 0; if (NET.racing && NET.no === no || netNow() > d.T + 12000) return; NET.no = no; NET.my = Math.max(0, seatOf(NET.tag)); if (!Array.isArray(d.c) || !d.c[NET.my]) return; NET.ready = {}; NET.late = false; NET.order = null; NET.T0 = +d.T; NET.racing = false; NET.adopt = 0; NET.seats.forEach(s => s && (s.late = false));
-  goRace([0, 1, 2, 3].map(i => d.c[i] ? kindOk(d.c[i]) : 0), d.s | 0); NET.racing = true;
+  goRace([0, 1, 2, 3].map(i => d.c[i] ? kindOk(d.c[i]) : 0), d.s | 0, [0, 1, 2, 3].map(i => (d.l || [])[i] & 15), TRACKS[d.tk] ? d.tk : 0); NET.racing = true;
 }
 function allReady() { if (NET.host && !NET.racing && phase === 'card' && NET.seats.every(s => !s || NET.ready[s.tag])) callRace(); }
 function pressAgain() { if (NET.racing) return; if (NET.ready[NET.tag]) { if (NET.host) callRace(); return; } NET.ready[NET.tag] = 1; if (NET.host) { roster(); allReady(); } else nsend({ t: 'y', g: NET.tag }); lobby(); }

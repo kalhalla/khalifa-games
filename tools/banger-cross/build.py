@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Paste the parts into one file.
-build.py            -> demolition-derby/index.html (khalifa.games)
+build.py            -> banger-cross/index.html (khalifa.games)
 build.py OUT.html   -> a test build that also exposes the game's insides as window.DD
 build.py --portal [OUT.html]  -> the CrazyGames build: one file, library and font inside, no address; dist/crazygames/index.html (not committed)
                        a second argument makes the test version of it"""
 import sys,subprocess,tempfile,os,re,base64
 D=os.path.dirname(os.path.abspath(__file__)); S=D+'/src/'; a=sys.argv[1:]; portal='--portal' in a; a=[x for x in a if x!='--portal']; probe=bool(a)
-out=a[0] if a else D+('/dist/crazygames/index.html' if portal else '/../../demolition-derby/index.html')
+out=a[0] if a else D+('/dist/crazygames/index.html' if portal else '/../../banger-cross/index.html')
 rd=lambda n:open(n if '/' in n else S+n,encoding='utf8').read()
-js=''.join(rd(n) for n in ['10-helpers.js','20-game.js','30-net.js','40-main.js'])
+js=''.join(rd(n) for n in ['10-helpers.js','15-track.js','20-game.js','25-garage.js','30-net.js','40-main.js'])
 if portal:
   for x,y in [("false/*@@portal@@*/","true"),("(khalifa\\.games|crazygames\\.com)","(crazygames\\.com)")]: assert js.count(x)==1,x; js=js.replace(x,y)
 with tempfile.NamedTemporaryFile('w',suffix='.js',delete=False) as f: f.write('const boot=()=>{'+js+'}')
