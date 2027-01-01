@@ -36,6 +36,9 @@ function buildWorld(seed, planet) {""")
 # each world keeps its colours; the town has its own
 r("const SKIES = WORLDS", "const TOWNS = [[0x8cc4f0,0x5d6048,0x8a8a62,0xb9b48c,0x9a9890],[0xf6c793,0x544e46,0x84765a,0xc0a884,0xa0968e]].map(w => w.map(c => new THREE.Color(c)));\nconst SKIES = WORLDS")
 r("W0 = WORLDS[(planet-1)%4]", "W0 = (TOWN ? TOWNS : WORLDS)[(planet-1)%(TOWN ? 2 : 4)]"); r("SKIES[(K.planet-1)%4]", "(TOWN ? TOWNS[(K.planet-1)%2][0] : SKIES[(K.planet-1)%4])"); r("K.planet%4 === 0", "!TOWN && K.planet%4 === 0")
+r("  add(gridGeo(inside,", "  if (!K.town) add(gridGeo(inside,", 2); r("; add(fg, M.tube);", "; if (!K.town) add(fg, M.tube);"); r(", DARK, V.cave)", ", TOWN ? SEAIN : DARK, V.cave)"); r("DARK = new THREE.Color(0x24161a);", "DARK = new THREE.Color(0x24161a), SEAIN = new THREE.Color(0xbfe6e2);")
+r("R.s > K.cave-40 ||", "!TOWN && R.s > K.cave-40 ||"); r("if (wide(s) > 4.2 &&", "if (!K.town && wide(s) > 4.2 &&"); r("DU.uDust.value.copy(U.uC.value[3]);", "DU.uDust.value.copy(U.uC.value[3]); if (K.town && R.s > K.town.wall) R.s > K.town.sea ? DU.uDust.value.setRGB(.86,.98,.97) : DU.uDust.value.setRGB(.90,.79,.58);")
+r("mix(.62,.42,V.cave)", "mix(.62,TOWN ? .8 : .42,V.cave)")
 r("  sound(dt, paused);", "  U.uTime.value += dt; sound(dt, paused);")
 r("  const ground = (s,j) => {", "  const ground = (s,j) => { const v = ground0(s,j); if (K.town) v[1] -= sunk(s, across(j,s)); return v; }, ground0 = (s,j) => {")
 # the title: two places to ride

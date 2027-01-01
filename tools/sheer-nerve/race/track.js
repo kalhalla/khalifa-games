@@ -32,4 +32,6 @@
     K.zones.length = 0; K.twists.length = 0; mark('street', -200, s); K.town = { a:-60, b:0, up:UP }; const p = ['alley','market','roofs','house','container']; for (let i = p.length-1; i > 0; i--) { const j = rnd()*(i+1)|0; [p[i], p[j]] = [p[j], p[i]]; }
     stairs(2); street(1, .40, -.08); p.forEach((q, i) => { ({ alley, market, roofs, house:() => through(1, 30, 2.1, R(2.2,3.2)), container:() => through(2, 12.2, 1.55, R(1.6,2.2)) })[q](); if (i === 2) { street(1, .42, -.07); stairs(3); } else street(1+(rnd() < .3 ? 1 : 0), .44, -R(.06,.10)); });
     // the last jump, off a ramp as high as a house, down into the square
-    const z = K.zones.length; drop(R(3,4.5), R(15,19), R(30,36), 'slope'); asStreet(0, z, 4.1); const q0 = s; to(70, -2.2, -.02); mark('plaza', q0-8, s); K.town.sq = { a:q0-8, b:s }; lane(30); K.town.b = s+22; };
+    const z = K.zones.length; drop(R(3,4.5), R(15,19), R(30,36), 'slope'); asStreet(0, z, 4.1); const q0 = s; to(62, -2.0, -.02); mark('plaza', q0-8, s); K.town.sq = { a:q0-8, b:s }; lane(18);
+    // off the sea wall, down the beach and into the barrel of a breaking wave
+    const w0 = s; rollOff(2.3, true); to(92, -2.2, -.02); mark('beach', w0+1, s+24); Object.assign(K.town, { wall:w0, fl:w0+66, sea:s+24, b:s+24 }); K.plan.push('beach'); };
