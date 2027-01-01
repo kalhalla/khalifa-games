@@ -73,7 +73,7 @@ const hint = q => q.lv ? 'Finish level '+q.lv+' to unlock the '+q.n.toLowerCase(
 function titleGoals() {
   const L = level(), t = today1(), m = t.medal, town = dayNo()%2; $('home').classList.toggle('rode', !!stats.school);
   $('goals').innerHTML = `<span><b>${L ? 'Level '+(stats.g.lv+1) : 'All done'}</b>${L ? L.map(g => `<i class="${met(g) ? 'on' : ''}"></i>`).join('') : ''}</span><span>Goals and garage${(stats.fresh||[]).length ? '<em>New</em>' : ''}</span>`;
-  $('daily').innerHTML = 'Today\u2019s track<small>'+(t.best ? t.best+' m'+(m ? ', '+METAL[m] : '')+(m < 3 ? '. '+METAL[m+1][0].toUpperCase()+METAL[m+1].slice(1)+' at '+MEDAL[m+1]+' m' : '') : (town ? 'Town' : 'Canyon')+'. New every day')+'</small>';
+  $('daily').innerHTML = 'Today\u2019s track<small>'+(t.best ? (m < 3 ? t.best+' m. '+METAL[m+1][0].toUpperCase()+METAL[m+1].slice(1)+' at '+MEDAL[m+1] : t.best+' m. Gold') : (town ? 'Town' : 'Canyon')+'. New every day')+'</small>';
 }
 function garage(x) {
   const L = level(), n = nextDay(); $('gh').textContent = L ? 'Level '+(stats.g.lv+1) : 'Every goal done'; $('grows').innerHTML = goalRows(L); $('gnext').textContent = x || (L ? 'Do all three to unlock the '+unlockOf('lv',stats.g.lv+1).n.toLowerCase()+'.' : n ? 'Day '+n.d+' of riding unlocks the '+n.n.toLowerCase()+'.' : 'You have everything.');
