@@ -1,5 +1,5 @@
 """Three phone-sized pages racing through a stand-in relay with the real one's rules (600 characters, 8 a room), plus lag.
-  python3 tools/snow-cross/phones.py [outdir]     LAG=60 JITTER=40 in ms, one way
+  python3 tools/snow-squad/phones.py [outdir]     LAG=60 JITTER=40 in ms, one way
 Needs: pip playwright; ws from npm (NODE_PATH); Three.js r128 as THREE_JS=/path/three.min.js. Riders are driven by the bot brain."""
 import os, sys, subprocess, tempfile, pathlib, time, json, http.server, threading, functools
 from playwright.sync_api import sync_playwright
@@ -14,7 +14,7 @@ rl=subprocess.Popen(['node',f.name],stdout=subprocess.PIPE,stdin=subprocess.PIPE
 class H(http.server.SimpleHTTPRequestHandler):
   def log_message(self,*a): pass
 srv=http.server.ThreadingHTTPServer(('localhost',0),functools.partial(H,directory=str(ROOT))); threading.Thread(target=srv.serve_forever,daemon=True).start()
-BASE=f'http://localhost:{srv.server_port}/snow-cross/'; REL=f'relay=ws://localhost:{port}/room/'; errs=[]; bad=[]
+BASE=f'http://localhost:{srv.server_port}/snow-squad/'; REL=f'relay=ws://localhost:{port}/room/'; errs=[]; bad=[]
 def ok(n,v): print('ok  ' if v else 'FAIL',n); v or bad.append(n)
 with sync_playwright() as p:
   brs=[]

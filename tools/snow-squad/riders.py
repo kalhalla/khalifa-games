@@ -1,10 +1,10 @@
-"""Builds the Snow Cross riders (both outfits, helmet and beanie) and writes them into snow-cross/index.html.
-Needs numpy, scipy, scikit-image, fast-simplification. Run from tools/snow-cross: python3 riders.py"""
+"""Builds the Snow Squad riders (both outfits, helmet and beanie) and writes them into snow-squad/index.html.
+Needs numpy, scipy, scikit-image, fast-simplification. Run from tools/snow-squad: python3 riders.py"""
 import numpy as np, json, base64, sys
 from skimage.measure import marching_cubes
 import fast_simplification as fs
 rng=np.random.RandomState(4)
-PAGE='../../snow-cross/index.html'
+PAGE='../../snow-squad/index.html'
 V=lambda *a:np.array(a,float)
 n_=lambda v:v/np.linalg.norm(v)
 # ---- skeleton (front is -z). Legs set as wide as a rider stands

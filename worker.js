@@ -67,7 +67,7 @@ async function banger(request, env, url) {
   } catch (e) { return say({}, 500); }
 }
 
-// 4. Snow Cross: /__sx/day keeps the daily run's table, one best time per browser per day. Same rules as above: for fun, not proof, kept for 60 days.
+// 4. Snow Squad (Snow Cross until 1 Jan 2027): /__sx/day keeps the daily run's table, one best time per browser per day. Same rules as above: for fun, not proof, kept for 60 days.
 let sxMade = false;
 async function snow(request, env, url) {
   const origin = request.headers.get("origin") || "", head = { "content-type": "application/json", "cache-control": "no-store", vary: "origin" };

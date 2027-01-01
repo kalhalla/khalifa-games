@@ -1,6 +1,6 @@
-# CrazyGames submission: Snow Cross (draft)
+# CrazyGames submission: Snow Squad (draft)
 
-Rules checked on docs.crazygames.com, 1 Jan 2027. Their portal wants loose files, not a zip. "Snow Cross" is a working name and has not been checked against trade marks.
+Rules checked on docs.crazygames.com, 1 Jan 2027. Their portal wants loose files, not a zip. Name chosen by Khal, 1 Jan 2027. Web searches found no game called Snow Squad; the official trade mark registers have not been searched.
 
 ## Short description
 Four riders, one gate, one minute. Race bots or friends down banked turns and huge jumps, then hit Big Air and the Snow Park.
@@ -30,8 +30,8 @@ Four riders leave the gate together. Pump the rollers, hold the banked turns and
 - SDK: included. Ads: none. Nothing is for sale.
 
 ## Files
-- `dist/crazygames/index.html`: the whole game. Make it with `python3 tools/snow-cross/portal.py`, check it with `check.js`
-- Covers 1920x1080, 800x1200, 800x800: **not final**. Khal is trying better art (1 Jan 2027)
+- `dist/crazygames/index.html`: the whole game. Make it with `python3 tools/snow-squad/portal.py`, check it with `check.js`
+- Covers 1920x1080, 800x1200, 800x800: in `art/`, painted with ChatGPT, recomposed and retitled by `art/art.py`
 - Two silent 15 to 20 second clips, 1920x1080 and 1080x1620: **not made**. They open on the cover, so the cover comes first
 
 ## Before pressing submit

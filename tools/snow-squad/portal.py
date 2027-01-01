@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""The CrazyGames build of Snow Cross, made from snow-cross/index.html.
-portal.py [OUT.html]  -> one file, library inside, no links out; tools/snow-cross/dist/crazygames/index.html (not committed)"""
+"""The CrazyGames build of Snow Squad, made from snow-squad/index.html.
+portal.py [OUT.html]  -> one file, library inside, no links out; tools/snow-squad/dist/crazygames/index.html (not committed)"""
 import sys,os,re,subprocess,tempfile
 D=os.path.dirname(os.path.abspath(__file__)); out=sys.argv[1] if len(sys.argv)>1 else D+'/dist/crazygames/index.html'
-h=open(D+'/../../snow-cross/index.html',encoding='utf8').read(); lib=open(D+'/../banger-cross/portal/three.min.js',encoding='utf8').read()
+h=open(D+'/../../snow-squad/index.html',encoding='utf8').read(); lib=open(D+'/../banger-cross/portal/three.min.js',encoding='utf8').read()
 def one(a,b):
   global h; assert h.count(a)==1,(a[:70],h.count(a)); h=h.replace(a,b)
 one('false/*@@portal@@*/','true'); one('(khalifa\\.games|crazygames\\.com)','(crazygames\\.com)')
 h=re.sub(r'<meta property="og:[^\n]*\n','',h); h=re.sub(r'<link rel="icon"[^\n]*\n','<link rel="icon" href="data:,">\n',h); h=re.sub(r'<meta name="robots"[^\n]*\n','',h); h=h.replace(' Free in your browser. No download.','')
-h=h.replace('KHALIFA GAMES  ','').replace('KHALIFA GAMES','SNOW CROSS')      # the signs on the course
+h=h.replace('KHALIFA GAMES  ','').replace('KHALIFA GAMES','SNOW SQUAD')      # the signs on the course
 i=h.index("<script>\n{\n'use strict';"); j=h.rindex('}\n</script>'); js='const boot = () => {\n'+h[i+len('<script>\n{\n'):j]+'};\n'
 pre='''// CrazyGames' own library loads only on their site, and never holds the game up for more than three seconds
 const cgReady = new Promise(done => {
