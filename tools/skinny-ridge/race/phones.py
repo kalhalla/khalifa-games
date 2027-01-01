@@ -33,7 +33,7 @@ if __name__=='__main__':
     g.goto(url); g.wait_for_function("window.PD&&!document.getElementById('go').disabled",timeout=60000); race(g,HANDS)
     return g
   def drive(g,go,off): race(g,f"HAND.go={go};HAND.off={off}"); g.evaluate("()=>{window.LOG=[];setInterval(()=>{PD.ev(`if(RC.phase==='ride'){const t=clock();LOG.push([RC.id,t,[0,1,2,3].map(i=>[far(i),i===NET.my?R.d:RC.others[i]?RC.others[i].d:0,i===NET.my?R.mode==='wreck'||RC.done:!!(RC.others[i]&&(RC.others[i].down||RC.others[i].t))])])}`)},50)}")
-  A=phone('A',BASE+'?'+REL); shot(A,'01-menu'); A.tap('#friends'); A.wait_for_timeout(900); shot(A,'02-invite'); A.fill('#name','Khal'); A.press('#name','Enter'); code=race(A,'NET.code'); link=BASE+'?join='+code+'&'+REL; print('code',code)
+  A=phone('A',BASE+'?'+REL); shot(A,'01-menu'); A.tap('[data-m="2"]'); A.tap('#friends'); A.wait_for_timeout(900); shot(A,'02-invite'); A.fill('#name','Khal'); A.press('#name','Enter'); code=race(A,'NET.code'); link=BASE+'?join='+code+'&'+REL; print('code',code)
   B=phone('B',link); shot(B,'03-invited'); B.fill('#name','Ramsey'); B.tap('#accept'); C=phone('C',link); C.fill('#name','<b>Max'); C.tap('#accept'); C.wait_for_timeout(1800); shot(A,'04-lobby-host'); shot(B,'05-lobby-guest'); P=[A,B,C]
   ok('three seats, everyone agrees',all(race(g,'NET.seats.filter(Boolean).length')==3 for g in P) and sorted(race(g,'NET.my') for g in P)==[0,1,2]); ok('odd names are cleaned',race(A,'NET.seats[2].name')=='bMax')
   for g,(go,off) in zip(P,((.35,-1),(.2,1),(.05,.3))): light(g,True); drive(g,go,off)

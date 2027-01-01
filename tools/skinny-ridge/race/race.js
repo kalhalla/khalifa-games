@@ -204,7 +204,7 @@ setInterval(() => { if (!NET.on) return; const t = now(); for (let i = 0; i < 4;
 
 /* ---------- practice: the same race against three bots, nobody else, nothing sent ---------- */
 function practise() {
-  audio(); $('practice').blur(); note('practice', 'open'); Object.assign(NET, { on:false, host:true, joined:true, bots:1, my:0, ep:0, off:0, hostTag:NET.tag, seats:[{ tag:NET.tag, name:S.name||'', at:now() },null,null,null] }); Object.assign(RC, { solo:true, phase:'lobby', no:0, id:0, pts:[0,0,0,0], line:null, ready:{}, on:false, pz:0 }); callRace(0, [0,0,0,0]);
+  audio(); note('practice', 'open'); Object.assign(NET, { on:false, host:true, joined:true, bots:1, my:0, ep:0, off:0, hostTag:NET.tag, seats:[{ tag:NET.tag, name:S.name||'', at:now() },null,null,null] }); Object.assign(RC, { solo:true, phase:'lobby', no:0, id:0, pts:[0,0,0,0], line:null, ready:{}, on:false, pz:0 }); callRace(0, [0,0,0,0]);
 }
 function again() { panel(false); leftBoard(); callRace(RC.no, RC.pts); }
 const leftBoard = () => { $('board').hidden = true; };
@@ -226,7 +226,7 @@ function lobby() {
   const ul = $('seats'); ul.hidden = !!asked; ul.textContent = ''; if (!asked) NET.seats.forEach((s,i) => { const li = document.createElement('li'), dot = document.createElement('i'), nm = document.createElement('span'); dot.style.background = SEAT[i].css; nm.textContent = s ? s.tag === NET.tag ? (s.name ? s.name+' (you)' : 'You') : s.name || SEAT[i].n : NET.joined ? NET.bots ? BOTS[i]+', bot' : 'Empty' : '\u2026'; if (!s) li.className = 'empty'; li.append(dot,nm); ul.append(li); });
   $('accept').hidden = !asked; $('share').hidden = $('copy').hidden = !!asked || !NET.joined || n > 3; $('begin').hidden = !!asked || !NET.host; $('botsw').hidden = !!asked || !NET.host || n > 3; $('botsw').textContent = 'Bots: '+(NET.bots ? 'on' : 'off'); $('begin').disabled = n < 2 ? !NET.bots : !line; $('begin').textContent = n > 1 ? 'Start the match' : 'Start with bots'; $('share').className = n > 1 ? '' : 'big'; $('begin').className = n > 1 ? 'big' : '';
 }
-$('practice').onclick = practise; $('friends').onclick = () => { audio(); note('invite','open'); openRoom('SN'+rid(4), true); toLobby(false); };
+$('friends').onclick = () => { audio(); note('invite','open'); openRoom('SN'+rid(4), true); toLobby(false); };
 $('accept').onclick = () => { audio(); S.name = cleanName($('name').value); save(); openRoom(INVITED, false); toLobby(false); };
 $('begin').onclick = () => { audio(); $('begin').blur(); call(); }; $('next').onclick = () => { audio(); $('next').blur(); ready(); }; $('lback').onclick = $('bleave').onclick = toMenu; $('botsw').onclick = () => { NET.bots = NET.bots ? 0 : 1; roster(); };
 const copied = async () => { try { await navigator.clipboard.writeText(linkTo()); $('copy').textContent = 'Link copied'; } catch (e) { $('link').hidden = false; $('link').value = linkTo(); $('link').select(); } setTimeout(() => $('copy').textContent = 'Copy link', 2500); };

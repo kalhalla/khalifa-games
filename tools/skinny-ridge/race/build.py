@@ -4,7 +4,7 @@
   python3 tools/skinny-ridge/race/build.py --portal   tools/skinny-ridge/race/portal: the one file CrazyGames gets. No friends races (their links lead here), no version, its own saves
   python3 tools/skinny-ridge/race/build.py --portal --site     the public test copy of that file, /skinny-ridge-portal/
 The game was Sheer Nerve until 1 Jan 2027: /sheer-nerve/ and /sheer-nerve-race/ redirect here (_redirects), keeping ?join= codes. Save keys still start sn-, so nobody lost a score. It stops and names the patch if the base has changed under it."""
-import pathlib, re, subprocess, sys, tempfile
+import base64, pathlib, re, subprocess, sys, tempfile
 HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); ROOT = HERE.parents[2]; site = '--site' in sys.argv; portal = '--portal' in sys.argv; OUT = ROOT/('skinny-ridge-portal' if portal else 'skinny-ridge') if site else HERE/('portal' if portal else 'dist')
 tmp = pathlib.Path(tempfile.mkdtemp()); subprocess.run([sys.executable, str(HERE.parent/'crazygames'/'build.py'), str(tmp)], check=True, stdout=subprocess.DEVNULL); t = (tmp/'index.html').read_text()
 def r(old, new, n=1):
@@ -13,14 +13,20 @@ def r(old, new, n=1):
     t = t.replace(old, new)
 W = 'https://khalifa.games/skinny-ridge/'
 if not portal: r('<link rel="icon" href="data:,">\n', f'<meta property="og:type" content="website"><meta property="og:title" content="Skinny Ridge BMX"><meta property="og:description" content="Ride a BMX through a canyon or a hillside town, alone or against three friends. Free in your browser. No download.">\n<meta property="og:url" content="{W}"><meta property="og:image" content="{W}title.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">\n<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Skinny Ridge BMX">\n<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">\n')
-r('</style>\n</head>', (HERE/'race.css').read_text()+'</style>\n</head>'); r('<div id="panel" hidden>', (HERE/'race.html').read_text()+'<div id="panel" hidden>')
-r('<button id="go" disabled>Loading</button>', '<div class="pair"><button id="go" disabled>Loading</button><button id="goT" hidden></button></div><button id="daily"></button><div class="pair"><button id="friends">Race friends<small>Up to four, by link</small></button><button id="practice">Race bots<small>Same tracks, for practice</small></button></div>' if not portal else '<div class="pair"><button id="go" disabled>Loading</button><button id="goT" hidden></button></div><div class="pair"><button id="daily"></button><button id="practice">Race<small>Three rivals, three tracks</small></button></div><button id="friends" hidden></button>')
-r('<div class="foot">', '<button id="goals"></button><div class="foot">'); r('<p class="go" id="again1">', '<ul id="cgoals" class="goals"></ul><p id="cwon" hidden></p><p class="go" id="again1">')
+r('</style>\n</head>', (HERE/'race.css').read_text()+(HERE/'menu.css').read_text()+'</style>\n</head>'); r('<div id="panel" hidden>', (HERE/'race.html').read_text()+'<div id="panel" hidden>')
+# the menus: picture cards and one big button (menu.js, menu.css, pictures in ../art/menu)
+pic = lambda n: 'data:image/jpeg;base64,'+base64.b64encode((HERE.parent/'art'/'menu'/(n+'.jpg')).read_bytes()).decode()
+r('<button id="go" disabled>Loading</button>', '<div class="cards">'+''.join(f'<button data-m="{i}" class="pcard"><img src="{pic(n.lower())}" alt="" draggable="false"><b>{n}</b><span class="aim"></span></button>' for i, n in enumerate(('Canyon', 'Town', 'Race')))+'</div><button id="daily" data-m="3"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" d="M4 6h16v14H4zM4 10.5h16M8 3v5M16 3v5M9 15.5l2.2 2 4-4"/></svg><b>Today\u2019s track</b><small id="dwhere"></small><span class="aim"></span></button><div class="pair"><button id="go" disabled>Loading</button><button id="friends" hidden><span>Race friends</span><small>Up to four, by link</small></button></div>')
+r('<div class="foot"><span id="hbest"></span>', '<div class="foot"><span id="hbest" hidden></span><button id="goals"></button>')
+r('<p id="extra"></p>', '<p id="extra"></p><span id="cbar"><i></i></span><p id="cnext"></p>'); r('<b id="score"></b>', '<span class="res"><b id="score"></b><span id="cmedal"></span></span>')
+r('<p class="go" id="again1">Tap to ride again</p>', '<ul id="cgoals" class="goals"></ul><p id="cwon" hidden></p><span class="acts"><button id="cmenu">Menu</button><p class="go" id="again1">Ride again</p></span>'); r("T('Press Space to ride again', 'Tap to ride again')", "'Ride again'")
+r('<div id="panel" hidden>', '<div id="panel" hidden><h2 id="ph"></h2>'); r("$('done').textContent = home ? 'Done' : 'Resume';", "$('done').textContent = home ? 'Done' : 'Resume'; $('ph').textContent = home ? 'Options' : 'Paused';")
+r("e.preventDefault(); start(); } return; }", "if (document.activeElement && document.activeElement.matches('#home button:focus-visible')) return; e.preventDefault(); ride1(); } else if (/^Arrow(Left|Right)$/.test(e.code)) pickMode((pick+(e.code === 'ArrowLeft' ? 3 : 1))%4); return; }")
 if not portal: t = t.replace("'sn-cg-best'", "'sn-best'").replace("'sn-cg-set'", "'sn-set'")          # the live game's own saves
 # 1 Jan 2027: the race page became the game. Keep the better of the two bests, and spare people who have already ridden the lessons
 if not portal: r("let S = { ...DEF };", "try { const get = k => JSON.parse(localStorage.getItem(k) || '{}'), a = get('sn-best'), b = get('sn-race-best'), m = (x, y) => Math.max(x||0, y||0); if (a.runs || b.runs) { localStorage.setItem('sn-best', JSON.stringify({ ...b, ...a, best:m(a.best,b.best), bestT:m(a.bestT,b.bestT), runs:m(a.runs,0)+m(b.runs,0), school:1 })); localStorage.removeItem('sn-race-best'); } } catch (e) {}\nlet S = { ...DEF };")
 # ---- hooks into the ride. Every one does nothing unless a race is on
-r("size(); show(); words(); if (stats.school) goHome(); else firstRide();", (HERE/'race.js').read_text()+(HERE/'goals.js').read_text()+("\nsize(); show(); words(); if (stats.school) goHome(); else firstRide();" if portal else "\nsize(); show(); words(); goHome(); $('friends').hidden = !CANNET; if (CANNET && okCode(INVITED)) toLobby(true);"))
+r("size(); show(); words(); if (stats.school) goHome(); else firstRide();", (HERE/'race.js').read_text()+(HERE/'goals.js').read_text()+(HERE/'menu.js').read_text()+("\nsize(); show(); words(); if (stats.school) goHome(); else firstRide();" if portal else "\nsize(); show(); words(); goHome(); $('friends').hidden = !CANNET; if (CANNET && okCode(INVITED)) toLobby(true);"))
 r("function start() {\n  if (!home) return; ", "function start(town) {\n  if (!home || !$('lobby').hidden || !$('garage').hidden) return; if (!stats.school && town !== 1) { audio(); firstRide(); return; } DAILY = town === 2 ? dayNo() : 0; if (DAILY) bump('daily',1); TOWN = DAILY ? DAILY%2 : town === 1 ? 1 : 0; BK = TOWN ? 'bestT' : 'best'; ")
 r("LK = setLook(planet)", "LK = setLook(TOWN ? 101+(planet-1)%2 : RC.look || planet)")
 # the town has its own light: a clear midday by the sea, or the last hour of sun
@@ -52,7 +58,7 @@ r("$('ride').hidden = $('quit').hidden = home;", "$('ride').hidden = home || RC.
 for f in ('puff(x, y, z, n, pow) {', 'burst(f, dur, vol, type, at) {', 'thud(vol, f0) {', 'say(t, d) {'): r('function '+f, 'function '+f+' if (RC.sim) return;')
 if not site and not portal: r("function raceStep(d) {", "function raceStep(d) { if (window.hands) hands();"); r("window.PD = {", "window.PD = { ev:x => eval(x), ")          # the tests reach inside; the published page has no such door
 r("window.PD = {", "window.PD = { NET, RC, RIG, goRace, call, ready, toMenu, standing, rideBot, restart, clock, gasOn:v => gasOn = v, ")
-r("const h = innerHeight, top = wideView ? h*.22 : $('by').getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : $('low').getBoundingClientRect().top-10;", "const lobE = !$('lobby').hidden ? $('lobby') : !$('garage').hidden ? $('garage') : null, lob = !!lobE, h = innerHeight, top = wideView ? h*.22 : lob ? 56 : $('by').getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : lob ? lobE.firstChild.getBoundingClientRect().top-14 : $('low').getBoundingClientRect().top-10;")
+r("const h = innerHeight, top = wideView ? h*.22 : $('by').getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : $('low').getBoundingClientRect().top-10;", "const lobE = !$('lobby').hidden ? $('lobby') : !$('garage').hidden ? $('garage') : null, lob = !!lobE, h = innerHeight, top = wideView ? h*.22 : lob ? 56 : ($('by').offsetHeight ? $('by') : $('by').previousSibling).getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : lob ? lobE.firstChild.getBoundingClientRect().top-14 : $('low').getBoundingClientRect().top-10;")
 r("const l = clamp(2.5*h/(.849*Math.max(60, bot-top)), 6, 15)", "const l = clamp(Math.max(2.5*h/(.849*Math.max(60, bot-top)), lob ? 5.4/(.849*Math.min(cam.aspect,1)) : 0), 6, 15)")
 r("sx = wideView ? 1.9 : 0;", "sx = wideView ? lob ? 3 : 1.9 : 0;")
 r("if (home) { if ((e.code === 'Space'", "if (!$('lobby').hidden || !$('board').hidden || !$('garage').hidden) return; if (home) { if ((e.code === 'Space'")          # keys belong to the buttons there
@@ -86,7 +92,7 @@ r("hemi.intensity = mix(1.05, .62, V.cave);", "hemi.intensity = mix(1.05, TOWN ?
 r("U.uOut.value = (1-V.cave)*", "U.uOut.value = (1-V.cave)*(1-(V.tl||0))*")
 r("  const ty = R.y + V.bk + high -", "  const ty = R.y + V.bk + mix(high, Math.min(high,2.9), V.tn) -")
 r("$('ride').onclick = () => { leave();", "$('ride').onclick = () => { if (RC.solo) { $('ride').blur(); return again(); } leave();")
-r("$('go').textContent = 'Ride';", "{ const g = $('go'), t = $('goT'); g.innerHTML = 'Canyon<small>Endless ride</small>'; t.innerHTML = 'Town<small>Endless ride</small>'; t.hidden = false; t.onclick = () => { t.blur(); start(1); }; }"); r("$('go').onclick = start;", "$('go').onclick = () => start(0);"); t = tracks.after(t)
+r("$('go').textContent = 'Ride';", "pickMode(pick); /* ready */"); r("$('go').onclick = start;", "$('go').onclick = ride1;"); t = tracks.after(t)
 # ---- goals, gear and today's track (goals.js). "Town" and "Canyon" keep their bests; today's track keeps its own for the day
 r("let TOWN = 0, LV = 0, BK = 'best';", "let TOWN = 0, LV = 0, BK = 'best', DAILY = 0;")
 r("LV = stats[BK] >= 300 || stats.best >= 300 ? 1 : 0;", "LV = stats[BK] >= 300 || stats.best >= 300 ? 1 : 0; RN = { j:0, b:0, u:0 }; if (DAILY) { LV = 0; seed = dailySeed(DAILY); } if (!SCHOOL) dayIn(); wear();")
@@ -104,4 +110,4 @@ r("body*vA*mix(", "body*vA*uPuff*mix(")
 if portal:
     assert 'khalifa' not in t.lower() and 'workers.dev' not in t, 'an address is still in the page'; left = set(re.findall(r'https?://[^\s"\'<>)]+|wss?://[^\s"\'<>)]+', t.replace((HERE.parent/'crazygames'/'three.min.js').read_text(), ''))); assert left == {'https://sdk.crazygames.com/crazygames-sdk-v3.js'}, left
     OUT.mkdir(parents=True, exist_ok=True); (OUT/'index.html').write_text(t); print(OUT/'index.html', len(t)//1024, 'KB')
-else: sys.path.insert(0, str(HERE.parent)); import version; version.write(t, OUT, "t.onclick = () => { t.blur(); start(1); }; }")
+else: sys.path.insert(0, str(HERE.parent)); import version; version.write(t, OUT, "pickMode(pick); /* ready */")

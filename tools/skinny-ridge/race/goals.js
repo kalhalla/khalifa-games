@@ -16,7 +16,11 @@ const GEAR = {
   kit: [{ n:'Blue jersey', c:'#1f52d8' },{ n:'Yellow jersey', c:'#ffc400', lv:1 },{ n:'Pink jersey', c:'#ff2f94', lv:4 },{ n:'Black jersey', c:'#3a3d46', lv:7 },{ n:'White jersey', c:'#f2f5fa', day:7 },{ n:'Gold jersey', c:'#e0a11c', lv:10 }],
   scarf: [{ n:'Striped scarf', p:'stripe' },{ n:'Checked scarf', p:'check', lv:2 },{ n:'Sunrise scarf', p:'sun', day:2 },{ n:'Tartan scarf', p:'tartan', lv:5 },{ n:'Lightning scarf', p:'bolt', lv:8 }],
   bike: [{ n:'Orange bike', c:'#f2542d' },{ n:'Blue bike', c:'#1477ff', lv:3 },{ n:'Chrome bike', c:'#9db0c6', day:4 },{ n:'Lime bike', c:'#9be01e', lv:6 },{ n:'White bike', c:'#ffffff', lv:9 },{ n:'Gold bike', c:'#ffb81c', day:14 }] };
-const MEDAL = [0,300,900,2000], METAL = ['','bronze','silver','gold'], dayNo = () => Math.floor(Date.now()/864e5), dailySeed = d => 1+(Math.imul(d*3+7, 2654435761)>>>0)%99998;
+const MEDAL = [0,300,900,2000], METAL = ['','bronze','silver','gold'], Metal = m => METAL[m][0].toUpperCase()+METAL[m].slice(1), medalOf = d => d >= 2000 ? 3 : d >= 900 ? 2 : d >= 300 ? 1 : 0, INKS = [0,['#ffdeae','#df924f','#883c19'],['#fff','#b9c6d2','#70808f'],['#fff7ad','#ffbd00','#da7800']];
+// a medal, or the empty ring where one will go. The colours are defined once, in #inks
+const disc = m => m ? `<svg class="disc" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="url(#mk${m})" stroke="#fff1de" stroke-width="1.6"/><path d="M12 5.2l2 4.3 4.7.6-3.5 3.2.9 4.7-4.1-2.3-4.1 2.3.9-4.7-3.5-3.2 4.7-.6z" fill="#3a1a0d" fill-opacity=".78"/></svg>` : '<svg class="disc" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="#fff1de" stroke-opacity=".65" stroke-width="2.4" stroke-dasharray="4.5 3"/></svg>';
+document.body.insertAdjacentHTML('beforeend', '<svg id="inks" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'+[1,2,3].map(m => `<linearGradient id="mk${m}" x1="0" y1="0" x2="1" y2="1">${INKS[m].map((c,i) => `<stop offset="${[0,.55,1][i]}" stop-color="${c}"/>`).join('')}</linearGradient>`).join('')+'</defs></svg>');
+const dayNo = () => Math.floor(Date.now()/864e5), dailySeed = d => 1+(Math.imul(d*3+7, 2654435761)>>>0)%99998;
 stats.g = stats.g || { lv:0, m:{} }; stats.wear = stats.wear || { kit:0, scarf:0, bike:0 }; stats.days = stats.days || 0;
 const level = () => GOALS[stats.g.lv], got = g => Math.min(g[1], Math.floor(stats.g.m[g[0]]||0)), met = g => got(g) >= g[1], open1 = q => !q.lv && !q.day || q.lv && stats.g.lv >= q.lv || q.day && stats.days >= q.day;
 const unlockOf = (k, v) => { for (const t in GEAR) { const i = GEAR[t].findIndex(q => q[k] === v); if (i > 0) return { t, i, n:GEAR[t][i].n }; } };
@@ -38,7 +42,7 @@ function goalTick(dt) {                            // once a picture
 function landed(big, q, flips) {                   // from touch(), every landing that stays up
   if (!counting()) return; if (R.pop > 0 && R.airT > .45) { RN.j++; bump('all_j',1); bump('run_j',RN.j,1); } if (big && q === 1) { bump('clean',1); if (flips) bump('flip',flips); }
 }
-const raced = p => { bump('race',1); if (p < 3) bump('top2',1); if (p === 1) bump('win',1); };
+const raced = p => { stats.rp = Math.min(stats.rp||9, p); keep(); bump('race',1); if (p < 3) bump('top2',1); if (p === 1) bump('win',1); };
 function dayIn() { const d = dayNo(); if (stats.dd === d) return; stats.dd = d; stats.days++; note('day', stats.days); const u = unlockOf('day', stats.days); if (u) { give(u); toast('Day '+stats.days+': '+u.n); } }
 function give(u) { if (!(stats.chose||{})[u.t]) stats.wear[u.t] = u.i; (stats.fresh = stats.fresh||[]).push(u.t+u.i); }
 function claim() {                                 // all three done? The next level opens, and its prize goes on for the next ride
@@ -47,11 +51,13 @@ function claim() {                                 // all three done? The next l
 const amount = g => g[1] === 1 || g[0] === 'planet' || g[0] === 'medal' ? '' : got(g)+'/'+g[1];
 const goalRows = L => (L||[]).map(g => `<li class="${met(g) ? 'done' : ''}"><i></i><span>${g[2]}</span>${met(g) ? '' : '<small>'+amount(g)+'</small>'}</li>`).join('');
 const nextDay = () => { for (const d of [2,4,7,14]) if (stats.days < d) return { d, n:unlockOf('day',d).n }; };
-function goalsCard() {                             // on the crash card, under the distance
-  const L = level(), rows = goalRows(L), lv = stats.g.lv+1; won = claim(); $('cgoals').innerHTML = rows; $('cwon').textContent = won || (L ? '' : 'Every goal done'); $('cwon').hidden = !$('cwon').textContent;
-  if (DAILY) { const t = today1(), m = t.medal; if (t.d === DAILY) t.best = Math.max(t.best, run.dist); $('extra').textContent = 'Best today '+t.best+' m. '+(m < 3 ? METAL[m+1][0].toUpperCase()+METAL[m+1].slice(1)+' at '+MEDAL[m+1]+' m.' : 'Gold is yours.'); }
+function goalsCard() {                             // the results screen: how far, which medal, what is next
+  const L = level(), t = DAILY ? today1() : null; if (t && t.d === DAILY) t.best = Math.max(t.best, run.dist); const best = t ? t.best : stats[BK]||0, d = run.dist, m = medalOf(best), fresh = d >= best && S.N === 1, aim = m < 3 ? MEDAL[m+1] : Math.max(best, MEDAL[3]), won1 = !t && m > medalOf(run.wasBest||0) ? m : 0;
+  won = claim(); $('cgoals').innerHTML = goalRows(L); $('cwon').textContent = [won1 ? Metal(won1)+' medal' : '', won || (L ? '' : 'Every goal done')].filter(Boolean).join('. '); $('cwon').hidden = !$('cwon').textContent;
+  $('cmedal').innerHTML = medalOf(d) ? disc(medalOf(d)) : ''; $('extra').textContent = (fresh ? 'New best' : 'Best '+(t ? 'today ' : '')+best+' m')+(run.planet > 1 ? ', planet '+run.planet : '');
+  $('cnext').innerHTML = m < 3 ? disc(m+1)+'<span>'+Metal(m+1)+(d >= aim*.6 && d < aim ? ': '+(aim-d)+' m to go' : ' at '+aim+' m')+'</span>' : disc(3)+'<span>Gold is yours</span>'; $('cbar').firstChild.style.width = clamp(100*d/aim, 2, 100)+'%';
 }
-function boardGoals() { const u = claim(), L = level(); $('bgoal').textContent = u || (L ? 'Level '+(stats.g.lv+1)+': '+L.filter(met).length+' of 3 goals done' : ''); $('bgoal').classList.toggle('won', !!u); }
+function boardGoals() { const u = claim(), L = level(); $('bgoal').textContent = u || (L ? 'Level '+(stats.g.lv+1)+': '+L.filter(met).length+' of 3 goals done' : ''); $('bgoal').classList.toggle('won', !!u); const q = RC.pts && RC.last ? RC.last.o.findIndex(z => z[0] === NET.my) : 9; if (q >= 0 && q < 3 && RC.no < RACES-1) $('bh').innerHTML += disc(3-q); }
 /* ---------- what he wears ---------- */
 const KITOF = [SK.mesh.material], WOOLOF = { stripe:scarf.mesh.material.map }, FRAME = body.children.find(q => q.isMesh && q.geometry && q.geometry.attributes.color); FRAME.geometry = FRAME.geometry.clone(); const FC = FRAME.geometry.attributes.color, F0 = [FC.getX(0),FC.getY(0),FC.getZ(0)], FIX = []; for (let i = 0; i < FC.count; i++) if (Math.abs(FC.getX(i)-F0[0])+Math.abs(FC.getY(i)-F0[1])+Math.abs(FC.getZ(i)-F0[2]) < .004) FIX.push(i);
 function clothFor(p) {                             // the same wool, other patterns
@@ -69,15 +75,3 @@ function wear() {
 }
 const BLUE = SK.mesh.material;
 /* ---------- title screen and garage ---------- */
-const hint = q => q.lv ? 'Finish level '+q.lv+' to unlock the '+q.n.toLowerCase()+'.' : 'Ride on '+q.day+' different days to unlock the '+q.n.toLowerCase()+'.';
-function titleGoals() {
-  const L = level(), t = today1(), m = t.medal, town = dayNo()%2; $('home').classList.toggle('rode', !!stats.school);
-  $('goals').innerHTML = `<span><b>${L ? 'Level '+(stats.g.lv+1) : 'All done'}</b>${L ? L.map(g => `<i class="${met(g) ? 'on' : ''}"></i>`).join('') : ''}</span><span>Goals and garage${(stats.fresh||[]).length ? '<em>New</em>' : ''}</span>`;
-  $('daily').innerHTML = 'Today\u2019s track<small>'+(t.best ? (m < 3 ? t.best+' m. '+METAL[m+1][0].toUpperCase()+METAL[m+1].slice(1)+' at '+MEDAL[m+1] : t.best+' m. Gold') : (town ? 'Town' : 'Canyon')+'. New every day')+'</small>';
-}
-function garage(x) {
-  const L = level(), n = nextDay(); $('gh').textContent = L ? 'Level '+(stats.g.lv+1) : 'Every goal done'; $('grows').innerHTML = goalRows(L); $('gnext').textContent = x || (L ? 'Do all three to unlock the '+unlockOf('lv',stats.g.lv+1).n.toLowerCase()+'.' : n ? 'Day '+n.d+' of riding unlocks the '+n.n.toLowerCase()+'.' : 'You have everything.');
-  for (const t in GEAR) { const box = $('g-'+t); box.textContent = ''; GEAR[t].forEach((q,i) => { const b = document.createElement('button'), ok = open1(q); b.setAttribute('aria-label', q.n+(ok ? '' : ', locked')); b.className = (stats.wear[t] === i ? 'on ' : '')+(ok ? '' : 'lock'); b.style.background = q.c || `url(${clothFor(q.p).image.toDataURL()}) center ${q.p === 'sun' ? 74 : 12}%/48px auto`; if (!ok) b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20"><path fill="#fff1de" d="M6 10V8a6 6 0 0 1 12 0v2h1.5v11h-15V10zm3 0h6V8a3 3 0 0 0-6 0z"/></svg>';
-    b.onclick = () => { if (ok) { stats.wear[t] = i; (stats.chose = stats.chose||{})[t] = 1; keep(); wear(); garage(q.n+'.'); $('g-'+t).children[i].focus({ preventScroll:true }); } else garage(hint(q)); }; box.append(b); }); }
-}
-$('goals').onclick = () => { audio(); screen('garage'); garage(); stats.fresh = []; keep(); }; $('gback').onclick = () => { screen('home'); titleGoals(); $('gback').blur(); }; $('daily').onclick = () => { $('daily').blur(); start(2); };
