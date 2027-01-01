@@ -58,7 +58,7 @@ const RUO=[
  [280,'4th Gds Tank Div','12th Regt','t90','a8'],[290,'4th Gds Tank Div','13th Regt','t90','m80'],[296,'4th Gds Tank Div','423rd MRR','rinf','a8'],[300,'4th Gds Tank Div','BMP Bn','bmp3','a8'],[306,'4th Gds Tank Div','TOS-1A','tos','m80'],[312,'4th Gds Tank Div','2 Bn','rinf','a89'],[318,'4th Gds Tank Div','BMP Coy','bmp3','a89'],[330,'4th Gds Tank Div','3 Bn','rinf','ne'],
  [470,'76th Gds Air Aslt','104th Regt','vdv','n'],[476,'76th Gds Air Aslt','234th Regt','vdv','m80'],[482,'76th Gds Air Aslt','237th Regt','vdv','a8'],[490,'76th Gds Air Aslt','Tank Bn','t90','n'],[496,'76th Gds Air Aslt','BMP Bn','bmp3','m80'],[505,'76th Gds Air Aslt','Reserve','vdv','a89'],[520,'76th Gds Air Aslt','TOS-1A','tos','a8'],
 ];
-export const SKILL={easy:{ru:.92,sup:1.3,rate:.88,name:'Recruit'},normal:{ru:1.5,sup:.9,rate:1.2,name:'Regular'},hard:{ru:1.78,sup:.8,rate:1.32,name:'Veteran'}};
+export const SKILL={easy:{ru:.92,sup:1.3,rate:.88,name:'Recruit'},normal:{ru:1.5,sup:.9,rate:1.2,name:'Regular'},hard:{ru:1.72,sup:.8,rate:1.32,name:'Veteran'}};
 export function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 export class Battle{
  constructor(seed=1,skill='normal'){
@@ -66,7 +66,7 @@ export class Battle{
   this.dmg=new Float32Array(G.NB);this.ablaze=[];this.cd={};for(const k in SUP)this.cd[k]=0;
   this.obj=OBJ.map(o=>{const [x,z]=G.px(...o.p);return {...o,x,z,own:0,cap:0};});
   this.lost={uk:{men:0,veh:0},ru:{men:0,veh:0}};this.tick2=0;this.nextR=24;this.nextM=75;this.nextG=130;this.nextK=215;this.msgT={};this.low=0;
-  for(const [b,c,t,p] of UKO){const u=this.add(0,b,c,t,p);if(u.T.veh){let bs=1e9,o=null;for(let r=0;r<260;r+=20)for(let k=0;k<(r?12:1);k++){const X=u.x+Math.cos(k*.524)*r,Z=u.z+Math.sin(k*.524)*r;let d=0;for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++)d+=G.dens(X+i*12,Z+j*12)+(G.kind(X+i*12,Z+j*12)===3?1:0);const q=d/81*900+r;if(q<bs){bs=q;o=[X,Z];}}[u.x,u.z]=o;u.trail=[[u.x,u.z]];}}
+  for(const [b,c,t,p] of UKO){const u=this.add(0,b,c,t,p);if(u.T.veh){let bs=1e9,o=null;for(let r=0;r<260;r+=20)for(let k=0;k<(r?12:1);k++){const X=u.x+Math.cos(k*.524)*r,Z=u.z+Math.sin(k*.524)*r;let d=0;for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++)d+=G.dens(X+i*12,Z+j*12)+(G.kind(X+i*12,Z+j*12)===3?1:0);const q=d/81*900+r;if(q<bs){bs=q;o=[X,Z];}}[u.x,u.z]=o;u.trail=[[u.x,u.z]];u.post=[u.x,u.z];}}
   for(const u of this.units){u.dug=u.type==='inf'?.7:.3;}
   this.rq=UKR.map(r=>[...r]);this.eq=RUO.map(r=>[...r]);
   this.start0=this.units.reduce((s,u)=>s+this.val(u,1),0)+UKR.reduce((s,r)=>s+T[r[3]].n*(T[r[3]].veh?8:1),0);
@@ -92,6 +92,8 @@ export class Battle{
    [tx,tz]=this.settle(u,tx,tz);
    u.path=G.path(u.x,u.z,tx,tz,u.T.veh);u.dest=[tx,tz];u.post=[tx,tz];u.st='move';u.ord=how;u.dug=0;u.ordT=this.t;u.why='';u.hT=-9;});
  }
+ // still carrying out the player's move order, or (end) just finishing it. Its own ideas wait until 5 seconds after it gets there
+ told(u,end){return !u.side&&!u.why&&(end||u.path.length>0)&&(u.ord==='move'||u.ord==='assault');}
  // the same, but the unit's own idea. how: move, assault, rev (back out, still facing them)
  self(u,x,z,how,why,rest=14){x=Math.max(G.X0+30,Math.min(-G.X0-30,x));z=Math.max(G.Z0+30,Math.min(-G.Z0-30,z));if(G.kind(x,z)===3)return false;u.path=how==='rev'?[[x,z]]:G.path(u.x,u.z,x,z,u.T.veh);u.dest=[x,z];u.st='move';u.ord=how;u.dug=Math.min(u.dug,.2);u.why=why;u.ini=this.t+rest+this.R()*6;u.hT=-9;u.trail=how==='rev'?[[u.x,u.z]]:u.trail;return true;}
  settle(u,x,z){let b=-1e9,o=[x,z];for(let i=0;i<13;i++){const r=i?(i<7?28:56):0,a=i*1.047,X=x+Math.cos(a)*r,Z=z+Math.sin(a)*r;if(G.kind(X,Z)===3)continue;
@@ -169,6 +171,7 @@ export class Battle{
    const q=u.tg;                       // stop and fight when it makes sense, push on when told to assault
    if(q&&q.n>0){const d=Math.hypot(q.x-u.x,q.z-u.z),lim=u.ord==='assault'?90:u.T.veh?u.rngE*.72:u.rngE*.62;if(d<lim)go=false;}
    if(u.ord!=='assault'&&u.sup>.62)go=false;
+   if(u.T.veh&&u.smk>this.t&&this.told(u))go=true;                // the commander sent us: keep driving while the smoke hides us
    // having stopped to fight, finish the thought before getting up again
    if(!go)u.hT=this.t;else if(this.t-u.hT<2.6)go=false;
   }
@@ -178,7 +181,7 @@ export class Battle{
    while(s>0&&u.path.length){const [a,b]=u.path[0],dx=a-u.x,dz=b-u.z,d=Math.hypot(dx,dz);if(d>1&&u.ord!=='rev')u.h=Math.atan2(dx,-dz);
     if(d<=s){u.x=a;u.z=b;s-=d;u.path.shift();}else{u.x+=dx/d*s;u.z+=dz/d*s;s=0;}}
    u.mv=1;const L=u.trail[u.trail.length-1];if(Math.hypot(L[0]-u.x,L[1]-u.z)>7){u.trail.push([u.x,u.z]);if(u.trail.length>46)u.trail.shift();}
-   if(!u.path.length){if(u.st==='move')u.st='hold';if(u.ord==='back'||u.ord==='rev'||u.why)u.ord='hold';u.v=0;if(u.why&&!u.T.veh)u.st='dig';}
+   if(!u.path.length){if(this.told(u,1))u.ordT=this.t;if(u.st==='move')u.st='hold';if(u.ord==='back'||u.ord==='rev'||u.why)u.ord='hold';u.v=0;if(u.why&&!u.T.veh)u.st='dig';}
   }else{u.v=0;if(u.tg&&u.tg.n>0){const a=Math.atan2(u.tg.x-u.x,-(u.tg.z-u.z));let d=a-u.h;d=Math.atan2(Math.sin(d),Math.cos(d));u.h+=d*Math.min(1,dt*1.2);}}
  }
  breakTo(u){const h=this.obj[0];let x,z;if(u.side){const e=G.px(...EDGE[u.ax||'m80']);const d=Math.hypot(e[0]-u.x,e[1]-u.z)||1;x=u.x+(e[0]-u.x)/d*Math.min(d,700);z=u.z+(e[1]-u.z)/d*Math.min(d,700);}
@@ -279,6 +282,7 @@ export class Battle{
    u.hd=0;if(tg){const d=Math.hypot(tg.x-u.x,tg.z-u.z)||1,g=G.ground(u.x,u.z);let r=0;for(const q of [24,42,60])r=Math.max(r,G.ground(u.x+(tg.x-u.x)/d*q,u.z+(tg.z-u.z)/d*q)-g);if(r>.5&&r<4)u.hd=1;}
    if(u.ord!=='assault'&&hurtNow&&worst&&u.n<u.last&&lose>give*1.25&&!(u.ord==='back')){
     if(t>u.smT){u.smk=t+9;u.smT=t+38;this.ev.push({k:'smoke',u});}
+    if(this.told(u)){this.say(u,'is taking hits, pushing on behind smoke',1,'rv'+u.id,40);return;}
     if(told||u.ord==='rev')return;const wx=worst.x,wz=worst.z,d=Math.hypot(u.x-wx,u.z-wz)||1;
     const p=this.find(u.x+(u.x-wx)/d*120,u.z+(u.z-wz)/d*120,0,85,14,(x,z)=>Math.min(3,G.screen(wx,wz,x,z))-Math.hypot(x-u.x,z-u.z)*.004,1);
     if(p&&Math.hypot(p[0]-wx,p[1]-wz)>d&&this.self(u,p[0],p[1],'rev','pulling back behind smoke',16)&&!u.side)this.say(u,'is taking hits and backing off behind smoke',1,'rv'+u.id,40);return;}
