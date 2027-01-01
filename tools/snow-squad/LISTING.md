@@ -32,7 +32,7 @@ Four riders leave the gate together. Pump the rollers, hold the banked turns and
 ## Files
 - `dist/crazygames/index.html`: the whole game. Make it with `python3 tools/snow-squad/portal.py`, check it with `check.js`
 - Covers 1920x1080, 800x1200, 800x800: in `art/`, painted with ChatGPT, recomposed and retitled by `art/art.py`
-- Two silent 15 to 20 second clips, 1920x1080 and 1080x1620: **not made**. They open on the cover, so the cover comes first
+- Two silent clips of about 16 seconds, 1920x1080 and 1080x1620, filmed from the game with `film.py`. They open on the cover. Not committed; make them again with `THREE_JS=three.min.js python3 tools/snow-squad/film.py land out.mp4` (or `port`)
 
 ## Before pressing submit
 1. Five people who have never seen it play it.

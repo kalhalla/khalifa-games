@@ -53,3 +53,5 @@ L1=bg.copy(); put(L1,'yellow',1765,806,1.12); put(L1,'blue',1672,556,1.22,4); pu
 T=900; P=taller(T); Q=P.copy(); put(P,'yellow',1172,T+915,.95); put(P,'blue',1190,T+600,1.02,6); put(P,'green',1140,T+205,.9)
 top=T+1080-1935; save(P[top:,14:1304],'cover-portrait',(800,1200),('snow-squad-title',34,44,732))
 put(Q,'yellow',1180,T+860,.85); put(Q,'blue',1190,T+600,1.02,6); put(Q,'green',1140,T+205,.9); y0=T-292; save(Q[y0:y0+1290,14:1304],'cover-square',(800,800),('snow-squad-title-one-line',14,14,772))
+
+save(P[top:,14:1304],'cover-clip',(1080,1620),('snow-squad-title',46,59,988))      # the portrait clip opens on this
