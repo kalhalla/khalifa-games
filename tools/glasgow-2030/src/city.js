@@ -6,12 +6,14 @@ import {Kit} from './kit.js';
 export const U={dmg:{value:null},scorch:{value:null},noise:{value:null},mA:{value:null},mB:{value:null},time:{value:0},shadeK:{value:1}};
 const DW=128,DH=Math.ceil(G.NB/128);
 const dmgData=new Uint8Array(DW*DH);export const dmgTex=new THREE.DataTexture(dmgData,DW,DH,THREE.RedFormat,THREE.UnsignedByteType);dmgTex.needsUpdate=true;U.dmg.value=dmgTex;
-export function setDamage(a){for(let i=0;i<a.length;i++)dmgData[i]=a[i]*255;dmgTex.needsUpdate=true;}
+const shown=new Float32Array(DW*DH);
+// what is drawn lags what has happened, so a building sags and goes down instead of blinking into a ruin
+export function setDamage(a,dt=9){let on=false;for(let i=0;i<a.length;i++){const s=shown[i],q=a[i];if(s===q)continue;const r=s>.43?.17:.9;shown[i]=q<s?q:Math.min(q,s+r*dt);dmgData[i]=shown[i]*255;if(shown[i]!==q)on=true;}dmgTex.needsUpdate=true;return on;}
 const SW=1024,SH=Math.round(1024*G.H/G.W),sc=new Uint8Array(SW*SH);export const scTex=new THREE.DataTexture(sc,SW,SH,THREE.RedFormat,THREE.UnsignedByteType);scTex.minFilter=scTex.magFilter=THREE.LinearFilter;scTex.needsUpdate=true;U.scorch.value=scTex;
 let scDirty=false,scT=0;
 export function scorch(x,z,r,k=1){const s=SW/G.W,cx=(x-G.X0)*s,cy=(z-G.Z0)*s,R=Math.max(1.3,r*s);for(let j=Math.max(0,cy-R|0);j<=Math.min(SH-1,cy+R+1);j++)for(let i=Math.max(0,cx-R|0);i<=Math.min(SW-1,cx+R+1);i++){const d=Math.hypot(i+.5-cx,j+.5-cy)/R;if(d<1){const q=j*SW+i;sc[q]=Math.min(255,sc[q]+(1-d)*(150+((i*7919^j*104729)&63))*k);}}scDirty=true;}
 export function cityTick(now){if(scDirty&&now>scT){scT=now+.4;scDirty=false;scTex.needsUpdate=true;}}
-export function clearCity(){sc.fill(0);scTex.needsUpdate=true;dmgData.fill(0);dmgTex.needsUpdate=true;}
+export function clearCity(){sc.fill(0);scTex.needsUpdate=true;shown.fill(0);dmgData.fill(0);dmgTex.needsUpdate=true;}
 function noiseTex(){const n=256,c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),d=x.createImageData(n,n);
  const f=(s,k)=>{const g=new Float32Array(s*s);for(let i=0;i<g.length;i++)g[i]=Math.random();return(u,v)=>{u=u/n*s;v=v/n*s;const i=u|0,j=v|0,a=u-i,b=v-j,p=a*a*(3-2*a),q=b*b*(3-2*b),h=(i,j)=>g[(j%s)*s+i%s];return((h(i,j)*(1-p)+h(i+1,j)*p)*(1-q)+(h(i,j+1)*(1-p)+h(i+1,j+1)*p)*q)*k;};};
  const o=[f(8,.4),f(16,.27),f(32,.17),f(64,.1),f(128,.06)],w=[f(64,.5),f(128,.5)];
@@ -106,6 +108,13 @@ const VPOS=`
  bid=aB.z;vec3 transformed=position;vU=aU;vB=vec3(aB.xy,1.);
 #endif
  vD=texelFetch(dm,ivec2(int(mod(bid+.5,128.)),int((bid+.5)/128.)),0).r;
+ if(vD>.44&&aU.x>.5&&(aU.x<1.5||aU.x>2.5)){float fall=smoothstep(.44,.70,vD);
+#ifdef USE_INSTANCING
+  transformed.y-=fall*(iA.y*.78+iA.w*.8);transformed.y+=fall*sin(position.x*9.+bid)*1.3;
+#else
+  transformed.y-=fall*(aU.x>3.5?11.:aU.w*.80);transformed.y+=fall*sin(position.x*.7+position.z*.9+bid)*1.1;
+#endif
+ }
 `;
 const FHEAD=`uniform sampler2D nz;uniform float nr,tm;varying vec4 vU;varying vec3 vB;varying float vD;
 float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
@@ -113,8 +122,9 @@ float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 const FCOL=`
  float st=floor(vB.x+.5),sd=vB.y/255.,u=vU.x,y=vU.y,h=vU.w;vec3 c;float tag=floor(vU.z+.5);
  float n0=texture2D(nz,vec2(u*.03+sd*7.,y*.03+sd*3.)).r,n1=texture2D(nz,vec2(u*.21+sd,y*.21)).g;
- if(vD>.44&&tag<2.5){float top=h*(1.02-vD*.70)+(texture2D(nz,vec2(u*.022+sd*5.,sd)).r-.5)*h*1.0+(texture2D(nz,vec2(u*.16,sd*3.)).g-.5)*1.3;if(st==3.)top=h*(1.35-vD*.75)+(n0-.5)*h*.4;if(tag>.5&&tag<1.5?(st!=3.||n0<.55):y>max(top,1.2))discard;}
- if(tag>2.5&&vD>.6)discard;
+ float cq=smoothstep(.44,.70,vD);
+ if(vD>.44&&tag<2.5){float top=h*mix(1.25,1.02-vD*.70,cq)+((texture2D(nz,vec2(u*.022+sd*5.,sd)).r-.5)*h*1.0+(texture2D(nz,vec2(u*.16,sd*3.)).g-.5)*1.3)*cq;if(st==3.)top=h*(1.35-vD*.75)+(n0-.5)*h*.4;if(tag>.5&&tag<1.5?(st!=3.?n0*.7+n1*.3<cq*.66:n0<.55):y>max(top,1.2))discard;}
+ if(tag>2.5&&vD>.62)discard;
  if(tag<.5||tag>1.5){
   vec3 b;vec4 w;                     // w: storey, bay, window width, window height
   if(st==0.){b=sd<.52?vec3(.43,.225,.17):vec3(.60,.49,.355);w=vec4(3.35,2.7,.44,.56);}
@@ -140,11 +150,15 @@ const FCOL=`
     float jn=(st==4.||st==8.||st==3.)?max(smoothstep(.018,.008,abs(fract(u/3.2)-.5)),smoothstep(.022,.01,abs(fract(y/w.x)-.5))):0.;c*=1.-.35*jn*cl*(1.-inw);
     float door=step(y,2.7)*step(.12,y)*step(abs(fract(u/(w.y*4.))-.375),.055)*step(st,1.5);c=mix(c,sd<.3?vec3(.10,.16,.13):sd<.6?vec3(.20,.06,.05):vec3(.07,.08,.10),door*cl);}
    float ck=abs(texture2D(nz,vec2(u*.045+sd,y*.045+sd*2.)).r-.5);c*=1.-.6*smoothstep(.016,.004,ck)*smoothstep(.15,.4,vD)*nr;
-   if(vD>.30){float fl=step(.62,r)*inw*(.6+.4*sin(tm*9.+r*40.));c=mix(c,vec3(1.9,.72,.16),fl*smoothstep(.9,.45,vD)*.9);}
+   // soot licks up the wall above each burnt window
+   if(vD>.13){float so2=smoothstep(.0,.5,f.y+.12)*smoothstep(.5,.1,abs(f.x))*step(.40,r);c*=1.-.78*so2*smoothstep(.13,.34,vD)*(1.-far*.5);}
+   if(vD>.17){float fl=step(.62,r)*inw*(.6+.4*sin(tm*9.+r*40.));c=mix(c,vec3(1.9,.72,.16),fl*smoothstep(.9,.45,vD)*.9);}
    float sill=smoothstep(w.z*.5+.04,w.z*.5,abs(f.x))*smoothstep(.05,.0,abs(f.y+w.w*.5+.05))*(1.-far);c=mix(c,vec3(.80,.84,.90),sill*.8);
    if(st==0.||st==7.){c*=1.-.22*smoothstep(.93,.99,fract(y/w.x))*(1.-far);c*=mix(1.,.72+.4*step(.18,fract(u/8.1)),.35);}
   }
   c=mix(c,vec3(.78,.82,.88),smoothstep(1.0,.0,y)*.55);           // drift against the wall
+  // shell holes: a ragged dark gap with torn, paler edges
+  if(vD>.10&&tag<.5){float hn=texture2D(nz,vec2(u*.033+sd*11.,y*.040+sd*5.)).r+(n1-.5)*.16,lim=.86-min(vD,.45)*.62;c=mix(c,b*1.25,smoothstep(lim-.055,lim-.02,hn)*.8);c=mix(c,vec3(.022,.02,.022)+vec3(.9,.26,.04)*step(.17,vD)*smoothstep(lim+.05,lim+.16,hn)*(.35+.25*sin(tm*7.+u)),smoothstep(lim-.012,lim+.006,hn));}
  }else if(tag<1.5){
   vec3 sl=st==2.?vec3(.30,.33,.36):vec3(.17,.18,.205);
   float e0=n0*.72+n1*.28+(st==2.||vU.y<0.?.1:.0),cv=mix(smoothstep(.30,.46,e0),smoothstep(.385,.405,e0),nr);
@@ -152,7 +166,7 @@ const FCOL=`
   float lip=nr*smoothstep(.40,.405,e0)*smoothstep(.46,.41,e0);c=mix(sl,vec3(.88,.905,.945)*(1.-.10*lip+nr*(n1-.5)*.16),cv*.96);
  }else if(tag>3.5){c=vec3(.46,.45,.43)*(.75+.4*n1);}else c=vec3(.36,.25,.2)*(.7+.5*n1);
  float so=smoothstep(.02,.5,vD);c*=1.-so*.45*smoothstep(.25,.7,n0+.2);if(vD>.44)c*=mix(.38,.75,n1);
- if(!gl_FrontFacing)c*=.45;
+ if(!gl_FrontFacing){c*=.42;if(vD>.44&&tag<1.5){float fl2=smoothstep(.10,.03,abs(fract(y/3.1)-.05));c=mix(c*(.7+.6*hs(vec2(floor(u/4.1),floor(y/3.1))+sd)),vec3(.05,.045,.04),fl2);}}
  diffuseColor.rgb=c;`;
 function bMat(){const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});m.onBeforeCompile=s=>{Object.assign(s.uniforms,{dm:U.dmg,nz:U.noise,nr:nearU,tm:U.time});
   s.vertexShader=VHEAD+s.vertexShader.replace('#include <beginnormal_vertex>',VNORM).replace('#include <begin_vertex>',VPOS);

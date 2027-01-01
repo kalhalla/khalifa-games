@@ -27,22 +27,27 @@ function trenchTex(){return cv(512,256,x=>{const R=rnd(21);
  for(let i=0;i<150;i++){x.fillStyle=`rgba(214,222,234,${.35+R()*.5})`;x.beginPath();x.ellipse(R()*512,R()<.5?30+R()*50:176+R()*50,2+R()*7,1+R()*3,0,0,7);x.fill();}});}
 function wireTex(){return cv(256,64,x=>{x.lineWidth=2.6;for(let k=0;k<2;k++){x.strokeStyle=k?'#54504d':'#34302f';x.beginPath();for(let i=0;i<=420;i++){const t=i/420,a=t*6.283*14+k;x.lineTo(t*256+Math.cos(a)*15,34+Math.sin(a)*25);}x.stroke();}x.strokeStyle='#2c2724';x.lineWidth=3;for(const p of [32,160]){x.beginPath();x.moveTo(p,2);x.lineTo(p,64);x.stroke();}});}
 export class Field{
- constructor(scene,bad){this.scene=scene;this.bad=bad;this.cr=new Ring(scene,craterTex(),900,1);this.tk=new Ring(scene,trackTex(),4200,2);this.ft=new Ring(scene,footTex(),1800,2);this.ash=new Ring(scene,ashTex(),260,1);
+ constructor(scene,bad){this.scene=scene;this.bad=bad;this.cr=new Ring(scene,craterTex(),900,1);this.tk=new Ring(scene,trackTex(),4200,2);this.ft=new Ring(scene,footTex(),1800,2);this.st=new Ring(scene,cv(64,64,x=>{const R=rnd(8);for(let i=0;i<70;i++){const a=R()*6.28,r=R()*R()*29;x.fillStyle=`rgba(${78+R()*30|0},10,10,${.35+R()*.4})`;x.beginPath();x.arc(32+Math.cos(a)*r,32+Math.sin(a)*r,1+R()*4*(1-r/34),0,7);x.fill();}}),300,2);this.ash=new Ring(scene,ashTex(),260,1);
   {const k=new Kit();k.box(0,.5,0,1,1,1,[1,1,1]);this.rb=new THREE.InstancedMesh(k.geo(),solidMat(),5200);this.rb.count=0;this.ri=0;this.rb.frustumCulled=false;this.rb.castShadow=this.rb.receiveShadow=true;this.rb.setColorAt(0,new THREE.Color(1,1,1));scene.add(this.rb);}
   const t=trenchTex();t.wrapS=THREE.RepeatWrapping;this.tm=new THREE.MeshLambertMaterial({map:t,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-10});const w=wireTex();w.wrapS=THREE.RepeatWrapping;this.wm=new THREE.MeshLambertMaterial({map:w,alphaTest:.06,transparent:true,side:THREE.DoubleSide});this.tr=[];this.fixed(scene);}
  // what is left inside a building once the roof has gone
  rubble(b){const w=b.w||34,d=b.d||34,c=Math.cos(b.a||0),s=Math.sin(b.a||0),n=Math.min(90,14+w*d*.16|0),C=new THREE.Color(),q=new THREE.Quaternion(),e=new THREE.Euler(),pal=[[.36,.20,.15],[.50,.41,.30],[.20,.19,.19],[.13,.12,.12],[.42,.40,.38],[.25,.18,.13]];
+  // stumps of inner walls and charred roof beams leaning in the heap
+  const put=(x,y,z,ex,ey,ez,sx,sy,sz,p)=>{M4.compose(X.set(x,y,z),q.setFromEuler(e.set(ex,ey,ez)),S.set(sx,sy,sz));const k=this.ri++%5200;this.rb.setMatrixAt(k,M4);this.rb.setColorAt(k,C.setRGB(p[0],p[1],p[2]));this.rb.count=Math.max(this.rb.count,k+1);};
+  const pap=[[.46,.42,.33],[.33,.40,.40],[.48,.35,.30],[.40,.40,.37]];if(b.w&&b.h>4){const m=Math.max(1,Math.round(w/9));for(let i=0;i<m;i++){const u=((i+.5)/m-.5)*w+(Math.random()-.5)*2,hh=b.h*(.16+Math.random()*.34),v=(Math.random()-.5)*d*.3;put(b.x+c*u-s*v,G.ground(b.x+c*u,b.z+s*u)-.3,b.z+s*u+c*v,0,-(b.a||0),(Math.random()-.5)*.12,.3,hh,d*(.35+Math.random()*.4),pap[Math.random()*4|0]);}}
+  for(let i=0;i<Math.min(16,5+w*.4|0);i++){const u=(Math.random()-.5)*w*.9,v=(Math.random()-.5)*d*.7,x=b.x+c*u-s*v,z=b.z+s*u+c*v;if(!b.w&&!this.bad(x,z,0))continue;put(x,G.ground(x,z)+.2,z,(Math.random()-.5)*1.5,Math.random()*6.283,(Math.random()-.5)*1.5,.24,3+Math.random()*4,.28,[.05,.042,.038]);}
   this.ash.add(b.x,b.z,b.a||0,w*1.35,d*1.5,.09);
   for(let i=0;i<n;i++){const u=(Math.random()-.5)*w*1.04,v=(Math.random()-.5)*d*1.15,x=b.x+c*u-s*v,z=b.z+s*u+c*v;if(!b.w&&!this.bad(x,z,0))continue;const mid=1-Math.max(Math.abs(u)/w,Math.abs(v)/d)*1.7,l=Math.random()<.16?3+Math.random()*3:.6+Math.random()*1.7,h=l>3?.28:.4+Math.random()*.9;
    M4.compose(X.set(x,G.ground(x,z)-.3+Math.max(0,mid)*Math.random()*2.2,z),q.setFromEuler(e.set((Math.random()-.5)*.9,Math.random()*6,(Math.random()-.5)*.9)),S.set(l,h,l>3?.32:.5+Math.random()*1.5));const k=this.ri++%5200;this.rb.setMatrixAt(k,M4);const p=pal[Math.random()*pal.length|0],g=.7+Math.random()*.5;this.rb.setColorAt(k,C.setRGB(p[0]*g,p[1]*g,p[2]*g));this.rb.count=Math.max(this.rb.count,k+1);}
   this.rb.instanceMatrix.needsUpdate=true;this.rb.instanceColor.needsUpdate=true;}
- reset(b){this.ash.clear();this.rb.count=0;this.ri=0;this.cr.clear();this.tk.clear();this.ft.clear();for(const t of this.tr)for(const m of t.m){this.scene.remove(m);m.geometry.dispose();}this.tr=[];
+ reset(b){this.ash.clear();this.st.clear();this.rb.count=0;this.ri=0;this.cr.clear();this.tk.clear();this.ft.clear();for(const t of this.tr)for(const m of t.m){this.scene.remove(m);m.geometry.dispose();}this.tr=[];
   for(const u of b.units)if(!u.side&&(u.type==='inf'||u.type==='at'))this.dig(u,b);
   const R=rnd(5);for(const u of b.units)if(!u.side&&!u.T.rear)for(let i=0;i<26;i++){const a=R()*6.283,r=50+R()*260,x=u.x+Math.cos(a)*r,z=u.z+Math.sin(a)*r;if(!this.bad(x,z,4)&&G.kind(x,z)!==1)this.crater(x,z,3.5+R()*R()*8);}this.flush();}
  crater(x,z,s){if(G.kind(x,z)===3||this.bad(x,z,0))return;this.cr.add(x,z,Math.random()*6.28,(s*=.62+Math.random()*.6)*2.7,s*2.5,.07);}
+ stain(x,z){this.st.add(x,z,Math.random()*6.28,2.4+Math.random()*1.6,2+Math.random()*1.6,.06);}
  track(x,z,a,w,l){this.tk.add(x,z,a,w,l,.05);}
  foot(x,z,a){this.ft.add(x,z,a,2.6,3.2,.05);}
- flush(){this.cr.flush();this.tk.flush();this.ft.flush();this.ash.flush();}
+ flush(){this.cr.flush();this.tk.flush();this.ft.flush();this.ash.flush();this.st.flush();}
  // a fire trench with traverses, a communication trench back, wire in front; broken where streets and buildings are
  dig(u,b){for(const t of this.tr)if(t.u===u.id&&Math.hypot(t.x-u.x,t.z-u.z)<120)return t;for(const t of this.tr)if(Math.hypot(t.x-u.x,t.z-u.z)<70)return t.side===u.side?t:null;if(this.tr.length>46)return null;
   let e=null,bd=1400;for(const q of b.units)if(q.side!==u.side&&q.n>0){const d=Math.hypot(q.x-u.x,q.z-u.z);if(d<bd){bd=d;e=q;}}

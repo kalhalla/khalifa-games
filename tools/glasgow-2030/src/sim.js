@@ -63,7 +63,7 @@ export function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15
 export class Battle{
  constructor(seed=1,skill='normal'){
   this.R=rng(seed);this.k=SKILL[skill];this.t=0;this.units=[];this.ev=[];this.shots=[];this.helis=[];this.eyes=[];this.uid=1;this.over=null;
-  this.dmg=new Float32Array(G.NB);this.cd={};for(const k in SUP)this.cd[k]=0;
+  this.dmg=new Float32Array(G.NB);this.ablaze=[];this.cd={};for(const k in SUP)this.cd[k]=0;
   this.obj=OBJ.map(o=>{const [x,z]=G.px(...o.p);return {...o,x,z,own:0,cap:0};});
   this.lost={uk:{men:0,veh:0},ru:{men:0,veh:0}};this.tick2=0;this.nextR=24;this.nextM=75;this.nextG=130;this.nextK=215;this.msgT={};this.low=0;
   for(const [b,c,t,p] of UKO){const u=this.add(0,b,c,t,p);if(u.T.veh){let bs=1e9,o=null;for(let r=0;r<260;r+=20)for(let k=0;k<(r?12:1);k++){const X=u.x+Math.cos(k*.524)*r,Z=u.z+Math.sin(k*.524)*r;let d=0;for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++)d+=G.dens(X+i*12,Z+j*12)+(G.kind(X+i*12,Z+j*12)===3?1:0);const q=d/81*900+r;if(q<bs){bs=q;o=[X,Z];}}[u.x,u.z]=o;u.trail=[[u.x,u.z]];}}
@@ -116,12 +116,15 @@ export class Battle{
   for(let i=0;i<n;i++){const u=c.length?c[i%c.length]:null,a=R()*6.283,r=R()*(u?u.T.ur*.7:SUP.fpv.r*.5);
    this.shots.push({kind:'fpv',side,x:(u?u.x:x)+Math.cos(a)*r,z:(u?u.z:z)+Math.sin(a)*r,x0:x+(side?500:-500)+R()*160,z0:z+(side?-420:420)+R()*160,t0:this.t+.4+i*.55,t1:this.t+5+i*.55,tu:u?.id,ox:Math.cos(a)*r,oz:Math.sin(a)*r,dud:R()<.3});}}
  heli(side,x,z){const far=Math.hypot(x-(side?-G.X0+200:G.X0-250),z-(side?z-900:1500))/84+27;for(let i=0;i<2;i++)this.helis.push({id:this.uid++,side,x:side?-G.X0+200:G.X0-250,z:side?z-900+i*90:1500+i*90,y:75,h:0,tx:x+(i?70:-70),tz:z+(i?50:-50),hp:10,till:this.t+far,out:0,fire:0,i,rk:0});}
+ scar(b,v,x,z){const o=this.dmg[b.id];if(o>=1||v<=0)return;const n=Math.min(1,o+v);this.dmg[b.id]=n;this.dirty=1;if(v>.05)this.ev.push({k:'chip',b,v,x,z});
+  if(o<.15&&n>=.15&&n<.45&&this.R()<.6){const a={b,t:this.t+55+this.R()*45};this.ablaze.push(a);this.ev.push({k:'alight',b,t:a.t});}
+  if(o<.45&&n>=.45)this.ev.push({k:'burn',b});}
  blast(x,z,r,ps,ph,side,kind){
   for(const u of this.units){if(u.n<=0)continue;const d=Math.hypot(u.x-x,u.z-z),R=r+u.T.ur;if(d>R)continue;
    const k=(1-d/R)*Math.min(1,1.15*r*r/(r*r+u.T.ur*u.T.ur*.55)),c=this.cover(u);
    if(u.T.veh)this.hurt(u,u.n*u.T.hp*k*ph*(1.25-u.T.arm*.45)*(.6+c*.4)*(1-u.dug*.35),side,1);else this.hurt(u,u.n*k*ps*c*(1-u.dug*.5)*(u.mv>.3?1.25:1),side,1);
    u.sup=Math.min(1,u.sup+k*(kind==='mor'?.13:.26));u.hit=this.t;}
-  G.near(x,z,r*.8,(b,q)=>{const s=b.st===3?.3:b.st===2?.8:1,v=(1-q/(r*.8+.1))*(r/38)*(ph*2.2+.2)*s*(kind==='mor'?.35:1);const o=this.dmg[b.id];if(o>=1)return;this.dmg[b.id]=Math.min(1,o+v);if(o<.45&&o+v>=.45)this.ev.push({k:'burn',b});this.dirty=1;});
+  G.near(x,z,r*.8,(b,q)=>{const s=b.st===3?.3:b.st===2?.8:1,v=(1-q/(r*.8+.1))*(r/38)*(ph*2.2+.2)*s*(kind==='mor'?.35:1);this.scar(b,v,x,z);});
   this.ev.push({k:'boom',x,z,r,kind,side});
  }
  cover(u){if(u.cT!==(this.t|0)||u.cv===undefined){u.cT=this.t|0;u.ub=G.urban(u.x,u.z);u.wd=G.woods(u.x,u.z);u.cv=u.T.veh?1-.28*u.ub-.12*u.wd:1-.66*u.ub-.3*u.wd*(1-u.ub);}return u.cv;}
@@ -138,7 +141,7 @@ export class Battle{
   while(this.rq.length&&this.rq[0][0]<=t){const r=this.rq.shift(),u=this.add(0,r[1],r[2],r[3],r[4],r[5]);this.say(u,'has arrived from the west',1,'r'+u.b,40);}
   while(this.eq.length&&this.eq[0][0]/this.k.rate<=t){const r=this.eq.shift(),e=EDGE[r[4]],q=(this.R()-.5)*120,u=this.add(1,r[1],r[2],r[3],r[4][0]==='n'||r[4]==='m80'?[e[0]+q,e[1]]:[e[0],e[1]+q]);u.ax=r[4];this.out1+=this.val(u,1);this.say(null,{n:'Enemy column on Springburn Road',nw:'Enemy column on Carlisle Street',m80:'Enemy armour coming down the M80',ne:'Enemy crossing at Hogganfield Loch',e:'Enemy moving along the M8',a8:'Enemy column on Edinburgh Road',a89:'Enemy column at Shettleston'}[r[4]],2,'x'+r[4],60);}
   for(const u of this.units)if(u.n>0)this.move(u,dt);
-  this.tick2-=dt;if(this.tick2<=0){this.tick2+=.5;this.fight(.5);this.hold(.5);this.enemy();}
+  this.tick2-=dt;if(this.tick2<=0){this.tick2+=.5;for(const a of this.ablaze){const o=this.dmg[a.b.id];if(o<.45){this.dmg[a.b.id]=o+.0019;this.dirty=1;if(o+.0019>=.45)this.ev.push({k:'burn',b:a.b});}}this.ablaze=this.ablaze.filter(a=>a.t>this.t&&this.dmg[a.b.id]<.45);this.fight(.5);this.hold(.5);this.enemy();}
   this.fly(dt);
   for(let i=this.shots.length-1;i>=0;i--){const s=this.shots[i];if(t>=s.t0&&!s.on){s.on=1;this.ev.push({k:'launch',s});}
    if(t<s.t1)continue;this.shots.splice(i,1);this.land(s);}
@@ -196,7 +199,7 @@ export class Battle{
    else p*=this.cover(e)*(1-e.dug*.48)*(e.mv?1.45:1);
    if(u.T.veh&&!e.T.veh&&this.cover(e)<.6)p*=.8;
    this.hurt(e,p*dt*(.7+this.R()*.6),u.side);e.sup=Math.min(1,e.sup+dt*Math.min(.09,p*(e.T.veh?.02:.05)));e.hit=t;u.fire=1;
-   if(this.R()<dt*.05*(u.T.arm>=.9?u.n*.5:u.T.veh?1:.3))G.near(e.x+(this.R()-.5)*60,e.z+(this.R()-.5)*60,8,b=>{const o=this.dmg[b.id];if(o<1){this.dmg[b.id]=Math.min(1,o+.22);this.dirty=1;if(o<.45&&o+.22>=.45)this.ev.push({k:'burn',b});}});
+   if(this.R()<dt*.05*(u.T.arm>=.9?u.n*.5:u.T.veh?1:.3))G.near(e.x+(this.R()-.5)*60,e.z+(this.R()-.5)*60,8,b=>{this.scar(b,.22,e.x,e.z);});
   }
   // keep companies from standing on top of each other
   for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++)this.apart(A[i],A[j]);for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++)this.apart(B[i],B[j]);
