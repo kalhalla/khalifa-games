@@ -1,10 +1,10 @@
 """The live game, khalifa.games/sheer-nerve/: the old look (../base/index.html) with the tracks of the race page.
   python3 tools/sheer-nerve/main/build.py           writes main/dist/index.html (not committed)
-  python3 tools/sheer-nerve/main/build.py --site    writes /sheer-nerve/index.html; pushing main publishes it
+  NOT PUBLISHED since 1 Jan 2027: /sheer-nerve/ is now built by ../race/build.py
 Do not edit /sheer-nerve/index.html by hand: edit base (which the CrazyGames copy and the race page also start from) or this folder."""
 import pathlib, sys
 HERE = pathlib.Path(__file__).resolve().parent; TOP = HERE.parent; sys.path.insert(0, str(TOP/'race')); import tracks
-t = (TOP/'base'/'index.html').read_text(); OUT = HERE.parents[2]/'sheer-nerve' if '--site' in sys.argv else HERE/'dist'
+t = (TOP/'base'/'index.html').read_text(); OUT = HERE/'dist'          # not published since 1 Jan 2027: the live page is ../race. Kept because ride.py and the other tests run on it
 def r(old, new, n=1):
     global t
     assert t.count(old) == n, f'main: {t.count(old)} matches for: {old[:100]}'

@@ -1,22 +1,24 @@
-"""Sheer Nerve with races for up to four, joined by invitation. Starts from the CrazyGames build (../crazygames) and adds this folder.
+"""The live Sheer Nerve: endless rides (canyon, town) and races for up to four, joined by invitation. Starts from the CrazyGames build (../crazygames) and adds this folder.
   python3 tools/sheer-nerve/race/build.py            tools/sheer-nerve/race/dist (not committed)
-  python3 tools/sheer-nerve/race/build.py --site     /sheer-nerve-race/ (unlisted; pushing main publishes it)
-Neither /sheer-nerve/ nor /sheer-nerve-portal/ is written. It stops and names the patch if the base has changed under it."""
+  python3 tools/sheer-nerve/race/build.py --site     /sheer-nerve/ (pushing main publishes it)
+/sheer-nerve-race/ only forwards here, so old invitations work. /sheer-nerve-portal/ is not written. It stops and names the patch if the base has changed under it."""
 import pathlib, subprocess, sys, tempfile
-HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); ROOT = HERE.parents[2]; site = '--site' in sys.argv; OUT = ROOT/'sheer-nerve-race' if site else HERE/'dist'
+HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); ROOT = HERE.parents[2]; site = '--site' in sys.argv; OUT = ROOT/'sheer-nerve' if site else HERE/'dist'
 tmp = pathlib.Path(tempfile.mkdtemp()); subprocess.run([sys.executable, str(HERE.parent/'crazygames'/'build.py'), str(tmp)], check=True, stdout=subprocess.DEVNULL); t = (tmp/'index.html').read_text()
 def r(old, new, n=1):
     global t
     assert t.count(old) == n, f'race: {t.count(old)} matches for: {old[:100]}'
     t = t.replace(old, new)
-W = 'https://khalifa.games/sheer-nerve-race/'
-r('<link rel="icon" href="data:,">\n', f'<meta name="robots" content="noindex">\n<meta property="og:type" content="website"><meta property="og:title" content="Race me in Sheer Nerve"><meta property="og:description" content="Up to four riders, three races, one winner. Tap to join. Nothing to download.">\n<meta property="og:url" content="{W}"><meta property="og:image" content="{W}title.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">\n<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">\n')
+W = 'https://khalifa.games/sheer-nerve/'
+r('<link rel="icon" href="data:,">\n', f'<meta property="og:type" content="website"><meta property="og:title" content="Sheer Nerve"><meta property="og:description" content="Ride a BMX through a canyon or a hillside town, alone or against three friends. Free in your browser. No download.">\n<meta property="og:url" content="{W}"><meta property="og:image" content="{W}title.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">\n<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sheer Nerve">\n<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">\n')
 r('</style>\n</head>', (HERE/'race.css').read_text()+'</style>\n</head>'); r('<div id="panel" hidden>', (HERE/'race.html').read_text()+'<div id="panel" hidden>')
 r('<button id="go" disabled>Loading</button>', '<div class="pair"><button id="go" disabled>Loading</button><button id="goT" hidden></button></div><div class="pair"><button id="friends">Race friends<small>Up to four, by link</small></button><button id="practice">Race bots<small>Same tracks, for practice</small></button></div>')
-t = t.replace("'sn-cg-best'", "'sn-race-best'").replace("'sn-cg-set'", "'sn-race-set'")          # its own saves
+t = t.replace("'sn-cg-best'", "'sn-best'").replace("'sn-cg-set'", "'sn-set'")          # the live game's own saves
+# 1 Jan 2027: the race page became the game. Keep the better of the two bests, and spare people who have already ridden the lessons
+r("let S = { ...DEF };", "try { const get = k => JSON.parse(localStorage.getItem(k) || '{}'), a = get('sn-best'), b = get('sn-race-best'), m = (x, y) => Math.max(x||0, y||0); if (a.runs || b.runs) { localStorage.setItem('sn-best', JSON.stringify({ ...b, ...a, best:m(a.best,b.best), bestT:m(a.bestT,b.bestT), runs:m(a.runs,0)+m(b.runs,0), school:1 })); localStorage.removeItem('sn-race-best'); } } catch (e) {}\nlet S = { ...DEF };")
 # ---- hooks into the ride. Every one does nothing unless a race is on
 r("size(); show(); words(); if (stats.school) goHome(); else firstRide();", (HERE/'race.js').read_text()+"\nsize(); show(); words(); goHome(); $('friends').hidden = !CANNET; if (CANNET && okCode(INVITED)) toLobby(true);")
-r("function start() {\n  if (!home) return; ", "function start(town) {\n  if (!home || !$('lobby').hidden) return; if (!stats.school) { audio(); firstRide(); return; } TOWN = town === 1 ? 1 : 0; BK = TOWN ? 'bestT' : 'best'; ")
+r("function start() {\n  if (!home) return; ", "function start(town) {\n  if (!home || !$('lobby').hidden) return; if (!stats.school && town !== 1) { audio(); firstRide(); return; } TOWN = town === 1 ? 1 : 0; BK = TOWN ? 'bestT' : 'best'; ")
 r("LK = setLook(planet)", "LK = setLook(TOWN ? 101+(planet-1)%2 : RC.look || planet)")
 # the town has its own light: a clear midday by the sea, or the last hour of sun
 r("function setLook(p) {", """const TOWNS = [
