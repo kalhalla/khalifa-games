@@ -15,9 +15,13 @@ with tempfile.NamedTemporaryFile('w',suffix='.js',delete=False) as f: f.write('c
 r=subprocess.run(['node','--check',f.name],capture_output=True,text=True); os.unlink(f.name)
 if r.returncode: sys.exit('SYNTAX ERROR\n'+r.stderr[:1500])
 h=rd('00-page.html')
+A=D+'/../../banger-cross/art/'
+if portal or probe:   # one file: pictures and lettering go inside
+  for n in set(re.findall(r'url\("art/([^"]+)"\)',h)):
+    assert h.count('art/'+n)==1,n; h=h.replace('"art/'+n+'"','data:'+('font/woff2' if n.endswith('woff2') else 'image/webp')+';base64,'+base64.b64encode(open(A+n,'rb').read()).decode())
 if portal:
   h=re.sub(r'<meta (property="og:|name="twitter:)[^>]*>(?:<meta property="og:[^>]*>)?\n','',h); h=re.sub(r'<link rel="(canonical|icon|apple-touch-icon|preconnect|stylesheet)"[^>]*>(<link[^>]*>)?\n','',h).replace(' Free in your browser.','')
-  h=h.replace('<style>','<link rel="icon" href="data:,">\n<style>\n@font-face{font-family:Anton;src:url(data:font/woff2;base64,'+base64.b64encode(open(D+'/portal/anton.woff2','rb').read()).decode()+')}',1)
+  h=h.replace('<style>','<link rel="icon" href="data:,">\n<style>',1)
   lib='<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'; assert lib in h; h=h.replace(lib,'<script>'+rd(D+'/portal/three.min.js').replace('</script','<\\/script')+'</script>')
   h=h.replace('/*@@pre@@*/ready.then(boot, boot);',rd(D+'/portal/pre.js'))
 h=h.replace('/*@@pre@@*/','').replace('/*@@models@@*/',rd('05-models.js')).replace('/*@@game@@*/',js).replace('/*@@probe@@*/','window.DD = { ev: s => eval(s) };' if probe else '')

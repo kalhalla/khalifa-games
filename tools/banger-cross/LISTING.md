@@ -37,11 +37,12 @@ Wrecks stay where they stop, so the crossing gets worse every lap. First one hom
 - Outside services: the game talks to our own server for the daily leaderboard, for finding open races and for passing messages between players. It works without them.
 - Progress Save: choose "Yes, using the Data Module from the CrazyGames SDK". It keeps money, garage and best scores. If that is not chosen the browser keeps them instead.
 - Age: suits PEGI 12. Vehicle crashes and explosions, riders thrown off, no blood, no chat.
-- AI tools: say yes. Code, art direction, pictures and text were made with Claude (Anthropic). Add the tool that made the car, bike and rider models, and where the engine sounds came from.
+- AI tools: say yes. Code and text were made with Claude (Anthropic); cover art, logo and menu pictures with ChatGPT (OpenAI). Add the tool that made the car, bike and rider models, and where the engine sounds came from.
 - SDK: included. Ads: none. In-game money is play money only; nothing is for sale.
 
 ## Files
 - `index.html`: the whole game
+- Covers live in `portal/covers/` (ChatGPT artwork, 1 Jan 2027)
 - `cover-landscape.png` 1920x1080, `cover-portrait.png` 800x1200, `cover-square.png` 800x800
 - `preview-land.mp4` 1920x1080, `preview-port.mp4` 1080x1620: silent, opening on the cover
 

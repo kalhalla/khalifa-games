@@ -12,12 +12,15 @@ function spend(w, i, n) { if (has(w, i) || store.bank < n) return false; store.b
 // What the next bit of prize money is for: the night track first, then the cheapest thing for the ride in use
 function goal(k) { for (let i = 1; i < TRACKS.length; i++) if (!has('t', i)) return { n: TRACKS[i].name, $: TRACKS[i].price }; const [w, L] = shelf(k); let g = null; L.forEach((q, i) => { if (!has(w, i) && (!g || q.$ < g.$)) g = { n: q.n + (w === 's' ? ' LEATHERS' : ' PAINT'), $: q.$ }; }); return g; }
 const GAR = { on: false, sel: 0, v: null, a: .6, scene: null, cam: null };
+// Fetched a moment after the menu appears, so the garage opens with its picture already there
+const shedPic = f => { let p = GAR.pic; if (!p) { p = GAR.pic = new Image(); const m = getComputedStyle(document.documentElement).getPropertyValue('--shed').match(/url\(["']?([^"')]+)/); if (m) p.src = m[1]; } if (p.complete && p.naturalWidth) f(p); else p.addEventListener('load', () => f(p), { once: true }); };
+setTimeout(() => shedPic(() => {}), 2000);
 function garage(v) {
   GAR.on = v; if (!v) { if (GAR.v) unbuild(GAR.v); GAR.v = null; return; }
   if (!GAR.scene) {
-    const s = GAR.scene = new THREE.Scene(); s.background = new THREE.Color(0xC85820); s.add(new THREE.HemisphereLight(0xFFF0E0, 0xB07050, .75)); const l = new THREE.DirectionalLight(0xFFF2DC, .85); l.position.set(4, 9, 6); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); Object.assign(l.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 25 }); s.add(l);
-    const back = text(512, 512, x => { for (let i = 0; i < 24; i++) { x.fillStyle = i % 2 ? '#F2C54B' : '#E8953A'; x.beginPath(); x.moveTo(256, 256); x.arc(256, 256, 400, i * Math.PI / 12, (i + 1) * Math.PI / 12); x.fill(); } }), w = GAR.back = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), new THREE.MeshBasicMaterial({ map: back, depthWrite: false })); w.renderOrder = -1; s.add(w);
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.5, .3, 40), [new THREE.MeshPhongMaterial({ color: linCol(COL.desertRed), shininess: 0 }), new THREE.MeshPhongMaterial({ shininess: 0, map: text(512, 512, x => { for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) { x.fillStyle = (i + j) % 2 ? '#F2E0D5' : '#3a2a20'; x.fillRect(i * 43, j * 43, 43, 43); } }) }), new THREE.MeshBasicMaterial()]); f.position.y = -.15; f.receiveShadow = true; GAR.floor = f; s.add(f); GAR.cam = new THREE.PerspectiveCamera(34, 1, .5, 100);
+    const s = GAR.scene = new THREE.Scene(); s.background = new THREE.Color(0x3a2417); s.add(new THREE.HemisphereLight(0xFFF0E0, 0xB07050, .75)); const l = new THREE.DirectionalLight(0xFFF2DC, .85); l.position.set(4, 9, 6); l.castShadow = true; l.shadow.mapSize.set(1024, 1024); Object.assign(l.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 25 }); s.add(l);
+    shedPic(shed => { const t = GAR.shed = new THREE.Texture(shed); t.encoding = THREE.sRGBEncoding; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; s.background = t; });
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: .5 })); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; s.add(f); GAR.cam = new THREE.PerspectiveCamera(34, 1, .5, 100);
   }
   GAR.sel = lookOf(pick); fit();
 }
@@ -30,5 +33,8 @@ function fit() { if (GAR.v) unbuild(GAR.v); const f = { k: pick, hue: 0, no: 76,
 }
 function showroom(dt) {                              // the turntable, with the car in the half of the screen the shelf leaves free
   GAR.a += dt * .7; const c = GAR.cam, w = innerWidth, h = innerHeight, por = h > w, r = $('gShelf').getBoundingClientRect(), fw = por ? w : r.left, fh = por ? r.top : h; c.aspect = w / h; c.fov = 34; const need = Math.max(3.1 / Math.tan(.2967) * h / Math.max(fh, 60) * .62, 3.6 / Math.tan(.2967) * h / Math.max(fw, 60)); const D = Math.max(7, need);
-  c.position.set(0, D * .36, D * .93); c.lookAt(0, .55, 0); c.setViewOffset(w, h, por ? 0 : (w - fw) / 2, por ? (h - fh) / 2 - 10 : 0, w, h); GAR.back.position.set(0, -6, -22); GAR.back.quaternion.copy(c.quaternion); GAR.v.g.rotation.y = GAR.floor.rotation.y = GAR.a; if (!window.NODRAW) ren.render(GAR.scene, c);
+  c.position.set(0, D * .36, D * .93); c.lookAt(0, .55, 0); c.setViewOffset(w, h, por ? 0 : (w - fw) / 2, por ? (h - fh) / 2 - 10 : 0, w, h);
+  // the workshop picture covers the free part of the screen; past its edges the last row and column carry on behind the shelf
+  const t = GAR.shed; if (t) { const H = por ? fh * 1.16 : h, W = H * 16 / 9, k = Math.max(1, (por ? w : fw) / W), x0 = ((por ? w : fw) - W * k) / 2, y = h / (H * k); t.repeat.set(w / (W * k), y); t.offset.set(-x0 / (W * k), 1 - y); }
+  GAR.v.g.rotation.y = GAR.a; if (!window.NODRAW) ren.render(GAR.scene, c);
 }
