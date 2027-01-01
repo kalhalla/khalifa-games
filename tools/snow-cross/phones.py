@@ -61,6 +61,18 @@ with sync_playwright() as p:
   # C's line dies in the middle of a race and stays dead: a bot must ride for him
   C.wait_for_timeout(8000); C.close(); A.wait_for_timeout(6000); ok('a bot rides for someone who left',A.evaluate("PD.riders[2].ctl")=='bot'); s0=B.evaluate('PD.riders[2].s'); B.wait_for_timeout(1500); ok('and the other phone sees it move',B.evaluate('PD.riders[2].s')>s0+8)
   ended([A,B]); O=[g.evaluate("PD.race.order.map(r=>r.i+':'+r.time.toFixed(2)).join(' ')") for g in (A,B)]; print('     Big Air',A.evaluate("PD.riders.map(r=>[r.pts,r.top.s])")); ok('Big Air scores agree, and the top score wins',A.evaluate("PD.run===3&&JSON.stringify(PD.race.order.map(r=>r.pts))===JSON.stringify(PD.riders.map(r=>r.pts).sort((a,b)=>b-a))") and len(set(g.evaluate("JSON.stringify(PD.riders.map(r=>r.pts))") for g in (A,B)))==1); ok('same result again',O[0]==O[1])
+  # the snow park: rails and the half pipe, drawn on someone else's phone
+  A.evaluate("document.querySelectorAll('#card .runs button')[4].click()"); A.wait_for_timeout(700)
+  for g in (A,B): g.tap('#again'); g.wait_for_timeout(250)
+  A.wait_for_timeout(400)
+  if A.evaluate('!PD.NET.racing'): A.tap('#again')
+  for g in (A,B): g.evaluate("()=>{window.PK=[];setInterval(()=>{const r=PD.riders[1];PK.push([PD.NET.off+performance.now()-PD.NET.T0,r.s,r.y-PD.H(r.s),r.pipe?1:0,r.grind?1:0,r.air?1:0])},50)}")
+  gate([A,B]); A.wait_for_timeout(46000); [g.evaluate('PD.light(false)') for g in (A,B)]; A.wait_for_timeout(400); [shot(g,'09-park-'+n) for g,n in zip((A,B),'AB')]; [g.evaluate('PD.light(true)') for g in (A,B)]
+  ended([A,B]); a,b=[g.evaluate('PK') for g in (A,B)]; j=0; D=[]
+  for q in b:
+    while j<len(a)-1 and abs(a[j+1][0]-q[0])<=abs(a[j][0]-q[0]): j+=1
+    if abs(a[j][0]-q[0])<14 and q[3] and a[j][3]: D.append((abs(a[j][1]-q[1]),abs(a[j][2]-q[2])))
+  h=sorted(x[1] for x in D); s=sorted(x[0] for x in D); print('     in the pipe, A\'s picture of B:',dict(samples=len(D),along_95=s[int(len(s)*.95)] if s else None,height_median=h[len(h)//2] if h else None,height_95=h[int(len(h)*.95)] if h else None)); ok('the other phone draws him in the pipe and on the rails',len(D)>50 and h[len(h)//2]<.8 and any(x[4] for x in a)); print('     park',A.evaluate("PD.riders.map(r=>[r.pts,r.top.s])")); ok('park scores agree',len(set(g.evaluate("JSON.stringify(PD.riders.map(r=>r.pts))") for g in (A,B)))==1)
   # the host vanishes in the middle of the next race: the guest takes over and it still finishes
   for g in (A,B): g.tap('#again'); g.wait_for_timeout(250)
   A.wait_for_timeout(400); 
