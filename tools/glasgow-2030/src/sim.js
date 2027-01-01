@@ -201,7 +201,7 @@ export class Battle{
   // keep companies from standing on top of each other
   for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++)this.apart(A[i],A[j]);for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++)this.apart(B[i],B[j]);
  }
- apart(a,b){const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(d>62||a.st==='dig'&&b.st==='dig')return;const k=(62-d)*.05,x=d>1?dx/d:1,z=d>1?dz/d:0;
+ apart(a,b){const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz),D0=a.T.veh&&b.T.veh?105:66;if(d>D0||a.st==='dig'&&b.st==='dig')return;const k=(D0-d)*.05,x=d>1?dx/d:1,z=d>1?dz/d:0;
   if(!a.mv&&a.st!=='dig'&&G.kind(a.x-x*k,a.z-z*k)!==3){a.x-=x*k;a.z-=z*k;}if(!b.mv&&b.st!=='dig'&&G.kind(b.x+x*k,b.z+z*k)!==3){b.x+=x*k;b.z+=z*k;}}
  hold(dt){
   let uk=0;

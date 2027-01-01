@@ -4,27 +4,27 @@ const N=3600,NT=900;let i=0,it=0;
 const A=new Float32Array(N*4),B=new Float32Array(N*4),C=new Float32Array(N*4),TA=new Float32Array(NT*4),TB=new Float32Array(NT*4),TC=new Float32Array(NT*3);
 let aA,aB,aC,tA,tB,tC,uT={value:0},lo=N,hi=-1,tlo=NT,thi=-1;export const fogU={col:{value:new THREE.Color()},near:{value:1},far:{value:2}};
 export let snowMat,snow;let now=0;
-export function initFx(scene){
+export function initFx(scene,nz){
  const q=new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,-1,0,1,1,0,-1,1,0]);
  const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(q,3));g.instanceCount=N;
  aA=new THREE.InstancedBufferAttribute(A,4).setUsage(THREE.DynamicDrawUsage);aB=new THREE.InstancedBufferAttribute(B,4).setUsage(THREE.DynamicDrawUsage);aC=new THREE.InstancedBufferAttribute(C,4).setUsage(THREE.DynamicDrawUsage);
  g.setAttribute('aA',aA);g.setAttribute('aB',aB);g.setAttribute('aC',aC);C.fill(0);for(let k=0;k<N;k++)A[k*4+3]=-1e4;
- const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{t:uT,fc:fogU.col,fn:fogU.near,ff:fogU.far},
+ const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{t:uT,nz,fc:fogU.col,fn:fogU.near,ff:fogU.far},
   vertexShader:`attribute vec4 aA,aB,aC;uniform float t;varying vec2 q;varying vec4 v;varying float fz;
   void main(){float life=aB.w,a=(t-aA.w)/life;q=position.xy;v=vec4(a,aC.z,aC.w,aC.y);
    if(a<0.||a>1.){gl_Position=vec4(2.,2.,2.,1.);return;}
    float e=1.-exp(-a*3.2);vec3 p=aA.xyz+aB.xyz*e*life*.31;float ty=aC.z;
    if(ty<2.5){p.xz+=vec2(1.7,.9)*a*life*(ty<.5?1.:.55);p.y+=(ty<.5?2.6:.7)*a*life;}
-   if(ty>3.5){p.y-=9.*a*a*life*life*.5;}
-   float s=aC.x*(ty<2.5?mix(.35,1.,sqrt(a)):ty<3.5?mix(.6,1.,a):1.);
-   vec4 mv=modelViewMatrix*vec4(p,1.);float r=aC.w+a*(ty<2.5?.7:0.);vec2 o=mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy*s;mv.xy+=o;fz=-mv.z;gl_Position=projectionMatrix*mv;}`,
-  fragmentShader:`varying vec2 q;varying vec4 v;varying float fz;uniform vec3 fc;uniform float fn,ff;
-  float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
-  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-  void main(){float d=length(q);if(d>1.)discard;float a=v.x,ty=v.y;float k=n(q*2.3+v.z*17.)*.65+n(q*5.1+v.z*31.)*.35;vec3 c;float al,ad=0.;
-   if(ty<.5){al=smoothstep(1.,.25,d+k*.55-.2)*(1.-a)*smoothstep(0.,.06,a)*.82;c=mix(vec3(.055,.05,.05),vec3(.30,.30,.32),a*.8+k*.25);}
-   else if(ty<1.5){al=smoothstep(1.,.2,d+k*.5-.2)*pow(1.-a,1.5)*.78;c=mix(vec3(.45,.43,.41),vec3(.74,.77,.81),k*.7+a*.3);}
+   if(ty>3.5&&ty<5.5){p.y-=(ty<4.5?9.:5.)*a*a*life*life*.5;}if(ty>5.5)p.xz+=vec2(.8,.4)*a*life;
+   float s=aC.x*(ty<2.5||ty>4.5?mix(.35,1.,sqrt(a)):ty<3.5?mix(.6,1.,a):1.);
+   vec4 mv=modelViewMatrix*vec4(p,1.);float r=aC.w+a*(ty<2.5?.7:0.);vec2 o=mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy*s;mv.xy+=o;fz=-mv.z;gl_Position=projectionMatrix*mv;if(ty<3.5||ty>4.5){vec4 f=projectionMatrix*vec4(mv.xy,min(mv.z+s*1.15,-1.),1.);gl_Position.z=f.z/f.w*gl_Position.w;}}`,
+  fragmentShader:`varying vec2 q;varying vec4 v;varying float fz;uniform sampler2D nz;uniform vec3 fc;uniform float fn,ff;
+  void main(){float d=length(q);if(d>1.)discard;float a=v.x,ty=v.y;vec2 o=vec2(v.z*.37,v.z*.71);float k=clamp((texture2D(nz,q*.10+o+a*.03).r-.5)*1.25+.5,0.,1.)*.62+texture2D(nz,q*.27+o.yx-a*.05).r*.38;vec3 c;float li=clamp(.5+.55*dot(normalize(vec3(q+(k-.5)*1.5,sqrt(max(0.,1.-d*d))+.25)),vec3(-.42,.72,.55)),0.,1.);float al,ad=0.;
+   if(ty<.5){al=smoothstep(1.,.25,d+k*.55-.2)*(1.-a)*smoothstep(0.,.06,a)*.82;c=mix(vec3(.05,.046,.045),vec3(.30,.30,.32),a*.7+k*.2)*mix(.55,1.5,li);}
+   else if(ty<1.5){al=smoothstep(1.,.2,d+k*.5-.2)*pow(1.-a,1.5)*.78;c=mix(vec3(.42,.42,.44),vec3(.84,.87,.92),li);}
    else if(ty<2.5){al=smoothstep(1.,.1,d+k*.7-.25)*(1.-a);c=mix(vec3(1.5,.92,.35),vec3(.85,.22,.04),smoothstep(.0,.7,a+d*.4));c=mix(c,vec3(.1,.08,.07),smoothstep(.55,1.,a));ad=.75*(1.-a);}
+   else if(ty>4.5&&ty<5.5){al=smoothstep(1.,.45,d+k*.75-.25)*pow(1.-a,.8)*.94;c=mix(vec3(.060,.046,.036),vec3(.36,.285,.215),li*.75+k*.2+a*.12);}
+   else if(ty>5.5){al=smoothstep(1.,.4,d+k*.6-.22)*(1.-a*a)*smoothstep(0.,.05,a)*.92;c=mix(vec3(.50,.54,.62),vec3(1.0,1.0,1.02),li);}
    else if(ty<3.5){al=pow(1.-d,2.2)*(1.-a);c=vec3(1.7,1.25,.75);ad=1.;}
    else{al=smoothstep(.9,.5,d)*(1.-a*a);c=vec3(.09,.075,.065);}
    float f=smoothstep(fn,ff,fz);c=mix(c,fc,f*(1.-ad));al*=1.-f*.5*ad;
@@ -46,11 +46,13 @@ export function puff(x,y,z,vx,vy,vz,life,size,type,delay=0){const k=i*4;A[k]=x;A
 export function tracer(ax,ay,az,bx,by,bz,life,r,g,b,long){const k=it*4;TA[k]=ax;TA[k+1]=ay;TA[k+2]=az;TA[k+3]=now;TB[k]=bx;TB[k+1]=by;TB[k+2]=bz;TB[k+3]=long?-life:life;TC[it*3]=r;TC[it*3+1]=g;TC[it*3+2]=b;tlo=Math.min(tlo,it);thi=Math.max(thi,it);it=(it+1)%NT;}
 const R=(a=1)=>(Math.random()-.5)*2*a;
 export function boom(x,y,z,r,big){ // r: blast size in metres
- const s=r;puff(x,y+s*.15,z,0,0,0,.22,s*1.5,3);
- for(let k=0;k<(big?9:4);k++)puff(x+R(s*.15),y+s*.12,z+R(s*.15),R(s*.7),s*(.4+Math.random()*.8),R(s*.7),.5+Math.random()*.5,s*(.32+Math.random()*.25),2);
- for(let k=0;k<(big?10:5);k++)puff(x+R(s*.2),y+1,z+R(s*.2),R(s*1.1),s*(.25+Math.random()*1.1),R(s*1.1),2.2+Math.random()*2.4,s*(.42+Math.random()*.4),k%3?1:0,.05);
- for(let k=0;k<(big?12:5);k++)puff(x,y+1,z,R(s*1.6),s*(1.1+Math.random()*1.5),R(s*1.6),1+Math.random()*.7,.35+s*.018,4);
- if(big)for(let k=0;k<8;k++)puff(x+R(s*.3),y+s*.3,z+R(s*.3),R(s*.3),s*(.6+Math.random()),R(s*.3),7+Math.random()*5,s*(.6+Math.random()*.5),0,.2+k*.08);
+ const s=r,N=big?1:.5;puff(x,y+s*.15,z,0,0,0,.2,s*1.5,3);
+ for(let k=0;k<9*N;k++)puff(x+R(s*.13),y+s*.1,z+R(s*.13),R(s*.6),s*(.35+Math.random()*.7),R(s*.6),.35+Math.random()*.4,s*(.24+Math.random()*.2),2);
+ // the earth goes up in spikes, fast in the middle, and falls back
+ for(let k=0;k<22*N;k++){const a=Math.random()*6.28,o=Math.random(),h=s*(1.3+2.6*(1-o)*Math.random());puff(x+Math.cos(a)*s*.1,y+.5,z+Math.sin(a)*s*.1,Math.cos(a)*s*o*1.1,h,Math.sin(a)*s*o*1.1,1.3+Math.random()*1.5,s*(.16+Math.random()*.24),5,Math.random()*.06);}
+ for(let k=0;k<8*N;k++)puff(x+R(s*.4),y+.8,z+R(s*.4),R(s*1.3),s*.25,R(s*1.3),2.4+Math.random()*2,s*(.35+Math.random()*.3),k%2?5:1,.08);
+ for(let k=0;k<22*N;k++)puff(x,y+1,z,R(s*1.7),s*(1.2+Math.random()*2.4),R(s*1.7),1.2+Math.random()*.9,.22+s*.016*Math.random(),4);
+ if(big)for(let k=0;k<6;k++)puff(x+R(s*.3),y+s*.3,z+R(s*.3),R(s*.3),s*(.6+Math.random()),R(s*.3),6+Math.random()*5,s*(.5+Math.random()*.45),0,.3+k*.1);
 }
 export function column(x,y,z,s,fire){puff(x+R(s*.3),y,z+R(s*.3),R(.6),3.2+Math.random()*1.5,R(.6),6+Math.random()*4,s*(1+Math.random()*.7),0);if(fire)puff(x+R(s*.35),y+s*.1,z+R(s*.35),0,2.2,0,.6+Math.random()*.4,s*(.32+Math.random()*.22),2);}
 export function tickFx(t){now=t;uT.value=t;const up=(a,l,h)=>{a.clearUpdateRanges();a.addUpdateRange(l*a.itemSize,(h-l+1)*a.itemSize);a.needsUpdate=true;};

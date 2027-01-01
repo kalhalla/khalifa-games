@@ -9,7 +9,8 @@ export const px=(x,y)=>[(x-W/M/2)*M,(y-H/M/2)*M];       // map pixel to metres
 export function hAt(i,j){i=i<0?0:i>=HW?HW-1:i;j=j<0?0:j>=HH?HH-1:j;return HT[j*HW+i]/100;}
 export function ground(x,z){
   const u=(x-X0)/HS,v=(z-Z0)/HS,i=Math.floor(u),j=Math.floor(v),f=u-i,g=v-j;
-  return (hAt(i,j)*(1-f)+hAt(i+1,j)*f)*(1-g)+(hAt(i,j+1)*(1-f)+hAt(i+1,j+1)*f)*g;
+  // the same two triangles the ground is drawn with, so things sit exactly on it
+  const b=hAt(i+1,j),c=hAt(i,j+1);if(f+g<=1){const a=hAt(i,j);return a+(b-a)*f+(c-a)*g;}const d=hAt(i+1,j+1);return d+(c-d)*(1-f)+(b-d)*(1-g);
 }
 export const rects=[],polys=[];
 for(let i=0;i<R.length;i+=8){const f=R[i+5],r=R[i+7];

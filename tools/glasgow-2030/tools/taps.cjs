@@ -13,4 +13,8 @@ module.exports=async({open,snap})=>{const p=await open(390,844,true),ok=(n,v)=>c
  await p.tap('#pz');const t=await ev(()=>__g.B.t);await p.waitForTimeout(1200);ok('pause stops the clock',await ev(()=>__g.B.t)===t);await snap(p,'t3',{w:400});await p.tap('#resume');
  await ev(()=>{__g.B.t=838;});await p.waitForTimeout(6000);ok('battle ends at dusk',await ev(()=>!document.querySelector('#over').hidden));await snap(p,'t4',{w:800});
  await p.tap('#again');await p.waitForTimeout(2500);ok('fight again',await ev(()=>__g.B.t<20&&!__g.B.over));
+ await ev(()=>{__g.step(400);__g.sel=[]});
+ let a=null;for(let i=0;i<40&&a!=='in';i++){await p.waitForTimeout(1500);a=await ev(()=>__g.AU.ph);}ok('camera pushes in by itself',a==='in'&&await ev(()=>__g.C.td<420));
+ await p.touchscreen.tap(60,500);await p.waitForTimeout(300);const z0=await ev(()=>[__g.AU.ph,__g.C.tx]);await p.waitForTimeout(1500);ok('a touch takes the camera back',z0[0]===''&&await ev(()=>__g.C.tx)===z0[1]);
+ await p.tap('#au');ok('camera button turns it off',await ev(()=>!__g.AU.on));await p.tap('#au');
  const l=await open(844,390,true);await l.tap('#go');await snap(l,'t5',{w:5000});}

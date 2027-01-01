@@ -29,7 +29,7 @@ export async function buildCity(scene,maxAniso,progress){
  landmarks(scene);trees(scene);cars(scene,ia);progress(1);
 }
 function makeMini(ia,ib){const w=376,h=Math.round(376*G.H/G.W),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(ia,0,0,w,h);const a=x.getImageData(0,0,w,h).data.slice();x.drawImage(ib,0,0,w,h);const o=x.getImageData(0,0,w,h),b=o.data;
- for(let i=0;i<b.length;i+=4){const cx=(i/4%w)/w*G.GW|0,cy=((i/4/w)|0)/h*G.GH|0,d=(G.cells[cy*G.GW+cx]&15)/15;let r=196,g=204,l=212;const k=1-d*.42;r*=k;g*=k*.98;l*=k*.98;const wd=a[i+1]/255;r-=70*wd;g-=50*wd;l-=58*wd;const mj=b[i+2]/255;r-=130*mj;g-=130*mj;l-=122*mj;const wa=a[i+2]/255;r=r*(1-wa)+44*wa;g=g*(1-wa)+66*wa;l=l*(1-wa)+84*wa;b[i]=r;b[i+1]=g;b[i+2]=l;b[i+3]=255;}
+ for(let i=0;i<b.length;i+=4){const cx=(i/4%w)/w*G.GW|0,cy=((i/4/w)|0)/h*G.GH|0,d=(G.cells[cy*G.GW+cx]&15)/15;let r=196,g=204,l=212;const k=1-d*.42;r*=k;g*=k*.98;l*=k*.98;const wd=a[i+1]/255;r-=70*wd;g-=50*wd;l-=58*wd;const mj=Math.max(0,Math.min(1,b[i+2]/255*5-2));r-=130*mj;g-=130*mj;l-=122*mj;const wa=a[i+2]/255;r=r*(1-wa)+44*wa;g=g*(1-wa)+66*wa;l=l*(1-wa)+84*wa;b[i]=r;b[i+1]=g;b[i+2]=l;b[i+3]=255;}
  x.putImageData(o,0,0);miniMap=c;}
 function terrain(){
  // four extra rings outside the real map carry the land, and the roads, off into the haze
@@ -40,27 +40,37 @@ function terrain(){
   const out=i<e||j<e||i>=G.HW+e||j>=G.HH+e;const a=out?0:(Hh(i-1,j)-Hh(i+1,j))/2/G.HS,b=out?0:(Hh(i,j-1)-Hh(i,j+1))/2/G.HS,l=Math.hypot(a,1,b);nn[k]=a/l;nn[k+1]=1/l;nn[k+2]=b/l;
   if(i<HW-1&&j<HH-1){const q=j*HW+i;ix.push(q,q+HW,q+1,q+1,q+HW,q+HW+1);}}
  g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('normal',new THREE.BufferAttribute(nn,3));g.setIndex(ix);
- const m=new THREE.MeshLambertMaterial();m.onBeforeCompile=s=>{Object.assign(s.uniforms,{mA:U.mA,mB:U.mB,nz:U.noise,scx:U.scorch});
+ const m=new THREE.MeshLambertMaterial();m.onBeforeCompile=s=>{Object.assign(s.uniforms,{mA:U.mA,mB:U.mB,nz:U.noise,scx:U.scorch,nr:nearU});
   s.vertexShader='varying vec3 vW;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position;');
-  s.fragmentShader='varying vec3 vW;uniform sampler2D mA,mB,nz,scx;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+  s.fragmentShader='varying vec3 vW;uniform sampler2D mA,mB,nz,scx;uniform float nr;\n'+s.fragmentShader.replace('#include <color_fragment>',`
   vec2 uv=vec2(vW.x/${G.W.toFixed(1)}+.5,vW.z/${G.H.toFixed(1)}+.5);
-  vec4 A=texture2D(mA,uv),B=texture2D(mB,uv);float ou=smoothstep(.0,.03,max(abs(uv.x-.5),abs(uv.y-.5))-.5);A.r*=1.-ou*(1.-B.b);A.g*=1.-ou;A.b*=1.-ou;B.r=mix(B.r,.22,ou);B.g*=1.-ou;
+  vec4 A=texture2D(mA,uv),B=texture2D(mB,uv);float ou=smoothstep(.0,.03,max(abs(uv.x-.5),abs(uv.y-.5))-.5);if(B.b<.5)A.r=mix(A.r,0.,ou);A.g*=1.-ou;A.b*=1.-ou;B.r=mix(B.r,.22,ou);B.g*=1.-ou;
   vec3 n1=texture2D(nz,vW.xz*.0041).rgb,n2=texture2D(nz,vW.xz*.034).rgb,n3=texture2D(nz,vW.xz*.21).rgb;
   float n=n1.r*.5+n2.r*.35+n3.g*.15;
-  vec3 snow=vec3(.80,.845,.91)*(.93+.09*n2.r)+.02*n3.g;
+  vec3 snow=vec3(.90,.92,.955)*(.93+.09*n2.r)+.02*n3.g;
   float pv=B.r;
   vec3 yard=mix(vec3(.30,.30,.28),vec3(.20,.205,.215),smoothstep(.6,1.,pv));
   float bare=smoothstep(.62-.30*pv,.80-.24*pv,n+.06)*smoothstep(.12,.4,pv)*.72;
   vec3 c=mix(snow,yard,bare);
   c=mix(c,mix(vec3(.36,.36,.33),snow,.42+.3*n2.g),smoothstep(.35,.75,A.g)*.85);
-  float rd=smoothstep(.36,.60,A.r),mj=smoothstep(.36,.6,B.b);
-  vec3 slush=mix(vec3(.17,.172,.18),vec3(.44,.455,.48),smoothstep(.44,.72,n2.r*.6+n3.g*.4));
-  vec3 tar=mix(vec3(.10,.105,.115),vec3(.34,.355,.38),smoothstep(.60,.8,n2.r*.5+n3.g*.5));
-  c=mix(c,mix(slush,tar,mj),rd);
-  c=mix(c,vec3(.93,.95,.98)*.86,smoothstep(.2,.36,A.r)*(1.-rd)*mj*.6);
+  float fw=max(fwidth(A.r),.004),fm=max(fwidth(B.b),.004),wob=(n3.g-.5)*.05*nr;
+  float rd=smoothstep(.5-fw,.5+fw,A.r+wob),mj=smoothstep(.5-fm,.5+fm,B.b+wob);
+  float sd=(A.r-.5)*16.;                                        // metres in from the kerb
+  // wheel ruts: pairs of dark lines at a fixed distance from the kerb
+  float rut=0.;for(int i=0;i<3;i++){float o=1.15+float(i)*3.1;rut+=smoothstep(.34,.12,abs(sd-o))+smoothstep(.34,.12,abs(sd-o-1.75));}
+  rut=clamp(rut,0.,1.)*smoothstep(.18,.5,n2.g*.6+n3.g*.5);
+  float bank=smoothstep(-1.5,-.5,sd)*smoothstep(.25,-.3,sd);     // ploughed snow along the kerb
+  vec3 slush=mix(vec3(.30,.31,.33),vec3(.62,.65,.70),smoothstep(.36,.66,n2.r*.6+n3.g*.4));
+  vec3 tar=mix(vec3(.15,.155,.165),vec3(.44,.46,.49),smoothstep(.50,.78,n2.r*.5+n3.g*.5));
+  vec3 rc=mix(slush,tar,mj);rc=mix(rc,vec3(.105,.10,.10),rut*mix(.72,.55,mj));
+  c=mix(c,rc,rd);
+  c=mix(c,vec3(.90,.93,.98)*(.9+.14*n3.g),bank*.75*nr*(1.-smoothstep(.5,.8,n2.g)*.6));
+  // close to, the snow has grain and small drifts that catch the low sun
+  float g1=texture2D(nz,vW.xz*.11).r-texture2D(nz,vW.xz*.11+vec2(.006,-.006)).r,g2=texture2D(nz,vW.xz*.9).g-texture2D(nz,vW.xz*.9+vec2(.012,-.012)).g;
+  c*=1.+nr*(g1*1.7+g2*.55)*(1.-rd*.5);
   c=mix(c,mix(vec3(.16,.145,.13),vec3(.5,.51,.53),step(.62,n3.g)*.6),smoothstep(.35,.65,B.g)*(1.-mj));
   float wa=smoothstep(.40,.58,A.b);
-  vec3 wat=mix(vec3(.055,.085,.10),vec3(.55,.62,.68),smoothstep(.47,.60,n1.r*.6+n2.r*.4)*.62*smoothstep(1.,.75,A.b+.18*n2.r)+.05);
+  rd*=1.;vec3 wat=mix(vec3(.055,.085,.10),vec3(.55,.62,.68),smoothstep(.47,.60,n1.r*.6+n2.r*.4)*.62*smoothstep(1.,.75,A.b+.18*n2.r)+.05);
   c=mix(c,wat,wa*(1.-rd));
   float sc=texture2D(scx,uv).r*step(abs(uv.x-.5),.5)*step(abs(uv.y-.5),.5);sc=smoothstep(.12,.62,sc*(.65+.7*n3.g));
   c=mix(c,vec3(.085,.075,.068)*(.7+n3.g),sc*.93);
@@ -97,13 +107,13 @@ const VPOS=`
 #endif
  vD=texelFetch(dm,ivec2(int(mod(bid+.5,128.)),int((bid+.5)/128.)),0).r;
 `;
-const FHEAD=`uniform sampler2D nz;varying vec4 vU;varying vec3 vB;varying float vD;
+const FHEAD=`uniform sampler2D nz;uniform float nr,tm;varying vec4 vU;varying vec3 vB;varying float vD;
 float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 `;
 const FCOL=`
  float st=floor(vB.x+.5),sd=vB.y/255.,u=vU.x,y=vU.y,h=vU.w;vec3 c;float tag=floor(vU.z+.5);
  float n0=texture2D(nz,vec2(u*.03+sd*7.,y*.03+sd*3.)).r,n1=texture2D(nz,vec2(u*.21+sd,y*.21)).g;
- if(vD>.44&&tag<2.5){float top=h*(1.12-vD*.98)+(texture2D(nz,vec2(u*.055+sd*5.,sd)).r-.5)*h*.9;if(st==3.)top=h*(1.35-vD*.75)+(n0-.5)*h*.4;if(tag>.5&&tag<1.5?(st!=3.||n0<.55):y>max(top,1.2))discard;}
+ if(vD>.44&&tag<2.5){float top=h*(1.02-vD*.70)+(texture2D(nz,vec2(u*.022+sd*5.,sd)).r-.5)*h*1.0+(texture2D(nz,vec2(u*.16,sd*3.)).g-.5)*1.3;if(st==3.)top=h*(1.35-vD*.75)+(n0-.5)*h*.4;if(tag>.5&&tag<1.5?(st!=3.||n0<.55):y>max(top,1.2))discard;}
  if(tag>2.5&&vD>.6)discard;
  if(tag<.5||tag>1.5){
   vec3 b;vec4 w;                     // w: storey, bay, window width, window height
@@ -124,18 +134,27 @@ const FCOL=`
    inw=mix(inw,w.z*w.w,far)*step(y,h-.35)*step(.3,y);
    float r=hs(floor(q)+sd*9.);
    c=mix(c,mix(vec3(.055,.065,.08),vec3(.20,.24,.29),r*r)*(1.-.5*smoothstep(.3,.9,vD+r*.4)),inw);
+   if(nr>.01){float cl=(1.-far)*nr;vec2 wq=f/vec2(w.z,w.w);float fr=max(smoothstep(.40,.44,abs(wq.x)),smoothstep(.42,.46,abs(wq.y)));fr=max(fr,smoothstep(.035,.02,abs(wq.y)));if(st!=0.)fr=max(fr,smoothstep(.04,.025,abs(wq.x)));
+    vec3 fcol=sd<.5?vec3(.66,.67,.68):vec3(.30,.27,.25);c=mix(c,fcol,inw*fr*cl*(1.-smoothstep(.2,.4,vD)));
+    float lin=smoothstep(.06,.0,abs(fract(y/.42)-.5)-.44)*.5;c*=1.-.16*(1.-lin)*cl*step(.5,abs(fract(y/.42)-.5)*2.-.1)*(1.-inw);
+    float jn=(st==4.||st==8.||st==3.)?max(smoothstep(.018,.008,abs(fract(u/3.2)-.5)),smoothstep(.022,.01,abs(fract(y/w.x)-.5))):0.;c*=1.-.35*jn*cl*(1.-inw);
+    float door=step(y,2.7)*step(.12,y)*step(abs(fract(u/(w.y*4.))-.375),.055)*step(st,1.5);c=mix(c,sd<.3?vec3(.10,.16,.13):sd<.6?vec3(.20,.06,.05):vec3(.07,.08,.10),door*cl);}
+   float ck=abs(texture2D(nz,vec2(u*.045+sd,y*.045+sd*2.)).r-.5);c*=1.-.6*smoothstep(.016,.004,ck)*smoothstep(.15,.4,vD)*nr;
+   if(vD>.30){float fl=step(.62,r)*inw*(.6+.4*sin(tm*9.+r*40.));c=mix(c,vec3(1.9,.72,.16),fl*smoothstep(.9,.45,vD)*.9);}
    float sill=smoothstep(w.z*.5+.04,w.z*.5,abs(f.x))*smoothstep(.05,.0,abs(f.y+w.w*.5+.05))*(1.-far);c=mix(c,vec3(.80,.84,.90),sill*.8);
    if(st==0.||st==7.){c*=1.-.22*smoothstep(.93,.99,fract(y/w.x))*(1.-far);c*=mix(1.,.72+.4*step(.18,fract(u/8.1)),.35);}
   }
   c=mix(c,vec3(.78,.82,.88),smoothstep(1.0,.0,y)*.55);           // drift against the wall
  }else if(tag<1.5){
   vec3 sl=st==2.?vec3(.30,.33,.36):vec3(.17,.18,.205);
-  float cv=smoothstep(.30,.46,n0*.75+n1*.25+(st==2.||vU.y<0.?.1:.0));c=mix(sl,vec3(.80,.845,.905),cv*.94);
- }else c=vec3(.36,.25,.2)*(.7+.5*n1);
+  float e0=n0*.72+n1*.28+(st==2.||vU.y<0.?.1:.0),cv=mix(smoothstep(.30,.46,e0),smoothstep(.385,.405,e0),nr);
+  float row=abs(fract(vU.y*1.6)-.5),sl2=abs(fract(u*1.3+floor(vU.y*1.6)*.5)-.5);sl*=1.-nr*.35*(smoothstep(.42,.5,row)+.5*smoothstep(.44,.5,sl2));
+  float lip=nr*smoothstep(.40,.405,e0)*smoothstep(.46,.41,e0);c=mix(sl,vec3(.88,.905,.945)*(1.-.10*lip+nr*(n1-.5)*.16),cv*.96);
+ }else if(tag>3.5){c=vec3(.46,.45,.43)*(.75+.4*n1);}else c=vec3(.36,.25,.2)*(.7+.5*n1);
  float so=smoothstep(.02,.5,vD);c*=1.-so*.45*smoothstep(.25,.7,n0+.2);if(vD>.44)c*=mix(.38,.75,n1);
  if(!gl_FrontFacing)c*=.45;
  diffuseColor.rgb=c;`;
-function bMat(){const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});m.onBeforeCompile=s=>{Object.assign(s.uniforms,{dm:U.dmg,nz:U.noise});
+function bMat(){const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});m.onBeforeCompile=s=>{Object.assign(s.uniforms,{dm:U.dmg,nz:U.noise,nr:nearU,tm:U.time});
   s.vertexShader=VHEAD+s.vertexShader.replace('#include <beginnormal_vertex>',VNORM).replace('#include <begin_vertex>',VPOS);
   s.fragmentShader=FHEAD+s.fragmentShader.replace('#include <color_fragment>',FCOL);};return m;}
 function bDepth(){const m=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});m.onBeforeCompile=s=>{s.uniforms.dm=U.dmg;s.vertexShader=VHEAD+s.vertexShader.replace('#include <begin_vertex>',VPOS+'if(vD>.44)transformed.y*=max(.22,1.1-vD);');};return m;}
@@ -155,7 +174,8 @@ function houseGeo(){ // one pitched building, sized by the instance
   q(P(-1,0,1),P(1,0,1),P(1,1,1),P(-1,1,1),[0,0,1],C);q(P(1,0,-1),P(-1,0,-1),P(-1,1,-1),P(1,1,-1),[0,0,-1],C);q(P(1,0,1),P(1,0,-1),P(1,1,-1),P(1,1,1),[e,0,0],C);q(P(-1,0,-1),P(-1,0,1),P(-1,1,1),P(-1,1,-1),[-e,0,0],C);q(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],C);}
  return {p,n,u};
 }
-export const chunks=[];
+export const chunks=[],nearBits=[],nearU={value:1};
+export function nearShow(x,z,d){for(const n of nearBits)n.m.visible=d<n.d&&Math.hypot(n.x-x,n.z-z)<d*1.5+520;}
 function buildings(scene){
  const mat=bMat(),dep=bDepth(),S=560,cw=Math.ceil(G.W/S),ch=Math.ceil(G.H/S),hg=houseGeo();
  const cr=Array.from({length:cw*ch},()=>[]),cp=Array.from({length:cw*ch},()=>[]),ck=b=>Math.min(cw-1,Math.max(0,(b.x-G.X0)/S|0))+cw*Math.min(ch-1,Math.max(0,(b.z-G.Z0)/S|0));
@@ -168,14 +188,25 @@ function buildings(scene){
    const lift=G.ground(b.x,b.z)-y;b.y=y;A.set([b.w,b.h+lift,b.d,Math.max(.05,b.rh)],i*4);B.set([b.st,b.seed,b.id,b.chim+b.hip*2],i*4);
    im.setMatrixAt(i,M4.compose(new THREE.Vector3(b.x,y-.2,b.z),Q.setFromAxisAngle(Y,-b.a),one));});
   g.setAttribute('iA',new THREE.InstancedBufferAttribute(A,4));g.setAttribute('iB',new THREE.InstancedBufferAttribute(B,4));fin(im,k);});
+ const road=(x,z)=>G.kind(x,z)===1;
+ cr.forEach((L,k)=>{const V=[];for(const b of L){if(b.st!==0&&b.st!==7||b.w<7||b.d<7)continue;const c=Math.cos(b.a),s=Math.sin(b.a);let sg=0;for(const q of [7,13,19]){for(const e of [1,-1])if(!sg&&road(b.x-s*e*(b.d/2+q),b.z+c*e*(b.d/2+q)))sg=e;if(sg)break;}if(!sg)continue;
+   const n=Math.max(1,Math.round(b.w/7.6));for(let i=0;i<n;i++){const o=((i+.5)/n-.5)*b.w;V.push({x:b.x+c*o-s*sg*(b.d/2+.35),z:b.z+s*o+c*sg*(b.d/2+.35),a:b.a,w:2.9,h:b.h-.5,d:1.5,y:b.y,st:b.st,seed:b.seed,id:b.id});}}
+  if(!V.length)return;const g=new THREE.InstancedBufferGeometry();for(const [n,q] of [['position',3],['normal',3],['aU',4]])g.setAttribute(n,new THREE.Float32BufferAttribute(n==='aU'?hg.u:n==='normal'?hg.n:hg.p,q));
+  const A=new Float32Array(V.length*4),B=new Float32Array(V.length*4),im=new THREE.InstancedMesh(g,mat,V.length);V.forEach((b,i)=>{A.set([b.w,b.h+Math.max(0,G.ground(b.x,b.z)-b.y),b.d,.05],i*4);B.set([b.st,b.seed,b.id,0],i*4);im.setMatrixAt(i,M4.compose(new THREE.Vector3(b.x,b.y-.2,b.z),Q.setFromAxisAngle(Y,-b.a),one));});
+  g.setAttribute('iA',new THREE.InstancedBufferAttribute(A,4));g.setAttribute('iB',new THREE.InstancedBufferAttribute(B,4));fin(im,k);chunks.pop();nearBits.push({m:im,d:1000,x:G.X0+(k%cw+.5)*S,z:G.Z0+((k/cw|0)+.5)*S});});
  cp.forEach((L,k)=>{if(!L.length)return;const p=[],n=[],u=[],b=[];
   for(const o of L){const y0=low(o.rings[0])-.2,top=o.h+Math.max(0,G.ground(o.x,o.z)-y0);o.y=y0;
    const V=o.rings.map((r,ri)=>{let a=0;for(let i=0;i<r.length;i++){const q=r[(i+1)%r.length];a+=r[i][0]*q[1]-q[0]*r[i][1];}return (a>0)===(ri===0)?r:[...r].reverse();});
    for(const r of V){let run=0;for(let i=0;i<r.length;i++){const s=r[i],e=r[(i+1)%r.length],l=Math.hypot(e[0]-s[0],e[1]-s[1]);if(l<.05)continue;const nx=(e[1]-s[1])/l,nz=-(e[0]-s[0])/l;
-     for(const [q,Y2,U2] of [[s,0,run],[e,top,run+l],[e,0,run+l],[s,0,run],[s,top,run],[e,top,run+l]]){p.push(q[0],y0+Y2,q[1]);n.push(nx,0,nz);u.push(U2,Y2,0,top);b.push(o.st,o.seed,o.id);}run+=l;}}
+     const tp=top+.95;for(const [q,Y2,U2] of [[s,0,run],[e,tp,run+l],[e,0,run+l],[s,0,run],[s,tp,run],[e,tp,run+l]]){p.push(q[0],y0+Y2,q[1]);n.push(nx,0,nz);u.push(U2,Y2,0,top);b.push(o.st,o.seed,o.id);}run+=l;}}
    const vv=V.map(r=>r.map(q=>new THREE.Vector2(q[0],q[1])));let f=[];try{f=THREE.ShapeUtils.triangulateShape(vv[0],vv.slice(1));}catch(e){}
    const all=vv.flat();for(const t of f)for(const i of [t[0],t[2],t[1]]){const q=all[i];p.push(q.x,y0+top,q.y);n.push(0,1,0);u.push(q.x,q.y+4000,1,top);b.push(o.st,o.seed,o.id);}
   }
+  for(const o of L){if(o.h<8||o.st===2&&o.h<9)continue;const r=o.rings[0],rr=mul(o.id),c=[o.x,o.z],top=o.h+Math.max(0,G.ground(o.x,o.z)-o.y)+o.y;const ins=(x,z)=>{let k=false;for(const R of o.rings)for(let a=0,b=R.length-1;a<R.length;b=a++){const A=R[a],B=R[b];if((A[1]>z)!==(B[1]>z)&&x<(B[0]-A[0])*(z-A[1])/(B[1]-A[1])+A[0])k=!k;}return k;};
+   const e=r[1],s=r[0],an=Math.atan2(e[1]-s[1],e[0]-s[0]),ca=Math.cos(an),sa=Math.sin(an);let n2=0;
+   for(let t=0;t<26&&n2<7;t++){const q=r[rr()*r.length|0],f=.25+rr()*.6,x=c[0]+(q[0]-c[0])*f,z=c[1]+(q[1]-c[1])*f,big=n2<1,w=big?2.3:.55,d=big?1.7:.5,h=big?2.5:.9;if(![[1,1],[1,-1],[-1,1],[-1,-1]].every(([a,b])=>ins(x+ca*a*(w+1)-sa*b*(d+1),z+sa*a*(w+1)+ca*b*(d+1))))continue;n2++;
+    const P=(a,y,b)=>[x+ca*a*w-sa*b*d,top+y*h,z+sa*a*w+ca*b*d],F=(A,B,C,D,N,tg)=>{for(const v of [A,B,C,A,C,D]){p.push(...v);n.push(...N);u.push(v[0],tg===1?v[2]+4000:3,tg,3);b.push(o.st,o.seed,o.id);}};
+    F(P(-1,0,1),P(1,0,1),P(1,1,1),P(-1,1,1),[-sa,0,ca],4);F(P(1,0,-1),P(-1,0,-1),P(-1,1,-1),P(1,1,-1),[sa,0,-ca],4);F(P(1,0,1),P(1,0,-1),P(1,1,-1),P(1,1,1),[ca,0,sa],4);F(P(-1,0,-1),P(-1,0,1),P(-1,1,1),P(-1,1,-1),[-ca,0,-sa],4);F(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),[0,1,0],1);}}
   // roof points carry x,z as their texture position; shift so the shader still sees a roof
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('aU',new THREE.Float32BufferAttribute(u,4));g.setAttribute('aB',new THREE.Float32BufferAttribute(b,3));fin(new THREE.Mesh(g,mat),k);});
  function fin(m,k){const x=G.X0+(k%cw+.5)*S,z=G.Z0+((k/cw|0)+.5)*S,sp=new THREE.Sphere(new THREE.Vector3(x,50,z),S*.78);m.geometry.boundingSphere=sp;if(m.isInstancedMesh)m.boundingSphere=sp;m.customDepthMaterial=dep;m.castShadow=m.receiveShadow=true;m.matrixAutoUpdate=false;scene.add(m);chunks.push(m);}

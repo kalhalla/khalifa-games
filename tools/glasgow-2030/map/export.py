@@ -94,8 +94,16 @@ wood=lab==5
 pl=cv2.medianBlur(lab,9)
 paved=np.where(pl==2,1.,np.where(pl==1,.5,np.where(pl==3,.25,np.where(np.isin(pl,[7,8,9,10,11]),.6,0.))))
 def q(a,n=15): return (np.round(np.clip(a,0,1)*n)*255/n).astype(np.uint8)
-A=np.dstack([q(down(majc|minr)),q(down(wood),7),q(down(water))])
-B=np.dstack([q(down(paved),6),q(down(rail),7),q(down(majc),7)])
+# roads are stored as distance to the kerb: 0.5 is the edge, 8 m either way
+def sdf(m):
+    m=cv2.GaussianBlur(m.astype(np.float32),(0,0),2.1)
+    m=cv2.resize(m,(W*2,H*2),interpolation=cv2.INTER_CUBIC)>.48
+    m=m.astype(np.uint8);d=cv2.distanceTransform(m,cv2.DIST_L2,5)-cv2.distanceTransform(1-m,cv2.DIST_L2,5)
+    d=cv2.GaussianBlur(d,(0,0),2.5)[::4,::4]*M/2
+    return (np.clip(d/16+.5,0,1)*255).astype(np.uint8)[:H//2,:W//2]
+bl=lambda m,n:q(cv2.GaussianBlur(down(m),(0,0),1.0),n)
+A=np.dstack([sdf(majc|minr),bl(wood,15),bl(water,31)])
+B=np.dstack([bl(paved,15),bl(rail,15),sdf(majc)])
 def png(a):
     f=io.BytesIO(); Image.fromarray(a).save(f,'PNG',optimize=True); return f.getvalue()
 pa,pb=png(A),png(B); print('png',len(pa)//1024,len(pb)//1024)
