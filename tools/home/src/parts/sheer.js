@@ -1,4 +1,4 @@
-  // SHEER NERVE — a banded butte with a cave at the top and another at the bottom. A 12-second loop: a rider bursts out of the top
+  // SKINNY RIDGE BMX — a banded butte with a cave at the top and another at the bottom. A 12-second loop: a rider bursts out of the top
   // cave, goes off the white lip, flips, lands on the dirt ramp and rides round into the lower cave. A second follows half a loop behind.
   function buildSheer() {
     const g = new THREE.Group(), L = 12, Y = 0.705, TOP = 5.75, ZR = -2.7, LIP = -0.35;
