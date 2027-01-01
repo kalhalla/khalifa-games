@@ -1,10 +1,9 @@
-"""CrazyGames build of Sheer Nerve. Reads the live game and never writes to it.
+"""The first layer of every build: first ride, keys and thumbs, new look, bundled Three.js. Since 1 Jan 2027 the file CrazyGames gets is made by ../race/build.py --portal, which starts from this.
   python3 tools/sheer-nerve/crazygames/build.py [out folder]     default: tools/sheer-nerve/crazygames/dist (not committed)
-  --site as the out folder writes the public test copy at /sheer-nerve-portal/ (unlisted; pushing main publishes it)
 Makes one index.html with Three.js inside. If the live game changes under a patch, the build stops and names the patch."""
 import pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE/'look')); import look; LIVE = HERE.parent / 'base' / 'index.html'   # the ride before the new tracks. The live page is built from the same file by ../main
-OUT = HERE / 'dist' if len(sys.argv) < 2 else HERE.parents[2] / 'sheer-nerve-portal' if sys.argv[1] == '--site' else pathlib.Path(sys.argv[1])
+OUT = HERE / 'dist' if len(sys.argv) < 2 else pathlib.Path(sys.argv[1])
 t = LIVE.read_text()
 def r(old, new, n=1):
     global t

@@ -1,9 +1,9 @@
-"""Checks for the CrazyGames build:  python3 tools/sheer-nerve/crazygames/check.py [pictures folder]
+"""Checks for the CrazyGames build:  python3 tools/sheer-nerve/race/build.py; python3 tools/sheer-nerve/race/build.py --portal; python3 tools/sheer-nerve/crazygames/check.py
 Riders on the first ride (nothing, late, muddled, good), the same planets as the live game, and the same ride at 60, 144 and 165 Hz.
 Everything runs in software-drawn desktop Chromium. It says nothing about real phones."""
 import json, pathlib, sys, time
 from playwright.sync_api import sync_playwright
-HERE = pathlib.Path(__file__).resolve().parent; PAGE = (HERE/'dist'/'index.html').as_uri(); THREE = str(HERE/'three.min.js')
+HERE = pathlib.Path(__file__).resolve().parent; PAGE = (HERE.parent/'race'/'portal'/'index.html').as_uri(); THREE = str(HERE/'three.min.js')
 SIDE = """(o)=>{const P=PD,R=P.R;P.manual(true);P.blind=1;P.firstRide();let t=0,log=[],held=false,why='',dropAt=0,maxd=0,min=99,seen={},q=[];
  const K=P.K(),sch=K.school,ev=(at,f)=>q.push([at,f]);
  while(t<120&&R.mode=='ride'&&!P.waiting()){
@@ -24,10 +24,7 @@ RATE = """(hz)=>{const P=PD,R=P.R;P.manual(true);P.blind=1;P.useInput('touch');P
  // inputs land on whole thirds of a second, which are whole frames at every rate; only the size of the drawn frame changes
  let i=0;while(f<27*hz){while(i<plan.length&&plan[i][0]*hz/3<=f)plan[i++][1]();P.tick(1/hz);f++}
  P.gas(0);P.release();return [hz,f,R.mode,R.s,R.d,R.v]}"""
-def live():  # the live game with only the shuffle mended, to compare tracks with
-  s = (HERE/'build.py').read_text(); g = {}; exec('\n'.join(l for l in s.splitlines() if l.startswith(('SORT =','SHUFFLE ='))), g)
-  t = (HERE.parent/'base'/'index.html').read_text(); assert g['SORT'] in t
-  f = HERE/'dist'/'live-check.html'; f.write_text(t.replace(g['SORT'], g['SHUFFLE'])); return f.as_uri()
+def live(): return (HERE.parent/'race'/'dist'/'index.html').as_uri()      # the same planets as khalifa.games
 def main(shots):
   with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
@@ -43,5 +40,5 @@ def main(shots):
     same = "()=>{const o=[];for(let p=1;p<5;p++)for(let s=1;s<9;s++){PD.load(s*31,p);let h=0;for(let x=0;x<PD.K().end;x+=3){h=(h*31+Math.round(1e4*(PD.H(x)+PD.at(x).x+PD.wide(x)*7+PD.edge(x)*3)))|0}o.push(h+':'+PD.K().posts.length)}return o.join()}"
     l = page(live(), viewport={'width':390,'height':780}, has_touch=True); first = g.evaluate(same); print('same track every time (32 tracks, 6 builds each):', all(g.evaluate(same) == first for _ in range(5)), '| same planets as live:', first == l.evaluate(same))
     for hz in (60, 144, 165, 30): print('ride at', *g.evaluate(RATE, hz))
-    b.close(); (HERE/'dist'/'live-check.html').unlink()
+    b.close()
 if __name__ == '__main__': main(sys.argv[1:] and sys.argv[1])

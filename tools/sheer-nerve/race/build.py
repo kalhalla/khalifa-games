@@ -1,24 +1,27 @@
 """The live Sheer Nerve: endless rides (canyon, town) and races for up to four, joined by invitation. Starts from the CrazyGames build (../crazygames) and adds this folder.
   python3 tools/sheer-nerve/race/build.py            tools/sheer-nerve/race/dist (not committed)
   python3 tools/sheer-nerve/race/build.py --site     /sheer-nerve/ (pushing main publishes it)
-/sheer-nerve-race/ only forwards here, so old invitations work. /sheer-nerve-portal/ is not written. It stops and names the patch if the base has changed under it."""
-import pathlib, subprocess, sys, tempfile
-HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); ROOT = HERE.parents[2]; site = '--site' in sys.argv; OUT = ROOT/'sheer-nerve' if site else HERE/'dist'
+  python3 tools/sheer-nerve/race/build.py --portal   tools/sheer-nerve/race/portal: the one file CrazyGames gets. No friends races (their links lead here), no version, its own saves
+  python3 tools/sheer-nerve/race/build.py --portal --site     the public test copy of that file, /sheer-nerve-portal/
+/sheer-nerve-race/ only forwards here, so old invitations work. It stops and names the patch if the base has changed under it."""
+import pathlib, re, subprocess, sys, tempfile
+HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); ROOT = HERE.parents[2]; site = '--site' in sys.argv; portal = '--portal' in sys.argv; OUT = ROOT/('sheer-nerve-portal' if portal else 'sheer-nerve') if site else HERE/('portal' if portal else 'dist')
 tmp = pathlib.Path(tempfile.mkdtemp()); subprocess.run([sys.executable, str(HERE.parent/'crazygames'/'build.py'), str(tmp)], check=True, stdout=subprocess.DEVNULL); t = (tmp/'index.html').read_text()
 def r(old, new, n=1):
     global t
     assert t.count(old) == n, f'race: {t.count(old)} matches for: {old[:100]}'
     t = t.replace(old, new)
 W = 'https://khalifa.games/sheer-nerve/'
-r('<link rel="icon" href="data:,">\n', f'<meta property="og:type" content="website"><meta property="og:title" content="Sheer Nerve"><meta property="og:description" content="Ride a BMX through a canyon or a hillside town, alone or against three friends. Free in your browser. No download.">\n<meta property="og:url" content="{W}"><meta property="og:image" content="{W}title.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">\n<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sheer Nerve">\n<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">\n')
+if not portal: r('<link rel="icon" href="data:,">\n', f'<meta property="og:type" content="website"><meta property="og:title" content="Sheer Nerve"><meta property="og:description" content="Ride a BMX through a canyon or a hillside town, alone or against three friends. Free in your browser. No download.">\n<meta property="og:url" content="{W}"><meta property="og:image" content="{W}title.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">\n<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sheer Nerve">\n<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">\n')
 r('</style>\n</head>', (HERE/'race.css').read_text()+'</style>\n</head>'); r('<div id="panel" hidden>', (HERE/'race.html').read_text()+'<div id="panel" hidden>')
-r('<button id="go" disabled>Loading</button>', '<div class="pair"><button id="go" disabled>Loading</button><button id="goT" hidden></button></div><div class="pair"><button id="friends">Race friends<small>Up to four, by link</small></button><button id="practice">Race bots<small>Same tracks, for practice</small></button></div>')
-t = t.replace("'sn-cg-best'", "'sn-best'").replace("'sn-cg-set'", "'sn-set'")          # the live game's own saves
+r('<button id="go" disabled>Loading</button>', '<div class="pair"><button id="go" disabled>Loading</button><button id="goT" hidden></button></div><button id="daily"></button><div class="pair"><button id="friends">Race friends<small>Up to four, by link</small></button><button id="practice">Race bots<small>Same tracks, for practice</small></button></div>' if not portal else '<div class="pair"><button id="go" disabled>Loading</button><button id="goT" hidden></button></div><div class="pair"><button id="daily"></button><button id="practice">Race<small>Three rivals, three tracks</small></button></div><button id="friends" hidden></button>')
+r('<div class="foot">', '<button id="goals"></button><div class="foot">'); r('<p class="go" id="again1">', '<ul id="cgoals" class="goals"></ul><p id="cwon" hidden></p><p class="go" id="again1">')
+if not portal: t = t.replace("'sn-cg-best'", "'sn-best'").replace("'sn-cg-set'", "'sn-set'")          # the live game's own saves
 # 1 Jan 2027: the race page became the game. Keep the better of the two bests, and spare people who have already ridden the lessons
-r("let S = { ...DEF };", "try { const get = k => JSON.parse(localStorage.getItem(k) || '{}'), a = get('sn-best'), b = get('sn-race-best'), m = (x, y) => Math.max(x||0, y||0); if (a.runs || b.runs) { localStorage.setItem('sn-best', JSON.stringify({ ...b, ...a, best:m(a.best,b.best), bestT:m(a.bestT,b.bestT), runs:m(a.runs,0)+m(b.runs,0), school:1 })); localStorage.removeItem('sn-race-best'); } } catch (e) {}\nlet S = { ...DEF };")
+if not portal: r("let S = { ...DEF };", "try { const get = k => JSON.parse(localStorage.getItem(k) || '{}'), a = get('sn-best'), b = get('sn-race-best'), m = (x, y) => Math.max(x||0, y||0); if (a.runs || b.runs) { localStorage.setItem('sn-best', JSON.stringify({ ...b, ...a, best:m(a.best,b.best), bestT:m(a.bestT,b.bestT), runs:m(a.runs,0)+m(b.runs,0), school:1 })); localStorage.removeItem('sn-race-best'); } } catch (e) {}\nlet S = { ...DEF };")
 # ---- hooks into the ride. Every one does nothing unless a race is on
-r("size(); show(); words(); if (stats.school) goHome(); else firstRide();", (HERE/'race.js').read_text()+"\nsize(); show(); words(); goHome(); $('friends').hidden = !CANNET; if (CANNET && okCode(INVITED)) toLobby(true);")
-r("function start() {\n  if (!home) return; ", "function start(town) {\n  if (!home || !$('lobby').hidden) return; if (!stats.school && town !== 1) { audio(); firstRide(); return; } TOWN = town === 1 ? 1 : 0; BK = TOWN ? 'bestT' : 'best'; ")
+r("size(); show(); words(); if (stats.school) goHome(); else firstRide();", (HERE/'race.js').read_text()+(HERE/'goals.js').read_text()+("\nsize(); show(); words(); if (stats.school) goHome(); else firstRide();" if portal else "\nsize(); show(); words(); goHome(); $('friends').hidden = !CANNET; if (CANNET && okCode(INVITED)) toLobby(true);"))
+r("function start() {\n  if (!home) return; ", "function start(town) {\n  if (!home || !$('lobby').hidden || !$('garage').hidden) return; if (!stats.school && town !== 1) { audio(); firstRide(); return; } DAILY = town === 2 ? dayNo() : 0; if (DAILY) bump('daily',1); TOWN = DAILY ? DAILY%2 : town === 1 ? 1 : 0; BK = TOWN ? 'bestT' : 'best'; ")
 r("LK = setLook(planet)", "LK = setLook(TOWN ? 101+(planet-1)%2 : RC.look || planet)")
 # the town has its own light: a clear midday by the sea, or the last hour of sun
 r("function setLook(p) {", """const TOWNS = [
@@ -49,10 +52,10 @@ r("$('ride').hidden = $('quit').hidden = home;", "$('ride').hidden = home || RC.
 for f in ('puff(x, y, z, n, pow) {', 'burst(f, dur, vol, type, at) {', 'thud(vol, f0) {', 'say(t, d) {'): r('function '+f, 'function '+f+' if (RC.sim) return;')
 if not site: r("function raceStep(d) {", "function raceStep(d) { if (window.hands) hands();"); r("window.PD = {", "window.PD = { ev:x => eval(x), ")          # the tests reach inside; the published page has no such door
 r("window.PD = {", "window.PD = { NET, RC, RIG, goRace, call, ready, toMenu, standing, rideBot, restart, clock, gasOn:v => gasOn = v, ")
-r("const h = innerHeight, top = wideView ? h*.22 : $('by').getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : $('low').getBoundingClientRect().top-10;", "const lob = !$('lobby').hidden, h = innerHeight, top = wideView ? h*.22 : lob ? 56 : $('by').getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : lob ? $('lobby').firstChild.getBoundingClientRect().top-14 : $('low').getBoundingClientRect().top-10;")
+r("const h = innerHeight, top = wideView ? h*.22 : $('by').getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : $('low').getBoundingClientRect().top-10;", "const lobE = !$('lobby').hidden ? $('lobby') : !$('garage').hidden ? $('garage') : null, lob = !!lobE, h = innerHeight, top = wideView ? h*.22 : lob ? 56 : $('by').getBoundingClientRect().bottom+26, bot = wideView ? h*.8 : lob ? lobE.firstChild.getBoundingClientRect().top-14 : $('low').getBoundingClientRect().top-10;")
 r("const l = clamp(2.5*h/(.849*Math.max(60, bot-top)), 6, 15)", "const l = clamp(Math.max(2.5*h/(.849*Math.max(60, bot-top)), lob ? 5.4/(.849*Math.min(cam.aspect,1)) : 0), 6, 15)")
 r("sx = wideView ? 1.9 : 0;", "sx = wideView ? lob ? 3 : 1.9 : 0;")
-r("if (home) { if ((e.code === 'Space'", "if (!$('lobby').hidden || !$('board').hidden) return; if (home) { if ((e.code === 'Space'")          # keys belong to the buttons there
+r("if (home) { if ((e.code === 'Space'", "if (!$('lobby').hidden || !$('board').hidden || !$('garage').hidden) return; if (home) { if ((e.code === 'Space'")          # keys belong to the buttons there
 # ---- the track: spines, esses, drop-offs and tunnels, shared with the live game (../main). The CrazyGames copy keeps the old tracks
 import tracks; tracks.apply(r, "  if (planet > 1) to(130, -15, -.06); else if (SCHOOL)")
 r("  set.add(K.cave-.05);", "  set.add(K.cave-.05); for (const t of K.tunnels) { set.add(t.a); set.add(t.b); } for (const q of K.decks) set.add(q.s-.03);")
@@ -84,5 +87,21 @@ r("U.uOut.value = (1-V.cave)*", "U.uOut.value = (1-V.cave)*(1-(V.tl||0))*")
 r("  const ty = R.y + V.bk + high -", "  const ty = R.y + V.bk + mix(high, Math.min(high,2.9), V.tn) -")
 r("$('ride').onclick = () => { leave();", "$('ride').onclick = () => { if (RC.solo) { $('ride').blur(); return again(); } leave();")
 r("$('go').textContent = 'Ride';", "{ const g = $('go'), t = $('goT'); g.innerHTML = 'Canyon<small>Endless ride</small>'; t.innerHTML = 'Town<small>Endless ride</small>'; t.hidden = false; t.onclick = () => { t.blur(); start(1); }; }"); r("$('go').onclick = start;", "$('go').onclick = () => start(0);"); t = tracks.after(t)
+# ---- goals, gear and today's track (goals.js). "Town" and "Canyon" keep their bests; today's track keeps its own for the day
+r("let TOWN = 0, LV = 0, BK = 'best';", "let TOWN = 0, LV = 0, BK = 'best', DAILY = 0;")
+r("LV = stats[BK] >= 300 || stats.best >= 300 ? 1 : 0;", "LV = stats[BK] >= 300 || stats.best >= 300 ? 1 : 0; RN = { j:0, b:0, u:0 }; if (DAILY) { LV = 0; seed = dailySeed(DAILY); } if (!SCHOOL) dayIn(); wear();")
+r("  SCHOOL = true; newRun(); SCHOOL = false;", "  TOWN = DAILY = 0; BK = 'best'; SCHOOL = true; newRun(); SCHOOL = false;")
+r("  if (R.burst) { R.burst = false; R.big = false; return; }\n  if (big) {", "  if (R.burst) { R.burst = false; R.big = false; return; }\n  landed(big, q, flips);\n  if (big) {")
+r("note('planet', run.planet); buildWorld", "note('planet', run.planet); bump('planet',run.planet,1); if (TOWN) bump('wave',1); { const u = claim(); if (u) { toast(u); wear(); } } buildWorld")
+r("  $('perf').hidden = ", "  goalsCard(); $('perf').hidden = ")
+r("teach(dt); V.white", "teach(dt); goalTick(dt); V.white")
+r("$('best').textContent = stats[BK] ? 'Best ' + stats[BK] + ' m' : '';", "$('best').textContent = DAILY ? 'Today\u2019s best ' + today1().best + ' m' : stats[BK] ? 'Best ' + stats[BK] + ' m' : '';")
+r("function goHome() { portal(false);", "function goHome() { portal(false); DAILY = 0; keep(); wear(); titleGoals(); tq = []; tqT = 0; $('toast').hidden = true;")
+r("$('ride').textContent = RC.solo ? 'Restart race' : 'New track';", "$('ride').textContent = RC.solo ? 'Restart race' : DAILY ? 'Start again' : 'New track';")
+if portal:      # nothing in the file may lead off their site
+    t = re.sub(r"CANNET = LOCAL \|\| [^;]*;", "CANNET = false;", t, count=1); t = re.sub(r"const RELAY = LOCAL && [^,]*?, LETTERS", "const RELAY = '', LETTERS", t, count=1); t = re.sub(r"INVITED = \(QS.*?slice\(0,8\)", "INVITED = ''", t, count=1)
 r("body*vA*mix(", "body*vA*uPuff*mix(")
-sys.path.insert(0, str(HERE.parent)); import version; version.write(t, OUT, "t.onclick = () => { t.blur(); start(1); }; }")
+if portal:
+    assert 'khalifa' not in t.lower() and 'workers.dev' not in t, 'an address is still in the page'; left = set(re.findall(r'https?://[^\s"\'<>)]+|wss?://[^\s"\'<>)]+', t.replace((HERE.parent/'crazygames'/'three.min.js').read_text(), ''))); assert left == {'https://sdk.crazygames.com/crazygames-sdk-v3.js'}, left
+    OUT.mkdir(parents=True, exist_ok=True); (OUT/'index.html').write_text(t); print(OUT/'index.html', len(t)//1024, 'KB')
+else: sys.path.insert(0, str(HERE.parent)); import version; version.write(t, OUT, "t.onclick = () => { t.blur(); start(1); }; }")
