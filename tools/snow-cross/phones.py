@@ -26,7 +26,7 @@ with sync_playwright() as p:
   shot=lambda g,n: g.screenshot(path=f'{OUT}/{n}.png',timeout=120000)
   # the page draws a picture only now and then here: software drawing would otherwise starve the clock
   LIGHT="()=>{const r=PD.info;PD.light&&PD.light(true)}"
-  A=phone('A',BASE+'?'+REL); A.fill('#name','Khal'); shot(A,'01-menu'); A.tap('#friends'); A.wait_for_timeout(600); shot(A,'02-invite'); code=A.evaluate('PD.NET.code'); link=BASE+'?join='+code+'&'+REL; print('code',code)
+  A=phone('A',BASE+'?menu&'+REL); A.fill('#name','Khal'); shot(A,'01-menu'); A.tap('#friends'); A.wait_for_timeout(600); shot(A,'02-invite'); code=A.evaluate('PD.NET.code'); link=BASE+'?join='+code+'&'+REL; print('code',code)
   B=phone('B',link); shot(B,'03-invited'); B.fill('#name','Ramsey'); B.tap('#accept'); C=phone('C',link); C.fill('#name','<b>Max'); C.tap('#accept'); C.wait_for_timeout(1500); shot(A,'04-lobby-host'); shot(B,'05-lobby-guest')
   ok('three seats, three colours',A.evaluate('PD.NET.seats.filter(Boolean).length')==3 and sorted(g.evaluate('PD.riders.indexOf(PD.me)') for g in (A,B,C))==[0,1,2])
   ok('odd names are cleaned',A.evaluate('PD.NET.seats[2].name')=='bMax')
@@ -51,7 +51,8 @@ with sync_playwright() as p:
     s=sorted(x[0] for x in out); d=sorted(x[1] for x in out); n=len(s); return dict(samples=n,along_median=round(s[n//2],2),along_95=round(s[int(n*.95)],2),across_median=round(d[n//2],2),across_95=round(d[int(n*.95)],2))
   A.evaluate("document.querySelectorAll('#lobby .runs button')[2].click()"); A.wait_for_timeout(5000); ok('the host picks the hard run and every phone builds it',[g.evaluate('PD.run') for g in P]==[2,2,2]); ok('same course on every phone',len(set(g.evaluate("PD.K().fin.toFixed(3)+' '+PD.H(700).toFixed(4)") for g in P))==1); ok('guests cannot change it',B.evaluate("document.querySelectorAll('#lobby .runs button')[0].disabled"))
   A.evaluate("document.querySelectorAll('#lobby .runs button')[1].click()");      # and changes his mind just before starting
-  A.tap('#begin'); A.wait_for_timeout(2500); ok('everyone is at the gate',all(g.evaluate('PD.ui')=='race' for g in P)); gate(P); t=[g.evaluate("PD.race.t-(PD.NET.off+performance.now()-PD.NET.T0)/1000") for g in P]; ok('race clocks follow the shared clock '+str([round(x,3) for x in t]),max(map(abs,t))<.2)
+  A.evaluate('PD.tally.m=[3,3,0,0,0,0];PD.S.K=1;PD.NET.seats[0].kit=1'); A.wait_for_timeout(1500);
+  A.tap('#begin'); A.wait_for_timeout(2500); ok('everyone is at the gate',all(g.evaluate('PD.ui')=='race' for g in P)); ok('the host\'s kit shows on every phone',[g.evaluate('PD.riders[0].kit') for g in P]==[1,1,1]); gate(P); t=[g.evaluate("PD.race.t-(PD.NET.off+performance.now()-PD.NET.T0)/1000") for g in P]; ok('race clocks follow the shared clock '+str([round(x,3) for x in t]),max(map(abs,t))<.2)
   A.wait_for_timeout(9000); [g.evaluate('PD.light(false)') for g in P]; A.wait_for_timeout(500); [shot(g,'06-race-'+n) for g,n in zip(P,'ABC')]; [g.evaluate('PD.light(true)') for g in P]
   ended(P); A.wait_for_timeout(700); O=[g.evaluate("PD.race.order.map(r=>r.i+':'+r.time.toFixed(2)).join(' ')") for g in P]; print('    ',O[0]); ok('all three show the same result',len(set(O))==1); print('     A v B',agree(A,B,1)); print('     B v C',agree(B,C,1))
   [shot(g,'07-result-'+n) for g,n in zip(P,'ABC')]; ok('win counted once',A.evaluate('PD.NET.wins.reduce((a,b)=>a+b)')==1)

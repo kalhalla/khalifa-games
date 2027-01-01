@@ -67,6 +67,24 @@ async function banger(request, env, url) {
   } catch (e) { return say({}, 500); }
 }
 
+// 4. Snow Cross: /__sx/day keeps the daily run's table, one best time per browser per day. Same rules as above: for fun, not proof, kept for 60 days.
+let sxMade = false;
+async function snow(request, env, url) {
+  const origin = request.headers.get("origin") || "", head = { "content-type": "application/json", "cache-control": "no-store", vary: "origin" };
+  if (origin) { if (!BC_OK.test(origin)) return new Response("{}", { status: 403, headers: head }); head["access-control-allow-origin"] = origin; }
+  const say = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: head }), db = env.PLAYS, now = Date.now(), today = Math.floor(now / 864e5);
+  if (url.pathname !== "/__sx/day") return say({}, 404);
+  try {
+    if (!sxMade) { await db.batch([db.prepare("CREATE TABLE IF NOT EXISTS sx_day (d INTEGER, pid TEXT, name TEXT, ms INTEGER, ts INTEGER, PRIMARY KEY (d, pid))"), db.prepare("CREATE INDEX IF NOT EXISTS sx_day_ms ON sx_day (d, ms)"), db.prepare("DELETE FROM sx_day WHERE d < ?1").bind(today - 60)]); sxMade = true; }
+    const post = request.method === "POST"; let q = {}; if (post) { const b = await request.text(); if (b.length > 400) return say({}, 413); try { q = JSON.parse(b) || {}; } catch (e) { return say({}, 400); } }
+    const d = int(post ? q.d : url.searchParams.get("d"), 0, 1e6), pid = txt(post ? q.pid : url.searchParams.get("pid"), 16); if (d === null || d > today + 1 || d < today - 60) return say({}, 400);
+    if (post) { const ms = int(q.ms, 0, 9e5); if (pid.length < 8 || d < today - 1 || ms === null || ms < 35000) return say({}, 400);
+      await db.prepare("INSERT INTO sx_day (d, pid, name, ms, ts) VALUES (?1,?2,?3,?4,?5) ON CONFLICT (d, pid) DO UPDATE SET name = ?3, ms = ?4, ts = ?5 WHERE ?4 < ms").bind(d, pid, bcName(q.n), ms, now).run(); }
+    const [top, all, me] = await db.batch([db.prepare("SELECT name, ms, pid = ?2 AS me FROM sx_day WHERE d = ?1 ORDER BY ms, ts LIMIT 8").bind(d, pid), db.prepare("SELECT COUNT(*) AS n FROM sx_day WHERE d = ?1").bind(d), db.prepare("SELECT m.ms AS ms, (SELECT COUNT(*) FROM sx_day o WHERE o.d = m.d AND (o.ms < m.ms OR (o.ms = m.ms AND o.ts < m.ts))) + 1 AS r FROM sx_day m WHERE m.d = ?1 AND m.pid = ?2").bind(d, pid)]);
+    return say({ top: top.results.map((x) => [x.name, x.ms, x.me ? 1 : 0]), n: all.results[0].n, me: me.results[0] ? [me.results[0].r, me.results[0].ms] : null });
+  } catch (e) { return say({}, 500); }
+}
+
 const EVENTS = new Set(["load", "play", "hb", "end", "ev"]);
 const txt = (v, n) => String(v == null ? "" : v).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, n);
 const int = (v, lo, hi) => { v = Math.round(+v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null; };
@@ -103,6 +121,7 @@ export default {
 
     if (p === "/__p") return record(request, env);
     if (p.startsWith("/__bc/")) return banger(request, env, url);
+    if (p.startsWith("/__sx/")) return snow(request, env, url);
 
     if (p === PREFIX) {
       url.pathname = PREFIX + "/";
