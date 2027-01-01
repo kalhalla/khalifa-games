@@ -1,0 +1,8 @@
+// node tools/shoot.cjs <outdir> <scenes.json|js expr file>   pictures of the built page in Chrome with software 3D
+const path=require('path'),fs=require('fs');const pw=require('/opt/npm-tools/node_modules/playwright-core');
+const OUT=process.argv[2]||'shots',PAGE='file://'+path.join(__dirname,'../dist/index.html');fs.mkdirSync(OUT,{recursive:true});
+(async()=>{const b=await pw.chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),errs=[];
+ const open=async(w,h,touch)=>{const c=await b.newContext({viewport:{width:w,height:h},hasTouch:!!touch,isMobile:!!touch,deviceScaleFactor:1}),p=await c.newPage();p.on('pageerror',e=>errs.push(e.message+' '+(e.stack||'').split('\n')[1]));p.on('console',m=>['error','warning'].includes(m.type())&&errs.push(m.text().slice(0,700)));const t=Date.now();await p.goto(PAGE);try{await p.waitForFunction('window.__g',null,{timeout:90000});}catch(e){console.log('no start');}console.log('loaded in',Date.now()-t);return p;};
+ const snap=async(p,n,o={})=>{await p.evaluate(o=>{const g=window.__g;if(o.at){g.C.x=g.C.tx=(o.at[0]-1880)*1.3406;g.C.z=g.C.tz=(o.at[1]-1560)*1.3406;}if(o.d)g.C.d=g.C.td=o.d;if(o.yaw!==undefined)g.C.yaw=g.C.ty=o.yaw;if(o.step)g.step(o.step);},o);await p.waitForTimeout(o.w||2500);await p.screenshot({path:`${OUT}/${n}.png`});console.log(n);};
+ try{await require(path.resolve(process.argv[3]))({open,snap,errs});}catch(e){console.log('ERR',e.message);}
+ console.log('errors:',errs.length?[...new Set(errs)].slice(0,6).join('\n'):'none');await b.close();})();
