@@ -3,7 +3,7 @@
 // The room, seats, shared clock and change of host follow Snow Cross. Same relay as Heavy Carat (600 characters a message, nothing
 // stored). Codes here are DD plus 6, so they cannot meet Heavy Carat's 5, Snow Cross's 6 or One War's 7.
 // Each phone runs its own car, the host's phone also runs the rivals, and every hard hit is sent to whoever runs the other car.
-const VER = 3, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)khalifa\.games$/.test(location.hostname);
+const VER = 3, QS = new URLSearchParams(location.search), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), CANNET = LOCAL || /(^|\.)(khalifa\.games|crazygames\.com)$/.test(location.hostname);
 const RELAY = LOCAL && QS.get('relay') || 'wss://belt-relay.calhalla.workers.dev/room/', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', rid = n => { let c = ''; while (n--) c += LETTERS[Math.random() * LETTERS.length | 0]; return c; };
 const cleanName = s => String(s || '').replace(/[^\p{L}\p{N} '\-]/gu, '').trim().slice(0, 10), num = (v, a, b) => { v = +v; return isFinite(v) ? clamp(v, a, b) : 0; }, now = () => performance.now(), netNow = () => now() + NET.off;
 const NET = { on: false, host: false, ws: null, code: '', tag: rid(8), seats: [null, null, null, null], my: 0, ep: 0, hostTag: '', heard: 0, off: 0, rtt: 1e9, to: 0, tries: 0, racing: false, no: 0, sentAt: 0, tick: 0, wins: [0, 0, 0, 0], ready: {}, joined: false, away: 0, adopt: 0, order: null, full: '' };
@@ -17,7 +17,7 @@ function retry() { NET.tries++; clearTimeout(NET.to); NET.to = setTimeout(connec
 const hi = () => nsend({ t: 'hi', g: NET.tag, n: store.name || '', k: pick, v: VER, e: NET.ep });
 function roster() { nsend({ t: 'r', e: NET.ep, g: NET.tag, v: VER, q: NET.seats.map(s => s ? [s.tag, s.name, s.k] : 0), w: NET.wins, on: NET.racing ? 1 : 0, y: NET.seats.map(s => s && NET.ready[s.tag] ? 1 : 0) }); lobby(); }
 function openRoom(code, host) { Object.assign(NET, { on: true, host, code, seats: [null, null, null, null], my: 0, ep: 0, hostTag: host ? NET.tag : '', wins: [0, 0, 0, 0], ready: {}, joined: host, racing: false, off: 0, rtt: 1e9, heard: now(), adopt: 0, order: null, full: '', late: false }); if (host) NET.seats[0] = { tag: NET.tag, name: store.name || '', k: pick, at: now() }; connect(); }
-function leaveRoom() { if (NET.on) nsend({ t: 'bye', g: NET.tag }); NET.on = NET.host = NET.joined = NET.racing = false; NET.order = null; clearTimeout(NET.to); const w = NET.ws; NET.ws = null; if (w) { w.onclose = null; setTimeout(() => { try { w.close(); } catch (e) {} }, 150); } }
+function leaveRoom() { if (NET.on) { nsend({ t: 'bye', g: NET.tag }); cgLeft(); } NET.on = NET.host = NET.joined = NET.racing = false; NET.order = null; clearTimeout(NET.to); const w = NET.ws; NET.ws = null; if (w) { w.onclose = null; setTimeout(() => { try { w.close(); } catch (e) {} }, 150); } }
 function toBot(c) { if (c && c !== me && c.ctl === 'net') { c.ctl = 'bot'; c.net = null; c.stuck = c.off = c.rev = 0; } }
 function dropSeat(i) { if (i < 0 || !NET.seats[i]) return; const who = NET.seats[i]; NET.seats[i] = null; delete NET.ready[who.tag]; NET.wins[i] = 0; if (NET.racing) toBot(cars[i]); roster(); allReady(); }
 function takeHost() { NET.host = true; NET.ep++; NET.hostTag = NET.tag; if (NET.racing) cars.forEach((c, i) => { if (!NET.seats[i]) toBot(c); }); roster(); }

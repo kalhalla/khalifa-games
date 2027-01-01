@@ -34,6 +34,7 @@ const SLOPE = Math.atan(RAMP.h / (RAMP.b - RAMP.a));
 // PACE runs the whole of the driving faster than the clock: speed, grip, braking, jumps and rivals together, so the balance holds.
 // Online everybody must share it, so the slider only counts when racing alone.
 const PACE = 1.69, pace = () => NET.on ? PACE : PACE * TUNE.pace;
+const PORTAL = false/*@@portal@@*/;      // true in the CrazyGames build
 const TUNE = { pace: 1, steer: 1, help: .7, cam: 1, turn: 14, rivals: 1 };
 let store = {}; try { store = JSON.parse(localStorage.getItem('dd76') || '{}'); Object.assign(TUNE, store.tune); } catch (e) {}
 const save = () => { try { localStorage.setItem('dd76', JSON.stringify({ ...store, tune: TUNE })); } catch (e) {} };
@@ -137,6 +138,16 @@ function paint(tex, hue) {
   return m;
 }
 
+// Riders: the first bike on the grid keeps the white suit with red flashes, the rest get leathers of their own. White cloth takes the
+// first colour, the red flashes take the second, and boots, visor and trim stay as they are.
+const SUITS = [null, [0x2460c8, 0xf6ead8], [0xd6281c, 0xf6ead8], [0xf4bd1c, 0x1c1a1c], [0x26262c, 0xf4bd1c], [0x1f8a5b, 0xf6ead8], [0xf07a1e, 0x1c1a1c], [0x7a3fb0, 0xf4bd1c], [0x3cc1c3, 0xd6281c]];
+function leathers(n) {
+  const m = new THREE.MeshPhongMaterial({ map: M.rider.tex, shininess: 0, flatShading: true, side: THREE.DoubleSide }), s = SUITS[n % SUITS.length]; if (!s) return m; const a = { value: linCol(s[0]) }, b = { value: linCol(s[1]) };
+  m.onBeforeCompile = q => { q.uniforms.uA = a; q.uniforms.uB = b; q.fragmentShader = 'uniform vec3 uA, uB;\n' + q.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    { vec3 c=diffuseColor.rgb; float hi=max(c.r,max(c.g,c.b)), lo=min(c.r,min(c.g,c.b)), cloth=smoothstep(.3,.5,lo), flash=smoothstep(.25,.45,c.r-max(c.g,c.b))*(1.-cloth); diffuseColor.rgb=mix(mix(c,uA*hi,cloth),uB*(.35+.75*c.r),flash); }`); };
+  return m;
+}
+
 // ============================================================ PARTICLES + SCRAP (one draw call each)
 const dummy = new THREE.Object3D(), tcol = new THREE.Color();
 function pool(n, geo, basic) { const m = new THREE.InstancedMesh(geo, basic ? new THREE.MeshBasicMaterial() : new THREE.MeshPhongMaterial({ shininess: 0, flatShading: true }), n); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setColorAt(i, tcol.setHex(0xffffff)); dummy.scale.setScalar(0); dummy.updateMatrix(); for (let i = 0; i < n; i++) m.setMatrixAt(i, dummy.matrix); scene.add(m); return { m, n, i: 0, a: [] }; }
@@ -158,15 +169,15 @@ function stepPool(P, dt, kind) {
 
 // ============================================================ SOUND
 const SND = (() => {
-  let c, out, eng = [], bufs = {}, rk = null, nb;
-  function wake() { try { if (!c) { c = new (window.AudioContext || window.webkitAudioContext)(); out = c.createGain(); out.gain.value = .5; out.connect(c.destination); for (const k in ENGINE_MP3) c.decodeAudioData(un(ENGINE_MP3[k]), b => bufs[k] = b, () => {}); nb = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } if (c.state === 'suspended') c.resume(); } catch (e) {} }
+  let c, out, quiet = false, eng = [], bufs = {}, rk = null, nb;
+  function wake() { try { if (!c) { c = new (window.AudioContext || window.webkitAudioContext)(); out = c.createGain(); out.gain.value = quiet ? 0 : .5; out.connect(c.destination); for (const k in ENGINE_MP3) c.decodeAudioData(un(ENGINE_MP3[k]), b => bufs[k] = b, () => {}); nb = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } if (c.state === 'suspended') c.resume(); } catch (e) {} }
   const loop = k => { if (!bufs[k]) return null; const s = c.createBufferSource(), g = c.createGain(); s.buffer = bufs[k]; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(out); s.start(); return { s, g, k }; };
   function engine(kind, t, on) { if (!c) return; const want = kind === 'bike' ? ['twin'] : ['carIdle', 'carMid', 'carHigh']; if (!eng.length || eng[0].k !== want[0]) { eng.forEach(e => e.s.stop()); eng = want.map(loop).filter(Boolean); if (eng.length < want.length) { eng.forEach(e => e.s.stop()); eng = []; return; } }
     const v = kind === 'bike' ? [1] : [clamp(1 - t * 3, 0, 1), clamp(1 - Math.abs(t - .5) * 2.4, 0, 1), clamp(t * 2.4 - 1.2, 0, 1)]; eng.forEach((e, i) => { e.g.gain.setTargetAtTime(on ? v[i] * .32 : 0, c.currentTime, .06); e.s.playbackRate.setTargetAtTime(.75 + t * .6, c.currentTime, .06); }); }
   function rocket(on) { if (!c) return; if (!rk) rk = loop('rocket'); if (rk) rk.g.gain.setTargetAtTime(on ? .6 : 0, c.currentTime, .08); }
   function noise(dur, f, g, to) { if (!c) return; const s = c.createBufferSource(), q = c.createBiquadFilter(), a = c.createGain(), t = c.currentTime; s.buffer = nb; q.type = 'lowpass'; q.frequency.setValueAtTime(f, t); if (to) q.frequency.exponentialRampToValueAtTime(to, t + dur); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(q); q.connect(a); a.connect(out); s.start(t, Math.random() * .4, dur); }
   function tone(f, dur, g, type) { if (!c) return; const o = c.createOscillator(), a = c.createGain(), t = c.currentTime; o.type = type || 'square'; o.frequency.setValueAtTime(f, t); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(a); a.connect(out); o.start(t); o.stop(t + dur); }
-  return { wake, engine, rocket, tone, crash(p) { p = clamp(p, 0, 1); noise(.25 + p * .7, 900 + p * 3000, p * .9, 90); for (let i = 0; i < 1 + p * 4; i++) tone(rn(180, 900), .12 + p * .25, .05 * p, 'triangle'); }, cheer(p) { noise(1.6, 1500, .25 * p, 700); }, horn() { tone(330, .5, .12); tone(415, .5, .12); } };
+  return { wake, engine, rocket, mute(v) { quiet = v; if (out) out.gain.value = v ? 0 : .5; }, tone, crash(p) { p = clamp(p, 0, 1); noise(.25 + p * .7, 900 + p * 3000, p * .9, 90); for (let i = 0; i < 1 + p * 4; i++) tone(rn(180, 900), .12 + p * .25, .05 * p, 'triangle'); }, cheer(p) { noise(1.6, 1500, .25 * p, 700); }, horn() { tone(330, .5, .12); tone(415, .5, .12); } };
 })();
 
 // ============================================================ RACERS
@@ -199,15 +210,19 @@ function build(f) {
     if (k.startsWith('wheel')) { const p = new THREE.Group(), m = add(src.parts[k], mat); p.position.copy(m.position); m.position.set(0, 0, 0); p.add(m); p.userData = { m, front: k[5] === 'F' }; o.hi.add(p); o.wheels.push(p); }
     else { const m = add(src.parts[k], mat, true); o.keys.push(k); o.hi.add(m); if (k === 'body') o.body = m; if (k === 'rocket') o.rocket = m; }
   }
-  if (f.k === 'bike') { o.rider = add(M.rider.parts.body, new THREE.MeshPhongMaterial({ map: M.rider.tex, shininess: 0, flatShading: true, side: THREE.DoubleSide })); o.hi.add(o.rider); }
+  if (f.k === 'bike') { o.rider = add(M.rider.parts.body, leathers(f.suit | 0)); o.hi.add(o.rider); }
   for (const k in src.parts) { const q = src.parts[k], m = new THREE.Mesh(q.lo = q.lo || coarse(q.g), mat); m.position.fromArray(q.pos); o.lo.add(m); } if (o.rider) { const q = M.rider.parts.body; o.riderLo = new THREE.Mesh(q.lo = q.lo || coarse(q.g), o.rider.material); o.lo.add(o.riderLo); }
   if (f.k === 'car') { const p = new THREE.Mesh(new THREE.CircleGeometry(.5, 20), new THREE.MeshPhongMaterial({ map: plate(f.no), shininess: 0 })); p.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); src.top = src.top || roof(src.parts.body.g, -.3); p.position.set(-.3, src.top + .03, 0); tilt.add(p); o.plate = p; }
   if (f.k === 'rocket') { const fl = new THREE.Group(); [[.42, 4.2, 0xE8380C], [.34, 3.1, 0xFF7A1A], [.24, 2, 0xFFC23A], [.13, 1.1, 0xFFF4C8]].forEach(([r, l, c]) => { const q = new THREE.ConeGeometry(r, l, 8); q.translate(0, l / 2, 0); q.rotateZ(Math.PI / 2); fl.add(new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: linCol(c), fog: false, transparent: true, opacity: c === 0xE8380C ? .7 : 1 }))); }); fl.position.set(-2.08, 1.79, 0); fl.visible = false; tilt.add(fl); o.flame = fl; }
   scene.add(g); return o;
 }
 function tagCar(c, name, col) { const t = text(256, 64, x => { x.font = '40px ' + FONT; x.textAlign = 'center'; const w = Math.min(250, x.measureText(name).width + 28); x.fillStyle = '#2a1a10'; x.fillRect(128 - w / 2, 4, w, 56); x.fillStyle = col; x.fillText(name, 128, 47, 236); }), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, fog: false })); s.scale.set(5, 1.25, 1); s.position.y = 3.4; c.v.g.add(s); c.v.tag = s; }
-// Far away nobody counts bolts: snap the points to a grid and drop the triangles that vanish.
-function coarse(g, cell = .17) { const p = g.attributes.position, key = {}, map = [], I = g.index.array, out = []; for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) / cell) + '_' + Math.round(p.getY(i) / cell) + '_' + Math.round(p.getZ(i) / cell); map[i] = k in key ? key[k] : key[k] = i; } for (let i = 0; i < I.length; i += 3) { const a = map[I[i]], b = map[I[i + 1]], c = map[I[i + 2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); } const n = new THREE.BufferGeometry(); n.setAttribute('position', p); n.setAttribute('uv', g.attributes.uv); n.setAttribute('normal', g.attributes.normal); n.setIndex(out); n.boundingSphere = g.boundingSphere; return n; }
+// Far away nobody counts bolts: snap the points to a grid, drop the triangles that vanish, and give each one left a single colour from its own middle.
+function coarse(g, cell = .17) {
+  const p = g.attributes.position, t = g.attributes.uv, key = {}, map = [], I = g.index.array, P = [], U = []; for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) / cell) + '_' + Math.round(p.getY(i) / cell) + '_' + Math.round(p.getZ(i) / cell); map[i] = k in key ? key[k] : key[k] = i; }
+  for (let i = 0; i < I.length; i += 3) { const q = [I[i], I[i + 1], I[i + 2]], m = q.map(v => map[v]); if (m[0] === m[1] || m[1] === m[2] || m[0] === m[2]) continue; const u = (t.getX(q[0]) + t.getX(q[1]) + t.getX(q[2])) / 3, v = (t.getY(q[0]) + t.getY(q[1]) + t.getY(q[2])) / 3; for (const k of m) { P.push(p.getX(k), p.getY(k), p.getZ(k)); U.push(u, v); } }
+  const n = new THREE.BufferGeometry(); n.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); n.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); n.computeVertexNormals(); return n;
+}
 function roof(g, x) { const p = g.attributes.position; let y = 0; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) - x) < .4 && Math.abs(p.getZ(i)) < .4) y = Math.max(y, p.getY(i)); return y; }
 function scrapAll() { for (const c of cars) { scene.remove(c.v.g); c.v.own.forEach(g => g.dispose()); c.v.mat.dispose(); if (c.v.plate) { c.v.plate.material.map.dispose(); c.v.plate.material.dispose(); } if (c.v.rider) { scene.remove(c.v.rider); c.v.rider.material.dispose(); } if (c.v.tag) { c.v.tag.material.map.dispose(); c.v.tag.material.dispose(); } } cars = []; for (const P of [puffs, fires, bits]) P.a.forEach((p, i) => { if (p) p.l = p.m; }); }
 
@@ -219,8 +234,9 @@ function start(humans, seed) {
   // Two grids of ten, one on each loop, the same distance from the crossing. People start in the second and third rows, split between the grids.
   const ppl = [], rest = [], hs = mix([[1, 2], [FIELD / 2 + 1, FIELD / 2 + 2]].map(mix)); field.forEach((f, i) => (f.hum ? ppl : rest).push(i)); mix(ppl); const slots = [], free = mix([...Array(FIELD).keys()]);
   ppl.forEach((i, n) => { const q = hs[n % 2][n >> 1]; slots[i] = q; free.splice(free.indexOf(q), 1); }); rest.forEach(i => slots[i] = free.pop());
-  field.forEach((f, i) => {
+  let bikes = 0; field.forEach((f, i) => {
     const sl = slots[i], row = sl % (FIELD / 2), base = (sl >= FIELD / 2 ? HALF : LEN) - 64 - row * 5.2, d = row % 2 ? 2.6 : -2.6, p = pt(base, d), K = KIND[f.k];
+    if (f.k === 'bike') f.suit = bikes++;
     cars.push({ i, f, K, v: build(f), ctl: 'bot', x: p.x, z: p.z, y: 0, h: p.h, vx: 0, vz: 0, vy: 0, w: 0, s: wrapS(base), prog: -row * 5.2 - 2, d, hp: f.mad ? 70 : K.hp, spare: f.mad ? SPARES : 0, back: 0, air: false, pitch: 0, roll: 0, steer: 0, fuel: 1, burn: 0, pull: 0, eng: 1, stuck: 0, rev: 0, off: 0, ghost: 0, lap: 0, rank: i + 1, plan: '', planC: -9, err: 0, dead: false, finT: 0, deadT: 0, lane: rn(-3, 3), over: null, thr: 0, brk: 0, knock: {}, net: null, skill: rn(.94, 1), inv: K.mass * 1.9 });
   });
   cars.forEach(c => { const p = at(c.s); c.d = (c.x - p.x) * -p.dz + (c.z - p.z) * p.dx; });
@@ -345,7 +361,8 @@ function hurt(c, p, nx, nz, by) {       // n points from the car into whatever i
   const f = nx * Math.cos(c.h) + nz * Math.sin(c.h), r = -nx * Math.sin(c.h) + nz * Math.cos(c.h);
   if (nx || nz) dent(c, f, r, clamp(p / 26, .06, .75));
   if (c.dead || p < 3 || !own(c)) return; if (by) { c.by = by; c.byT = T; }
-  const zone = f < -.6 ? .45 : Math.abs(r) > .75 ? 1.45 : 1; let dmg = (p - 2.5) * 1.15 * zone; if (by && by.f.mad) dmg *= .4; if (c.f.mad) dmg *= 1.7;   // rockets throw people about more than they kill them if (c.f.k === 'bike' && by) dmg *= 1.15;
+  const zone = f < -.6 ? .45 : Math.abs(r) > .75 ? 1.45 : 1; let dmg = (p - 2.5) * 1.15 * zone; if (by && by.f.mad) dmg *= .4; if (c.f.mad) dmg *= 1.7; if (c === me && !NET.on && store.n < 3) dmg *= .55;   // go easy on somebody's first two races
+     // rockets throw people about more than they kill them if (c.f.k === 'bike' && by) dmg *= 1.15;
   if (phase !== 'count' && !c.finT) c.hp -= dmg;
   if (f > .6) c.eng = Math.max(.2, c.eng - dmg / 110); else if (Math.abs(r) > .75) c.pull = clamp(c.pull + Math.sign(r) * dmg / 420, -.22, .22);
   if (c.hp <= 0) wreck(c);
