@@ -58,7 +58,7 @@ export class Field{
   const D=[],dk=R()<.5?-1:1;for(let i=0;i<6;i++)D.push([cx+r[0]*dk*(40+i*7)+f[0]*(Math.sin((dk*3)*.62+ph)*am*0-2-i*i*1.5),cz+r[1]*dk*(40+i*7)+f[1]*(-2-i*i*1.5)]);
   const C=[];for(let i=0;i<9;i++)C.push([cx-f[0]*(2+i*8)+r[0]*(Math.sin(i*1.3)*6+8),cz-f[1]*(2+i*8)+r[1]*(Math.sin(i*1.3)*6+8)]);
   const W=[];for(let i=-10;i<=10;i++)W.push([cx+r[0]*i*8+f[0]*(25+(R()-.5)*3),cz+r[1]*i*8+f[1]*(25+(R()-.5)*3)]);
-  const t={u:u.id,x:cx,z:cz,side:u.side,m:[],pts:[]};for(const [P,w] of [[L,11],[C,9],[D,9]]){const m=this.ribbon(P,w);if(m){t.m.push(m);}}const wi=this.fence(W);if(wi)t.m.push(wi);
+  const t={u:u.id,rx:r[0],rz:r[1],x:cx,z:cz,side:u.side,m:[],pts:[]};for(const [P,w] of [[L,11],[C,9],[D,9]]){const m=this.ribbon(P,w);if(m){t.m.push(m);}}const wi=this.fence(W);if(wi)t.m.push(wi);
   for(let i=0;i<L.length-1;i++)for(let k=0;k<4;k++){const q=k/4,x=L[i][0]+(L[i+1][0]-L[i][0])*q,z=L[i][1]+(L[i+1][1]-L[i][1])*q;if(this.free(x,z))t.pts.push([x,z]);}
   for(let i=1;i<C.length;i++)if(this.free(...C[i]))t.pts.push(C[i]);
   this.tr.push(t);return t;}

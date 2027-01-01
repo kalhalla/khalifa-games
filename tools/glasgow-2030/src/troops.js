@@ -7,15 +7,7 @@ import {manDown,carApart,chunks,streamer,setScale,SOIL,BRICK,METAL} from './debr
 import {scorch,U} from './city.js';
 import * as S from './sound.js';
 import {Field} from './ground.js';
-const RES=2.6812,OW=Math.ceil(G.W/RES),OH=Math.ceil(G.H/RES),occ=new Uint8Array(OW*OH);
-function fill(b,pts){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of pts){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
- for(let j=Math.max(0,(z0-G.Z0)/RES|0);j<=Math.min(OH-1,(z1-G.Z0)/RES);j++)for(let i=Math.max(0,(x0-G.X0)/RES|0);i<=Math.min(OW-1,(x1-G.X0)/RES);i++){const x=G.X0+(i+.5)*RES,z=G.Z0+(j+.5)*RES;let c=false;for(let a=0,p=pts.length-1;a<pts.length;p=a++){const A=pts[a],B=pts[p];if((A[1]>z)!==(B[1]>z)&&x<(B[0]-A[0])*(z-A[1])/(B[1]-A[1])+A[0])c=!c;}if(c)occ[j*OW+i]=1;}}
-for(const b of G.rects){const c=Math.cos(b.a)/2,s=Math.sin(b.a)/2,w=b.w+1.2,d=b.d+1.2;fill(b,[[b.x+c*w-s*d,b.z+s*w+c*d],[b.x-c*w-s*d,b.z-s*w+c*d],[b.x-c*w+s*d,b.z-s*w-c*d],[b.x+c*w+s*d,b.z+s*w-c*d]]);}
-for(const b of G.polys)fill(b,b.rings[0]);
-const isOcc=(x,z)=>{const i=(x-G.X0)/RES|0,j=(z-G.Z0)/RES|0;return i<0||j<0||i>=OW||j>=OH?1:occ[j*OW+i];};
-const bad=(x,z,r)=>isOcc(x,z)||G.kind(x,z)===3||(r>0&&(isOcc(x+r,z)||isOcc(x-r,z)||isOcc(x,z+r)||isOcc(x,z-r)));
-function spot(x,z,r,hug){if(bad(x,z,r)){for(let q=3;q<40;q+=3)for(let k=0;k<8;k++){const a=k*.785+q,X=x+Math.cos(a)*q,Z=z+Math.sin(a)*q;if(!bad(X,Z,r))return [X,Z];}return [x,z];}
- if(hug)for(let q=3;q<16;q+=2.6)for(let k=0;k<4;k++){const c=[1,0,-1,0][k],s=[0,1,0,-1][k];if(isOcc(x+c*q,z+s*q)&&q>3)return [x+c*(q-2.6),z+s*(q-2.6)];}return [x,z];}
+import {makeView,think,apart,bad,hole,noHoles} from './men.js';
 const MEN={inf:1,para:1,at:1,rinf:1,vdv:1};
 const h1=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
 const M4=new THREE.Matrix4(),V=new THREE.Vector3(),VX=new THREE.Vector3(),VY=new THREE.Vector3(),VZ=new THREE.Vector3(),C=new THREE.Color(),E=new THREE.Euler(),Qn=new THREE.Quaternion(),Sc=new THREE.Vector3();
@@ -34,8 +26,8 @@ export class Troops{
   const ghost=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});
   const mk=(g,m,n,cast,rec)=>{if(!g)return null;const o=new THREE.InstancedMesh(g,m,n);o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);if(rec){o.setColorAt(0,C.set(1,1,1));o.instanceColor.setUsage(THREE.DynamicDrawUsage);}o.frustumCulled=false;o.castShadow=cast;o.receiveShadow=rec;o.count=0;scene.add(o);return o;};
   for(const k in HULL){const n=k==='mor'?40:110;this.meshes[k]={key:k,n,h:mk(HULL[k],mv,n,true,true),t:mk(TUR[k],mv,n,true,true)};if(k!=='mor')this.meshes[k].N={key:k,n:36,h:mk(HULLN[k],mv,36,false,true),t:mk(TURN[k],mv,36,false,true),S:{h:mk(HULL[k],ghost,36,true,false),t:mk(TUR[k],ghost,36,true,false)}};}
-  const sm=new THREE.MeshLambertMaterial({vertexColors:true});const pose='vec3 transformed=position;'+`if(aW>0.&&aX>.5&&aX<2.5){float w=sin(tt*10.+aW*40.+(aX>1.5?3.14159:0.))*.75;float l=.84-position.y;transformed.z+=sin(w)*l;transformed.y+=(1.-cos(w))*l;if(l>.38&&sin(w)>0.)transformed.y+=(l-.38)*sin(w)*.7;}
-    if(aW>0.)transformed.y+=abs(sin(tt*10.+aW*40.))*.05;
+  const sm=new THREE.MeshLambertMaterial({vertexColors:true});const pose='vec3 transformed=position;'+`if(aW>0.&&aX>.5&&aX<2.5){float w=sin(aW*6.2832+(aX>1.5?3.14159:0.))*.75;float l=.84-position.y;transformed.z+=sin(w)*l;transformed.y+=(1.-cos(w))*l;if(l>.38&&sin(w)>0.)transformed.y+=(l-.38)*sin(w)*.7;}
+    if(aW>0.)transformed.y+=abs(sin(aW*6.2832))*.05;
     if(aW<-.5&&aW>-1.5){if(aX<.5||aX>2.5)transformed.y-=.40;else if(aX<1.5){if(position.y>.47){float l=.90-position.y;transformed.z=-l+(position.y-.68)*0.;transformed.y=.50-position.z;}else transformed.z-=.43;}else{if(position.y>.47)transformed.y-=.40;else{float l=.47-position.y;transformed.z=.05+l;transformed.y=.09+position.z*.4;}}}
     if(aW<-1.5&&aX>2.5){transformed.y=1.235+(-.24-position.z)+.42;transformed.z=-.30+(position.y-1.235)*.9;}
     if(aW<-1.5&&aX>.5&&aX<2.5)transformed.x+=(aX<1.5?-1.:1.)*(.9-position.y)*.22;`;
@@ -48,20 +40,18 @@ export class Troops{
   this.proj={};for(const [k,g,n] of [['rk',rocket(),80],['ger',geran(),16],['fpv',quadcopter(),24]]){const m=new THREE.InstancedMesh(g,mat,n);m.frustumCulled=false;m.count=0;scene.add(m);this.proj[k]=m;}
   this.hg=[apache(),ka52()];const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.translate(64,64);for(let i=0;i<4;i++){x.rotate(Math.PI/2);const g=x.createLinearGradient(0,0,60,0);x.fillStyle='rgba(14,15,18,.72)';x.beginPath();x.moveTo(0,0);x.arc(0,0,62,-.10,.10);x.fill();}x.fillStyle='rgba(20,22,27,.30)';x.beginPath();x.arc(0,0,62,0,7);x.fill();const t=new THREE.CanvasTexture(c);
   this.disc=new THREE.Mesh(new THREE.CircleGeometry(1,28).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide}));this.mat=mat;}
- reset(b){if(b)this.field.reset(b);this.v.clear();this.bl=[];this.later=[];this.bf=[];this.wreck=[];this.fires=[];for(const h of this.heli.values())this.scene.remove(h.g);this.heli.clear();}
+ reset(b){noHoles();if(b)this.field.reset(b);this.v.clear();this.bl=[];this.later=[];this.bf=[];this.wreck=[];this.fires=[];for(const h of this.heli.values())this.scene.remove(h.g);this.heli.clear();}
  // white smoke from a tank's launchers when it is hit
  smokes(u,v){const e=v.e[Math.random()*v.e.length|0],y=G.ground(e.x,e.z);for(let i=-3;i<=3;i++){const a=e.h+i*.28,d=13+Math.random()*5;for(let k=0;k<2;k++)puff(e.x+Math.sin(a)*d,y+1+k*2,e.z-Math.cos(a)*d,(Math.random()-.5)*3,1.5,(Math.random()-.5)*3,7+Math.random()*3,6+Math.random()*3,6,.1+Math.random()*.3);puff(e.x+Math.sin(a)*3,y+3,e.z-Math.cos(a)*3,Math.sin(a)*26,3,-Math.cos(a)*26,.8,2,6);}}
  count(u){return MEN[u.type]?u.n:u.n;}
- layout(u,v){const inf=MEN[u.type],c=Math.cos(u.h),s=Math.sin(u.h),R=u.T.ur;v.lx=u.x;v.lz=u.z;v.lh=u.h;
-  if(inf&&v.t&&v.t.pts.length){const P=v.t.pts,n=v.e.length;for(let i=0;i<n;i++){const p=P[(i*P.length/n|0)%P.length],e=v.e[i];e.tx=p[0]+(e.p-.5)*.9;e.tz=p[1]+(h1(i,2)-.5)*.9;e.pit=1;}return;}
-  for(let i=0;i<v.e.length;i++){let a,b;if(inf){a=(h1(i,u.id)*2-1)*R*1.25;b=(h1(i,u.id+9)-.45)*R*1.25;}else{const n=v.e.length,row=i%2,k=(i-(n-1)/2);a=k*Math.min(19,R*2.3/n)+(h1(i,u.id)-.5)*6;b=(row?1:-.4)*20+(h1(i,3+u.id)-.5)*12;}
-   const [x,z]=spot(u.x+c*a-s*b,u.z+s*a+c*b,inf?0:4.2,inf&&h1(i,u.id+4)<.75);const e=v.e[i];e.tx=x;e.tz=z;e.pit=0;}}
- view(u){let v=this.v.get(u.id);if(!v){v={e:[],tu:0};if(!u.side&&(u.type==='inf'||u.type==='at')&&!u.path.length&&this.bt<2){v.t=this.field.dig(u,this.bb);v.t0=1;}for(let i=0;i<u.n0;i++){const a=h1(i,u.id)*6.28,r=Math.sqrt(h1(i,u.id+5))*u.T.ur*.8;v.e.push({x:u.x+Math.cos(a)*r,z:u.z+Math.sin(a)*r,h:u.h,tx:u.x,tz:u.z,w:0,p:h1(i,u.id+7)});}this.layout(u,v);if(!u.side&&!u.path.length)for(const e of v.e){e.x=e.tx;e.z=e.tz;}this.v.set(u.id,v);}return v;}
+ view(u){let v=this.v.get(u.id);if(!v){v=makeView(u);if(!u.side&&(u.type==='inf'||u.type==='at')&&!u.path.length&&this.bt<2){v.pre=this.field.dig(u,this.bb);}this.v.set(u.id,v);}return v;}
  update(b,dt,cam,dist,real){
   this.bt=b.t;this.bb=b;const now=b.t,ms=Math.max(1.4,Math.min(3.0,dist/330)),vs=Math.max(1.22,Math.min(2.5,dist/560)),cx=cam.x,cz=cam.z,n={},mn=[0,0];for(const k in this.meshes)n[k]=0;setScale(ms);const fg=dist>620?1:0,nn={},mc=[0,0],nR=dist*1.05+70;for(const k in this.meshes)nn[k]=0;
   for(const m of this.men)if(m.geometry!==m.gs[fg])m.geometry=m.gs[fg];
   for(let i=this.later.length-1;i>=0;i--)if(this.later[i].t<=now){const f=this.later[i].f;this.later.splice(i,1);f();}
   this.bl=this.bl.filter(q=>now-q.t<1.3);
+  if(dt>0)apart(b.units.filter(u=>u.n>0&&u.T.veh&&this.v.has(u.id)).map(u=>this.v.get(u.id)),dt);
+  const ctx={bl:this.bl,inc:b.shots.filter(s=>!s.tu&&s.t1-now<1&&s.t1>now).map(s=>({x:s.x,z:s.z,t1:s.t1,r:{mor:12,he:20,grad:18}[s.kind]||34})),dig:u=>{const V=this.v.get(u.id);return V&&V.pre?(V.pre=null,this.field.dig(u,b)):this.field.dig(u,b);},off:false};
   for(const u of b.units){const v0=this.v.get(u.id);
    if(u.n<=0&&!v0)continue;const v=this.view(u);
    while(v.e.length>u.n){ // the ones nearest the burst are the ones it takes
@@ -69,24 +59,14 @@ export class Troops{
     if(at<0)at=Math.random()*v.e.length|0;const e=v.e.splice(at,1)[0];if(u.side&&u.seen<=now-7)continue;
     if(u.T.veh)this.addWreck(u,e);else if(MEN[u.type]){if(manDown(u.side,e.x,e.z,ms,hit)===2)this.field.stain(e.x,e.z);}}
    if(!v.e.length){this.v.delete(u.id);continue;}
-   const inf=MEN[u.type],moving=u.mv>0;
-   if(moving){v.was=1;v.t=null;v.t0=0;const T=u.trail,sp=inf?2.4:u.T.veh?17:6;
-    for(let i=0;i<v.e.length;i++){const e=v.e[i];let back=(inf?(i>>1):i)*(inf?2.5:sp),k=T.length-1,x=u.x,z=u.z,px=u.x+Math.sin(u.h),pz=u.z-Math.cos(u.h);
-     while(k>=0){const [a,c]=T[k],d=Math.hypot(a-x,c-z);if(d>=back&&d>0){const f=back/d;px=x;pz=z;x+=(a-x)*f;z+=(c-z)*f;back=0;break;}back-=d;px=x;pz=z;x=a;z=c;k--;}
-     const dx=px-x,dz=pz-z,l=Math.hypot(dx,dz)||1,sd=inf?((i&1)?4.6:-4.6)+(e.p-.5)*3:(i&1?3.3:-3.3);if(back>0){e.tx=x+(e.p-.5)*50;e.tz=z+(h1(i,3)-.5)*50;}else{e.tx=x-dz/l*sd;e.tz=z+dx/l*sd;}}
-   }else if(inf&&!v.t0&&u.dug>.6&&u.st!=='broken'&&G.urban(u.x,u.z)<.75){v.t0=1;v.t=this.field.dig(u,b);this.layout(u,v);}
-   else if(v.was||Math.hypot(u.x-v.lx,u.z-v.lz)>16||Math.abs(Math.atan2(Math.sin(u.h-v.lh),Math.cos(u.h-v.lh)))>1){v.was=0;if(!v.t||Math.hypot(u.x-v.t.x,u.z-v.t.z)>110)this.layout(u,v);else{v.lx=u.x;v.lz=u.z;v.lh=u.h;}}
-   const hid=u.side&&u.seen<now-6;const off=Math.hypot(u.x-cx,u.z-cz)>dist*2.2+500;
-   const lim=(u.T.spd*1.45+(inf?1:2))*dt,tgt=u.tg&&u.tg.n>0?u.tg:null;
-   const mesh=inf?null:this.meshes[u.type];
-   for(let i=0;i<v.e.length;i++){const e=v.e[i];let dx=e.tx-e.x,dz=e.tz-e.z,d=Math.hypot(dx,dz);
-    if(d>160){e.x=e.tx;e.z=e.tz;d=0;}
-    if(d>.6){const s=Math.min(d,lim*(d>30?1.6:1));e.x+=dx/d*s;e.z+=dz/d*s;if(!hid&&!off&&(u.T.veh||i%5===0)){e.td=(e.td||0)+s;const L=u.T.veh?2.5*vs:3.1;for(let q=0;e.td>L&&q<5;q++){e.td-=L;const bx=e.x-dx/d*e.td,bz=e.z-dz/d*e.td,ba=Math.atan2(dx,-dz);if(G.kind(bx,bz)!==3)u.T.veh?this.field.track(bx,bz,ba,3.5*Math.min(vs,1.5),L*1.04):this.field.foot(bx,bz,ba);}}const a=Math.atan2(dx,-dz);let q=a-e.h;q=Math.atan2(Math.sin(q),Math.cos(q));e.h+=q*Math.min(1,real*(inf?9:3.2));e.w=.01+e.p*.9;}
-    else{e.w=0;const a=tgt?Math.atan2(tgt.x-e.x,-(tgt.z-e.z)):u.h+(e.p-.5)*.7;let q=a-e.h;q=Math.atan2(Math.sin(q),Math.cos(q));e.h+=q*Math.min(1,real*(inf?5:.7));}
+   const inf=MEN[u.type],hid=u.side&&u.seen<now-6,off=Math.hypot(u.x-cx,u.z-cz)>dist*2.2+500,tgt=u.tg&&u.tg.n>0?u.tg:null,mesh=inf?null:this.meshes[u.type];
+   if(dt>0){ctx.off=off||hid;think(u,v,b,dt,ctx);}
+   for(let i=0;i<v.e.length;i++){const e=v.e[i];
     if(hid||off)continue;
+    if(dt>0&&e.mv>0&&(u.T.veh||e.k%5===0)){e.td=(e.td||0)+e.mv;const L=u.T.veh?2.5*vs:3.1,sg=e.sp<0?-1:1;for(let q=0;e.td>L&&q<5;q++){e.td-=L;const bx=e.x-Math.sin(e.h)*sg*e.td,bz=e.z+Math.cos(e.h)*sg*e.td;if(G.kind(bx,bz)!==3)u.T.veh?this.field.track(bx,bz,e.h,3.5*Math.min(vs,1.5),L*1.04):this.field.foot(bx,bz,e.h);}}
     const y=G.ground(e.x,e.z);
     const close=dist<250&&Math.hypot(e.x-cx,e.z-cz)<nR;
-    if(inf){const nr=close&&mc[u.side]<420,m=nr?this.menN[u.side]:this.men[u.side],k=nr?mc[u.side]++:mn[u.side]++;if(k>=m.cap)continue;const pit=e.pit&&e.w===0;const prone=!pit&&e.w===0&&(u.sup>.3||u.dug>.4||tgt)&&e.p<.5,kneel=!pit&&!prone&&e.w===0&&(tgt||u.sup>.15||u.dug>.2)&&e.p<.84;const cs=Math.cos(-e.h)*ms,sn=Math.sin(-e.h)*ms,A=m.instanceMatrix.array,o=k*16;
+    if(inf){const nr=close&&mc[u.side]<420,m=nr?this.menN[u.side]:this.men[u.side],k=nr?mc[u.side]++:mn[u.side]++;if(k>=m.cap)continue;const pit=e.st===4,prone=e.st===2,kneel=e.st===1;e.w=e.st===3?.02+e.ph*.96:0;const cs=Math.cos(-e.h)*ms,sn=Math.sin(-e.h)*ms,A=m.instanceMatrix.array,o=k*16;
       if(prone){A[o]=cs;A[o+1]=0;A[o+2]=-sn;A[o+4]=-sn;A[o+5]=.10*ms;A[o+6]=-cs;A[o+8]=sn*.1;A[o+9]=ms;A[o+10]=cs*.1;}
       else{A[o]=cs;A[o+1]=0;A[o+2]=-sn;A[o+4]=0;A[o+5]=ms;A[o+6]=0;A[o+8]=sn;A[o+9]=0;A[o+10]=cs;}
       A[o+3]=A[o+7]=A[o+11]=0;A[o+12]=e.x;A[o+13]=y+(prone?.22*ms:pit?-.62*ms:0);A[o+14]=e.z;A[o+15]=1;m.aw.array[k]=prone?-2:kneel?-1:e.w;
@@ -94,7 +74,6 @@ export class Troops{
     }else{const nr=close&&mesh.N&&nn[u.type]<36,me=nr?mesh.N:mesh,k=nr?nn[u.type]++:n[u.type]++;if(k>=me.n)continue;this.put(me,k,e.x,y,e.z,e.h,vs,tgt?Math.atan2(tgt.x-e.x,-(tgt.z-e.z)):e.h,e,real,u.side?.94:1);
       if(u.type==='mor')for(let q=0;q<2;q++){const m=this.men[0],kk=mn[0];if(kk>=m.cap)break;const a=e.p*6+q*2.4;M4.makeRotationY(-a).scale(V.set(ms,ms,ms)).setPosition(e.x+Math.cos(a)*2*ms*.8,y,e.z+Math.sin(a)*2*ms*.8);m.setMatrixAt(kk,M4);m.aw.array[kk]=0;mn[0]++;}}
    }
-   if(!hid&&!off&&dt>0&&u.T.arm&&now-u.hit<1&&now>(v.sm||0)){v.sm=now+16+Math.random()*12;this.smokes(u,v);}
    if(!hid&&!off&&dt>0)this.shootFx(u,v,dt,dist,inf,vs);
   }
   for(const w of this.wreck){const M=this.meshes[w.t],nr=M.N&&dist<250&&Math.hypot(w.x-cx,w.z-cz)<nR&&nn[w.t]<36,m=nr?M.N:M,k=nr?nn[w.t]++:n[w.t]++;if(k>=m.n)continue;this.put(m,k,w.x,G.ground(w.x,w.z)-.1,w.z,w.h,vs,w.h+w.r,w,1,.16);}
@@ -177,7 +156,7 @@ export class Troops{
    if(e.r>44){ // the great ones: a second roll of fire and a column that stands over the city
     for(let i=0;i<26;i++){const a=Math.random()*6.283,q=Math.random()*K*.35;puff(e.x+Math.cos(a)*q,y+4+Math.random()*K*.25,e.z+Math.sin(a)*q,Math.cos(a)*K*.5,K*(.5+Math.random()*.9),Math.sin(a)*K*.5,1.3+Math.random()*1.1,K*(.2+Math.random()*.2),2,.08+Math.random()*.22);}
     for(let i=0;i<26;i++)puff(e.x+(Math.random()-.5)*K*.35,y+K*.3+i*K*.055,e.z+(Math.random()-.5)*K*.35,(Math.random()-.5)*14,16+Math.random()*26,(Math.random()-.5)*14,11+Math.random()*8,K*(.26+Math.random()*.26),0,.35+i*.05);chunks(e.x,y+1,e.z,60,K*.7,1.5,SOIL,.25);}
-   scorch(e.x,e.z,e.r*.34+3,.7);{const q={he:9,mor:5,gm:12,grad:7,tos:13,isk:26,kal:20,ger:10,fpv:3.6}[e.kind];if(q)this.field.crater(e.x,e.z,q);}S.boom(e.x,e.z,Math.min(1.8,e.r/26));return e.r/22;}
+   scorch(e.x,e.z,e.r*.34+3,.7);{const q={he:9,mor:5,gm:12,grad:7,tos:13,isk:26,kal:20,ger:10,fpv:3.6}[e.kind];if(q){this.field.crater(e.x,e.z,q);if(q>=5)hole(e.x,e.z);}}S.boom(e.x,e.z,Math.min(1.8,e.r/26));return e.r/22;}
   if(e.k==='chip'&&dist<1100){const q=e.b,y=q.y??G.ground(q.x,q.z),dx=e.x-q.x,dz=e.z-q.z,l=Math.hypot(dx,dz)||1,r=Math.min(l,(q.d||20)*.5+1),x=q.x+dx/l*r,z=q.z+dz/l*r,h=y+q.h*(.3+Math.random()*.5);chunks(x,h,z,10+e.v*60|0,10,.42,BRICK,.05,.7);for(let i=0;i<5;i++)puff(x,h,z,dx/l*9+(Math.random()-.5)*8,2,dz/l*9+(Math.random()-.5)*8,2.6+Math.random()*1.6,4+Math.random()*4,1);}
   if(e.k==='alight'){if(this.bf.length>60)this.bf.shift();this.bf.push({b:e.b,t:e.t});}
   if(e.k==='burn'){const q=e.b,y=q.y??G.ground(q.x,q.z),w=q.w||34,d=q.d||28,c=Math.cos(q.a||0),sn=Math.sin(q.a||0),at=(u,v)=>[q.x+c*u-sn*v,q.z+sn*u+c*v],R=Math.random;
@@ -195,6 +174,7 @@ export class Troops{
   if(e.k==='sam'){const v=this.heli.get(e.h.id);if(v){for(let i=0;i<16;i++){const q=i/16;puff(e.u.x+(v.x-e.u.x)*q,G.ground(e.u.x,e.u.z)+(v.y-G.ground(e.u.x,e.u.z))*q,e.u.z+(v.z-e.u.z)*q,0,0,0,2,3.5,1);}boom(v.x,v.y,v.z,10,0);S.boom(v.x,v.z,.4);}}
   if(e.k==='down'){const v=this.heli.get(e.h.id);if(v){boom(v.x,v.y,v.z,26,1);carApart(v.x,v.y,v.z,1.4,1);boom(v.x,G.ground(v.x,v.z),v.z,26,1);S.boom(v.x,v.z,1);this.fire(v.x,G.ground(v.x,v.z)+2,v.z,7,90,50);scorch(v.x,v.z,12,1);}}
   if(e.k==='hell'){const v=this.heli.get(e.h.id),t=this.v.get(e.u.id);if(v&&t&&t.e.length){const q=t.e[Math.random()*t.e.length|0];for(let i=0;i<14;i++){const f=i/14;puff(v.x+(q.x-v.x)*f,v.y+(G.ground(q.x,q.z)-v.y)*f,v.z+(q.z-v.z)*f,0,0,0,1.2,2.6,1,f*.3);}boom(q.x,G.ground(q.x,q.z)+1,q.z,16,0);this.bl.push({x:q.x,z:q.z,r:10,t:b.t});S.whoosh(v.x,v.z);S.boom(q.x,q.z,.4);}}
+  if(e.k==='smoke'){const v=this.v.get(e.u.id);if(v&&v.e.length)for(let i=0;i<Math.min(6,v.e.length);i++)this.smokes(e.u,v);}
   if(e.k==='dud')puff(e.x,G.ground(e.x,e.z)+1,e.z,0,3,0,1.2,4,1);
   return 0;}
 }
