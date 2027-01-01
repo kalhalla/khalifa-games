@@ -6,7 +6,7 @@ import {initDebris,flushDebris,clearDebris} from './debris.js';
 import {clock,quality,initFx,tickFx,snowMat,fogU,resetFx} from './fx.js';
 import {Troops,keyMeshes} from './troops.js';
 import * as S from './sound.js';
-const $=s=>document.querySelector(s),clamp=(v,a,b)=>v<a?a:v>b?b:v,kg=(n,d)=>{try{window.kgEvent?window.kgEvent(n,d||{}):setTimeout(()=>window.kgEvent&&window.kgEvent(n,d||{}),2500);}catch(e){}};
+const $=s=>document.querySelector(s),clamp=(v,a,b)=>v<a?a:v>b?b:v,kg=(n,d)=>{try{window.kgEvent?window.kgEvent(n,d):setTimeout(()=>window.kgEvent&&window.kgEvent(n,d),2500);}catch(e){}}; // the site's counter takes text of up to 24 characters, letters digits . _ : - only
 const Q=new URLSearchParams(location.search);
 let R,scene,cam,sun,hemi,sky,tr,B=null,mode='load',speed=1,paused=false,muted=false,skill='normal',seed=1;
 const C={x:0,z:0,d:1100,yaw:0,tx:0,tz:0,td:1100,ty:0,shake:0};let Fb=38,clk=0,touch=0,soft=false,AU={on:true,until:0,ph:'',seen:{},mis:-99};try{AU.on=localStorage.getItem('gl_auto')!=='0';}catch(e){}
@@ -36,10 +36,10 @@ function look(t){const k=t<.5?t*2:2-t*2,e=Math.sin(k*1.45)*1,az=(-52+t*104)*Math
  const f=col(0xa3aebd,dusk>dawn?0x7d86a2:0xb9b4be,warm);scene.fog.color.copy(f);scene.background.copy(f);sky.material.uniforms.a.value.copy(f);sky.material.uniforms.b.value.copy(col(0x7688a3,dusk>dawn?0x39466b:0x6d7ea0,warm));fogU.col.value.copy(f);}
 function begin(){seed=Q.has('seed')?+Q.get('seed'):Math.random()*1e9|0;B=new Battle(seed,skill);tr.reset(B);clearCity();resetFx();clearDebris();AU.until=0;AU.ph='';AU.seen={};touch=clk-2;sel=[];arm=null;log=[];pings=[];speed=1;paused=false;mode='play';S.start();
  document.body.className='play';$('#menu').hidden=true;$('#over').hidden=true;$('#pause').hidden=true;const [x,z]=G.px(1850,900);C.tx=x;C.tz=z;C.td=W<H?1500:1250;C.ty=0;C.yaw=.5;C.d=3400;setDamage(B.dmg);card();sup();
- say({txt:'Hold the east end until dusk. Tap a unit, then tap the ground.',lv:1});kg('glasgow_start',{skill});$('#spd').textContent='1×';}
+ say({txt:'Hold the east end until dusk. Tap a unit, then tap the ground.',lv:1});kg('glasgow_start',skill);$('#spd').textContent='1×';}
 function end(){const o=B.over,l=B.lost;mode='over';sel=[];arm=null;document.body.className='';$('#over').hidden=false;$('#og').textContent=o.grade;$('#og').className=o.win?'w':'l';$('#ow').textContent=o.why;
  const c=(v)=>v.toLocaleString('en-GB');$('#os').innerHTML=`<tr><th></th><th>Ours</th><th>Theirs</th></tr><tr><td>Soldiers lost</td><td>${c(l.uk.men)}</td><td>${c(l.ru.men)}</td></tr><tr><td>Vehicles and guns lost</td><td>${l.uk.veh}</td><td>${l.ru.veh}</td></tr><tr><td>Strength left</td><td>${Math.round(B.sA*100)}%</td><td>${Math.round(B.sB*100)}%</td></tr><tr><td>Districts held</td><td>${o.held} of 9</td><td>${9-o.held} of 9</td></tr><tr><td>Buildings wrecked</td><td colspan="2">${c(B.dmg.reduce((s,v)=>s+(v>.44?1:0),0))} of ${c(G.NB)}</td></tr>`;
- kg('glasgow_end',{skill,win:o.win,held:o.held,t:o.t|0});}
+ kg('glasgow_end',skill+'-'+(o.win?'win':'loss')+'-'+o.held+'-'+(o.t|0));}
 // ---------------------------------------------------------------- words from the net
 function say(e){const t=e.u?e.u.c+', '+e.u.b+' '+e.txt+(/[.!]$/.test(e.txt)?'':'.'):e.txt+(/[.!]$/.test(e.txt)?'':'.');log.push({t,lv:e.lv||0,at:performance.now(),x:e.x,z:e.z});if(log.length>40)log.shift();
  const d=document.createElement('button');d.className='m l'+(e.lv||0)+(e.u?.side?' r':'');d.textContent=t;if(e.x!==undefined)d.onclick=()=>fly(e.x,e.z);$('#log').append(d);while($('#log').children.length>(H<560?2:3))$('#log').firstChild.remove();setTimeout(()=>{d.classList.add('o');setTimeout(()=>d.remove(),600);},e.lv===2?8500:6500);S.radio(e.lv===2);}
@@ -80,7 +80,7 @@ const ray=new THREE.Raycaster(),v2=new THREE.Vector2();
 function pick(sx,sy){v2.set(sx/W*2-1,-(sy/H)*2+1);ray.setFromCamera(v2,cam);const o=ray.ray.origin,d=ray.ray.direction;let t=0,l=0;for(let i=0;i<260;i++){const y=o.y+d.y*t,g=G.ground(o.x+d.x*t,o.z+d.z*t);if(y<g){let a=l,b=t;for(let k=0;k<12;k++){const m=(a+b)/2;if(o.y+d.y*m<G.ground(o.x+d.x*m,o.z+d.z*m))b=m;else a=m;}return [o.x+d.x*b,o.z+d.z*b];}l=t;t+=Math.max(2.5,(y-g)*.55);if(t>8000)break;}return null;}
 let marks=[];
 function tap(x,y,dbl){if(mode!=='play')return;
- if(arm){const p=pick(x,y);if(p&&B.call(arm,p[0],p[1])){pings.push({x:p[0],z:p[1],r:SUP[arm].r,t:B.t+(arm==='heli'||arm==='recon'?40:arm==='arty'?12:8),c:'#ffd36b'});kg('glasgow_call',{k:arm});}arm=null;supT();return;}
+ if(arm){const p=pick(x,y);if(p&&B.call(arm,p[0],p[1])){pings.push({x:p[0],z:p[1],r:SUP[arm].r,t:B.t+(arm==='heli'||arm==='recon'?40:arm==='arty'?12:8),c:'#ffd36b'});kg('glasgow_call',arm);}arm=null;supT();return;}
  let b=null,bd=26;for(const m of marks){const d=Math.hypot(m.x-x,m.y-y);if(d<bd){bd=d;b=m.u;}}
  if(b&&!b.side){if(dbl&&sel[0]===b)sel=B.units.filter(q=>!q.side&&q.n>0&&q.T.rear===b.T.rear&&Math.hypot(q.x-b.x,q.z-b.z)<480).sort((p,q)=>(p===b?-1:q===b?1:0));else sel=[b];asl=false;card();return;}
  if(!sel.length)return;const p=b?[b.x,b.z]:pick(x,y);if(!p)return;
