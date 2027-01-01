@@ -17,7 +17,20 @@ t = t.replace("'sn-cg-best'", "'sn-race-best'").replace("'sn-cg-set'", "'sn-race
 # ---- hooks into the ride. Every one does nothing unless a race is on
 r("size(); show(); words(); if (stats.school) goHome(); else firstRide();", (HERE/'race.js').read_text()+"\nsize(); show(); words(); goHome(); $('friends').hidden = !CANNET; if (CANNET && okCode(INVITED)) toLobby(true);")
 r("function start() {\n  if (!home) return; ", "function start(town) {\n  if (!home || !$('lobby').hidden) return; if (!stats.school) { audio(); firstRide(); return; } TOWN = town === 1 ? 1 : 0; BK = TOWN ? 'bestT' : 'best'; ")
-r("LK = setLook(planet)", "LK = setLook(RC.look || planet+TOWN)")
+r("LK = setLook(planet)", "LK = setLook(TOWN ? 101+(planet-1)%2 : RC.look || planet)")
+# the town has its own light: a clear midday by the sea, or the last hour of sun
+r("function setLook(p) {", """const TOWNS = [
+  { rock:[0x55583f,0x85865c,0xb9b48c,0x9a9890], sky:[0x1c62c4,0x67aee8,0xcfe3f0], sun:0xfff1d6, sunI:2.75, amb:0xa4c6ee, ambI:.92, gnd:0x9a958a, mesa:[0x6f93ad,0x5f8480], sage:0x6f8a52, grass:0xb7b06a, tree:0x3f6a38, cloud:.62, stars:0, body:[.17,.60,.0001,0,0xffffff,0xffffff] },
+  { rock:[0x4f4a44,0x84765a,0xc0a884,0xa0968e], sky:[0x3c62b4,0xe0a594,0xffd3a0], sun:0xffcf98, sunI:2.8, amb:0xa9a8dc, ambI:.92, gnd:0xa08478, mesa:[0x8a7f9c,0x7a7478], sage:0x7a8058, grass:0xc9a866, tree:0x4a5f3a, cloud:.5, stars:0, body:[.17,.60,.0001,0,0xffffff,0xffffff] }];
+let LNOW; function setLook(p) {""")
+r("const L = LOOKS[(p-1)%4], l =", "const L = LNOW = p > 100 ? TOWNS[p-101] : LOOKS[(p-1)%4]; SKYU.uSea.value = p > 100 ? 1 : 0; const l =")
+r("const W0 = WORLDS[(planet-1)%4];", "const W0 = TOWN ? [0,...TOWNS[(planet-1)%2].rock.map(lin)] : WORLDS[(planet-1)%4];")
+r("uDip:{ value:.2 },", "uDip:{ value:.2 }, uSea:{ value:0 },"); r("uniform float uDip,", "uniform float uSea, uDip,")
+r("top = base+h*tall;", "top = base+h*tall*(1.-.5*uSea);")
+r("    c = mix(c, uDark, uIn);\n    gl_FragColor = vec4(c, 1.);", """    if (uSea > .5 && el < .004) { float dn = max(.003, -el), dist = 90./dn; vec2 w = d.xz*dist+uEye.xz; float gl = texture2D(uSoft, w*vec2(.0011,.0035)+uTime*.002).r*.6+texture2D(uSoft, w*vec2(.006,.016)-uTime*.006).g*.4; vec3 sea = mix(vec3(.018,.10,.19), vec3(.05,.26,.36), smoothstep(.02,.35,dn))*(.75+.6*gl)+uSunC*.10*smoothstep(.60,.80,gl); c = mix(c, mix(sea, uHaze, exp(-dn*26.)*.75), smoothstep(.004,-.004,el)); }
+    c = mix(c, uDark, uIn);
+    gl_FragColor = vec4(c, 1.);""")
+r("butteShade.visible = V.cave < .95", "butteShade.visible = V.cave < .95 && !TOWN")
 r("  R.t += d; R.squash *= Math.exp(-7*d);", "  R.t += d; R.squash *= Math.exp(-7*d); if (RC.on && !RC.sim) { raceStep(d); if (R.mode !== 'ride') return; }")
 r("if (keys) want = keys;", "if (keys) want = keys; if (RC.auto) want = RC.auto.st;"); r("if (keyGo) gas = keyGo;", "if (keyGo) gas = keyGo; if (RC.auto) gas = RC.auto.go;")
 r("let acc = accel(R.v, th, tuck, R.st, R.go);", "let acc = accel(R.v, th, tuck, R.st, R.go) + (RC.on && !RC.sim ? RC.done ? -20 : RC.draft : 0);")
@@ -44,20 +57,27 @@ r("  set.add(K.cave-.05);", "  set.add(K.cave-.05); for (const t of K.tunnels) {
 r("const drop = r => { const c = V.curve;", "const tunDark = s => { let k = 1; for (const t of K.tunnels) if (s > t.a && s < t.b) k = t.house ? .5+.5*Math.exp(-Math.min(s-t.a,t.b-s)*.3) : .13+.87*Math.exp(-Math.min(s-t.a,t.b-s)*.24); return k; }, tunAt = (s, a, b) => { let k = 0; for (const t of K.tunnels) k = Math.max(k, smooth(t.a-a,t.a-a*.2,s)*(1-smooth(t.b+b*.2,t.b+b,s))); return k; };\nconst drop = r => { const c = V.curve;")
 r("GL[k*2] = cave ? 0 :", "const td = Math.abs(cols[j]) <= 6 ? tunDark(rows[i]) : 1; GL[k*2] = cave || td < .999 ? 0 :"); r("GL[k*2+1] = 255*am;", "GL[k*2+1] = 255*am*td;")
 r("K.drops.some(g => s > g.s-3 && s < g.s+.12*g.D) ||", "K.drops.some(g => s > g.s-3 && s < g.s+.12*g.D) || K.tunnels.some(t => s > t.a-5 && s < t.b+5) || K.decks.some(q => s > q.s-8 && s < q.s+3) || inTown(s) ||")
-PAINT = """  const paint = (l, geo, a, b) => { const g = (geo === 'b' ? BOXG : ROCKG).clone(), ti = new Float32Array(l.length*3), sv = new Float32Array(l.length), m = new THREE.InstancedMesh(g, M.town, l.length), rk = LK.rock.map(lin), c = new THREE.Color(); l.forEach((e,i) => { m.setMatrixAt(i,e.m); c.copy(e.c < 0 ? rk[0] : lin(e.c)); if (e.c < 0) c.lerp(rk[1],.3); const k = (e.glow||1)*(e.k||1); ti[i*3] = c.r*k; ti[i*3+1] = c.g*k; ti[i*3+2] = c.b*k; sv[i] = e.v !== undefined ? e.v : sunAt(e.p[0],e.p[1]+.5,e.p[2]); }); g.setAttribute('aTint',new THREE.InstancedBufferAttribute(ti,3)); g.setAttribute('aSun',new THREE.InstancedBufferAttribute(sv,1)); m.frustumCulled = false; world.add(m); chunks.push({ m, a, b }); };
+PAINT = """  const ROCKC = () => LK.rock[1], townSun = (x, y, z) => K.town ? 1 : sunAt(x, y+.5, z);
 """
+r("[['position',GP,3]", "[['position',GV,3]"); r("  hAt = (x, z) => {", "  const GV = GP.slice(); if (K.town) for (let i = 0, k = 0; i < NR; i++) for (let j = 0; j < NC; j++, k++) GV[k*3+1] -= sunk(rows[i], across(cols[j], rows[i]));\n  hAt = (x, z) => {")
+r("over < .3) continue;", "over < .3 || inTown(q.s)) continue;")
 r("  // edge markers: stakes on the straights,", (HERE/'tunnel.js').read_text().replace("for (const t of K.tunnels) {", "for (const t of K.tunnels) { if (t.house) continue;")+PAINT+(HERE/'town.js').read_text()+"  // edge markers: stakes on the straights,")
 r("    w0 = mix(b0, w0, 1.-smoothstep(120.,158.,distance(b0.xz,uAnchor))); vec3 wp", "\n#ifndef FAR\n    w0 = mix(b0, w0, 1.-smoothstep(120.,158.,distance(b0.xz,uAnchor)));\n#endif\n vec3 wp")
+TOWNM = r"""
+const townMat = (v, f, o) => shader(v, f.replace('void main', 'uniform sampler2D uSh; uniform mat4 uShM; uniform float uShK; vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }\n'+LIGHT.replace('varying vec3 vBent;','')+'\n void main') + `{ if (uShK > 0.) { vec4 q = uShM*vec4(vFlat,1.); vec3 c = q.xyz*.5+.5; if (c.x > .01 && c.x < .99 && c.y > .01 && c.y < .99) { float o = 0., sp = uShK; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) o += step(texture2D(uSh, c.xy+vec2(float(i),float(j))*sp).r, c.z-.0006); sunV *= 1.-o/9.*uOut; } }
+  gl_FragColor = vec4(air(lit(alb, n, sunV, ao), vBent), 1.); }` + POST + '}', o);
+"""
 r("function buildWorld(seed, planet) {", """// one box and one boulder: the whole town is made of them
-const white = g => { g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(1),3)); return g; }, BOXG = white(new THREE.BoxGeometry(1,1,1)), ROCKG = (() => { const g = new THREE.IcosahedronGeometry(1,1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1+.16*Math.sin(x*5+z*3)+.12*Math.sin(y*7-x*4); p.setXYZ(i,x*k,y*k*.95,z*k); } return white(g); })(); M.town = propMat({ defines:{ FAR:1 } });
+const white = g => { g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(1),3)); return g; }, BOXG = white(new THREE.BoxGeometry(1,1,1)), ROCKG = (() => { const g = new THREE.IcosahedronGeometry(1,1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1+.16*Math.sin(x*5+z*3)+.12*Math.sin(y*7-x*4); p.setXYZ(i,x*k,y*k*.95,z*k); } return white(g); })(); """+TOWNM+(HERE/'townlook.js').read_text()+"""
 function buildWorld(seed, planet) {""")
 r("vec2 L = vec2(1.-inside,", "vec2 L = vec2(1.-inside, vSD.y > 21. ? vSD.y-22. :")
 # the light and the camera inside a tunnel
-r("  V.cave += (smooth(K.cave-4, K.cave+14, s)-V.cave)*ease(6);", "  V.cave += (smooth(K.cave-4, K.cave+14, s)-V.cave)*ease(6); V.tl = tunAt(s, 1, 2); V.tn = tunAt(s, 16, 15); U.uLamp.value = Math.max(LOOKS[((RC.look||K.planet+TOWN)-1)%4].stars*.34, V.tl*.5);")
+r("  V.cave += (smooth(K.cave-4, K.cave+14, s)-V.cave)*ease(6);", "  V.cave += (smooth(K.cave-4, K.cave+14, s)-V.cave)*ease(6); V.tl = tunAt(s, 1, 2); V.tn = tunAt(s, 16, 15); U.uLamp.value = Math.max(LNOW.stars*.34, V.tl*.5);")
 r("const lt = sunAt(W.x, R.y+1.1, W.z)*(1-V.cave);", "const lt = sunAt(W.x, R.y+1.1, W.z)*(1-V.cave)*(1-V.tl);")
 r("hemi.intensity = mix(1.05, .62, V.cave);", "hemi.intensity = mix(1.05, .62, V.cave)*(1-.42*V.tl);")
 r("U.uOut.value = (1-V.cave)*", "U.uOut.value = (1-V.cave)*(1-(V.tl||0))*")
 r("  const ty = R.y + V.bk + high -", "  const ty = R.y + V.bk + mix(high, Math.min(high,2.9), V.tn) -")
 r("$('ride').onclick = () => { leave();", "$('ride').onclick = () => { if (RC.solo) { $('ride').blur(); return again(); } leave();")
 r("$('go').textContent = 'Ride';", "{ const g = $('go'), t = $('goT'); g.innerHTML = 'Canyon<small>Endless ride</small>'; t.innerHTML = 'Town<small>Endless ride</small>'; t.hidden = false; t.onclick = () => { t.blur(); start(1); }; }"); r("$('go').onclick = start;", "$('go').onclick = () => start(0);"); t = tracks.after(t)
+r("body*vA*mix(", "body*vA*uPuff*mix(")
 sys.path.insert(0, str(HERE.parent)); import version; version.write(t, OUT, "t.onclick = () => { t.blur(); start(1); }; }")

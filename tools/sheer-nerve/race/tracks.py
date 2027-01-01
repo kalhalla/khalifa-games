@@ -6,24 +6,29 @@ def apply(r, start):
     # LV: how much harder than the planet's number. TOWN: 1 for the town, 0 for the canyon
     r("function buildTrack(seed, planet) {", "let TOWN = 0, LV = 0, BK = 'best';\nfunction buildTrack(seed, P0) {\n  const planet = P0+LV; let roofy = false;")
     r("K = { seed, planet, gaps:[], drops:[],", "K = { seed, planet:P0, lv:planet, town:null, blocks:[], stairs:[], roofs:[], tunnels:[], decks:[], gaps:[], drops:[],"); r("v0:planet > 1 ? 20*SP : 14", "v0:P0 > 1 ? 20*SP : 14")
-    r("cave:{ w:4.5, E:9.3, L:0, R:0 } }[kind];", "cave:{ w:4.5, E:9.3, L:0, R:0 }, street:{ w:3.7, E:4.7, L:6, R:6 }, stairs:{ w:3.4, E:4.4, L:6, R:6 }, market:{ w:4.1, E:5.1, L:6, R:6 }, alley:{ w:1.55, E:2.35, L:8, R:8 } }[kind];")
+    r("cave:{ w:4.5, E:9.3, L:0, R:0 } }[kind];", "cave:{ w:4.5, E:9.3, L:0, R:0 }, street:{ w:3.7, E:4.7, L:6, R:6 }, stairs:{ w:2.3, E:3.2, L:6, R:6 }, market:{ w:4.1, E:5.1, L:6, R:6 }, plaza:{ w:4.1, E:5.4, L:6, R:6 }, alley:{ w:1.55, E:2.35, L:8, R:8 } }[kind];")
     r("L = fly(v*(1+slack), w)-w+2, deep = R(34,52);", "L = fly(v*(1+slack), w)-w+2, deep = roofy ? 9 : R(34,52);")
     r("prow:{ w:ridgeW+.9, E:ridgeW+1.8,", "prow:{ w:ridgeW*.75, E:ridgeW*.75+.7,")
     r("const ridge = n => bends(n, .2+hard*.35, i => i%2 ? -.17 : -.03, 9, 22, 'ridge');", "const ridge = n => { bends(n-1, .2+hard*.35, i => i%2 ? -.17 : -.03, 9, 22, 'ridge'); spine(R(46,64)); };")
     r("  for (let i = pool.length-1; i > 0; i--) {", "  pool.length = 0; pool.push('canyon', 'esses', 'ledges', 'tunnel~', 'tunnel', pick(['ridge', 'ridge', extra[0], extra[1]]));\n  for (let i = pool.length-1; i > 0; i--) {")
     r("  pool.forEach((p, i) => {", "  { const i = pool.indexOf('tunnel'), j = pool.indexOf('tunnel~'); if (Math.abs(i-j) === 1) { const q = Math.max(i,j), k = (q+2)%6; [pool[q], pool[k]] = [pool[k], pool[q]]; } }      // never one tunnel straight after another\n  if (TOWN) town(); else pool.forEach((p, i) => {")
-    r("  bends(2, planet > 1 ? .44+hard : .3, -.07);", "  bends(2, P0 > 1 ? .44+hard : .3+hard, -.07);")
+    r("  bends(2, planet > 1 ? .44+hard : .3, -.07);", "  if (!TOWN) bends(2, P0 > 1 ? .44+hard : .3+hard, -.07);")
     r("else if (i < pool.length-1) bends(1+(rnd()*2|0), .5+hard, -R(.05,.1));", "else if (i < pool.length-1) { const a = s; bends(1, .46+hard, -R(.05,.1), 30, 58); if (planet > 1) weave(a+12, s-14, Math.min(4, planet), 4.2, ['rock']); }")
     r("  bends(1, .45+hard, -.06);\n", "")
     r("else if (p === 'chute') chute();", "else if (p === 'chute') chute(); else if (p === 'esses') esses(3+(rnd()*2|0)); else if (p === 'ledges') ledges(); else if (p[0] === 't') tunnel(p === 'tunnel~');")
     # no rest from level 3 was a straight: the rocks go there too
     r("[Math.min(3, planet-2)]", "[clamp(planet-2,0,3)]")
+    r("const a = Math.abs(d)-edge(s); if (a <= 0) return 0;", "const a = Math.abs(d)-edge(s)-shelf(s); if (a <= 0) return 0;")
+    r("sd > 4 ? E-.5 : 99", "sd > 4 || walled(R.s) ? E-.5 : 99"); r("if (k < .3 && sd > 3 |", "if (k < .3 && (sd > 3 || walled(pr.s)) |")
+    r("  const kind = pick(['steep', 'shallow', 'bend', 'slope']);", "  if (!TOWN) { const kind = pick(['steep', 'shallow', 'bend', 'slope']);"); r("  bends(2+(rnd()*2|0), .56+hard, -.04);\n", "  bends(2+(rnd()*2|0), .56+hard, -.04); }\n")
     # hitting things, and the line round them
     r("  if (R.s >= nextLip) lipNow();", """  for (const b of K.blocks) { const a = b.s-R.s; if (a > 4 || a < -4) continue; const o = Math.abs(R.d-b.d)-b.w; if (Math.abs(a) > b.l+.55 || o > .3 || R.y-H(R.s) > b.h*.8) continue; const n = { rock:'a rock', crates:'the crates', barrel:'a barrel', pot:'a flowerpot', cart:'a cart', car:'a parked car', stall:'a market stall' }[b.kind]; if (o > .12) { R.p += Math.sign(R.d-b.d)*.12; R.d = b.d+Math.sign(R.d-b.d)*(b.w+.31); R.v *= .82; V.shake = Math.max(V.shake,.25); thud(.4,150); continue; } R.v *= .5; R.vs *= .5; return wreck('Straight into '+n); }
   if (R.s >= nextLip) lipNow();""")
-    r("const inGap = s =>", "const lineAt = s => { let q = 0, best = 1e9; for (const b of K.blocks) { const a = b.s-s; if (a > -b.l-1 && a < 40 && a < best) { best = a; q = b.go; } } return q; }, inTown = s => !!K.town && s > K.town.a-4 && s < K.town.b+4;\nconst inGap = s =>")
+    r("const inGap = s =>", "const h1s = v => { const q = Math.sin(v*127.1)*43758.5453; return q-Math.floor(q); }, roofAt = s => { let q = 0; for (const r of K.roofs) q = Math.max(q, smooth(r.a-5,r.a+5,s)*(1-smooth(r.b-5,r.b+5,s))); return q; }, shelf = s => K.town && s < K.town.b+4 ? 9*(1-roofAt(s))*(1-smooth(K.town.b-14,K.town.b+4,s)) : 0, sunk = (s, d) => !K.town || s < K.town.a || s > K.town.b ? 0 : roofAt(s) > .5 && K.gaps.some(g => s > g.a && s < g.b) ? 7*(1-smooth(26,40,Math.abs(d))) : Math.abs(d) < edge(s)+Math.max(.1,shelf(s)-.6) ? .4 : 0, walled = s => !!K.town && s < K.town.b && roofAt(s) < .4;\nconst lineAt = s => { let q = 0, best = 1e9; for (const b of K.blocks) { const a = b.s-s; if (a > -b.l-1 && a < 40 && a < best) { best = a; q = b.go; } } return q; }, inTown = s => !!K.town && s > K.town.a-4 && s < K.town.b-2;\nconst inGap = s =>")
     r("  run = { base:0, dist:0, seed:seed ||", "  LV = stats[BK] >= 300 || stats.best >= 300 ? 1 : 0; run = { base:0, dist:0, seed:seed ||")      # the first few runs stay gentle
     r("seed:HOME, planet:1, first:1 };", "seed:HOME, planet:1, first:1 }; TOWN = LV = 0; BK = 'best';")
+    # tarmac does not throw up dust the way dirt does
+    r("uDim:{ value:1 }", "uDim:{ value:1 }, uPuff:{ value:1 }"); r("uniform float uDim", "uniform float uPuff, uDim"); r("  DU.uNow.value += dt;", "  DU.uNow.value += dt; DU.uPuff.value = K.town && inTown(R.s) ? .22 : 1;")
     r("window.PD = {", "window.PD = { line:s => lineAt(s), where:(t, l) => { TOWN = t; LV = l; },")
     r("let stats = { best:0, runs:0", "let stats = { best:0, bestT:0, runs:0")
 # the town keeps its own best distance

@@ -14,7 +14,7 @@
       const LP=[],LN=[],LC=[]; bx(LP,LN,LC,-.05,.05,3.62,3.95,-.05,.05,[.03,.03,.03]); bx(LP,LN,LC,-.09,.09,3.38,3.62,-.09,.09,[9,4.4,1.1]); const fr = [], lm = []; let i = 0; for (let s = t.a+3; s < t.b-1; s += 7, i++) { const dk = tunDark(s), tone = .35+.65*dk; fr.push({ m:pose4(s,0,H(s)), t:[tone,tone,tone], v:.0 }); if (i%2) lm.push({ m:pose4(s,0,H(s)), t:[1,1,1], v:0 }); }
       inst(P,N,C,fr,t.a,t.b); if (lm.length) inst(LP,LN,LC,lm,t.a,t.b);
     }
-    for (const k of K.decks) { const P=[],N=[],C=[], a = 7; for (let i = 0; i < 18; i++) { const z = -.35+i*.41, c = .34+.42*rnd(), gr = .5*rnd(), q = i === 0 ? [.80,.77,.70] : [mix(pale.r,.42,gr)*c,mix(pale.g,.38,gr)*c,mix(pale.b,.33,gr)*c]; bx(P,N,C,-2.65-.3*rnd(),2.65+.3*rnd(),-.05,.03+.012*rnd(),z+.012,z+.39,q); }
+    for (const k of K.decks) { if (inTown(k.s)) continue; const P=[],N=[],C=[], a = 7; for (let i = 0; i < 18; i++) { const z = -.35+i*.41, c = .34+.42*rnd(), gr = .5*rnd(), q = i === 0 ? [.80,.77,.70] : [mix(pale.r,.42,gr)*c,mix(pale.g,.38,gr)*c,mix(pale.b,.33,gr)*c]; bx(P,N,C,-2.65-.3*rnd(),2.65+.3*rnd(),-.05,.03+.012*rnd(),z+.012,z+.39,q); }
       for (const x of [-2.4,0,2.4]) { bx(P,N,C,x-.09,x+.09,-.26,-.05,-.3,a,[wood.r*.7,wood.g*.7,wood.b*.7]); for (const z of [-.2]) bx(P,N,C,x-.09,x+.09,-k.h-.6,-.05,z-.09,z+.09,[wood.r,wood.g,wood.b]); } bx(P,N,C,-2.4,2.4,-k.h*.55-.1,-k.h*.55+.1,-.28,-.12,[wood.r*.8,wood.g*.8,wood.b*.8]);
       const s0 = k.s, y0 = H(s0-.05); inst(P,N,C,[{ m:pose4(s0,0,y0+.0,slopeAt(s0-3)), t:[1,1,1], v:sunAt(place(s0-2,0).x,y0+.6,place(s0-2,0).z) }], s0-8, s0+2); }
   }
